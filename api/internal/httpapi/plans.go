@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -60,20 +62,34 @@ func (h planHandlers) get(w http.ResponseWriter, r *http.Request) {
 
 func (h planHandlers) open(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		KidID         int64          `json:"kid_id"`
-		PlanTypeID    int64          `json:"plan_type_id"`
-		Name          string         `json:"name"`
-		GoalName      *string        `json:"goal_name"`
-		GoalAmount    *money.Agorot  `json:"goal_amount_agorot"`
-		TermOverrides *service.Terms `json:"term_overrides"`
+		KidID         int64           `json:"kid_id"`
+		PlanTypeID    int64           `json:"plan_type_id"`
+		Name          string          `json:"name"`
+		GoalName      *string         `json:"goal_name"`
+		GoalAmount    *money.Agorot   `json:"goal_amount_agorot"`
+		TermOverrides json.RawMessage `json:"term_overrides"`
 	}
 	if !DecodeJSON(w, r, &req) {
 		return
 	}
-	plan, err := h.plans.Open(r.Context(), PrincipalFrom(r.Context()), service.OpenPlanInput{
+	in := service.OpenPlanInput{
 		KidID: req.KidID, PlanTypeID: req.PlanTypeID, Name: req.Name,
-		GoalName: req.GoalName, GoalAmount: req.GoalAmount, TermOverrides: req.TermOverrides,
-	})
+		GoalName: req.GoalName, GoalAmount: req.GoalAmount,
+	}
+	// Overrides are decoded over a copy of the plan type's terms, so an absent
+	// field keeps the type's value and an explicit null clears a cap. A JSON
+	// null for the whole object (or an absent key) means no overrides.
+	if len(req.TermOverrides) > 0 && !bytes.Equal(bytes.TrimSpace(req.TermOverrides), []byte("null")) {
+		in.ApplyOverrides = func(terms *service.Terms) error {
+			dec := json.NewDecoder(bytes.NewReader(req.TermOverrides))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(terms); err != nil {
+				return service.ErrInvalidInput{Message: "term_overrides must be a valid set of plan terms"}
+			}
+			return nil
+		}
+	}
+	plan, err := h.plans.Open(r.Context(), PrincipalFrom(r.Context()), in)
 	if err != nil {
 		writePlanError(w, r, err)
 		return

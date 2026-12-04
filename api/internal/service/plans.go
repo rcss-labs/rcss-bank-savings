@@ -20,15 +20,16 @@ type Plan = store.Plan
 // ErrPlanTypeNotOffered is returned when opening a plan from a type that is switched off.
 var ErrPlanTypeNotOffered = errors.New("plan type is not offered")
 
-// OpenPlanInput is what a parent supplies to open a plan. TermOverrides, when
-// set, replaces the plan type's terms for this plan only.
+// OpenPlanInput is what a parent supplies to open a plan. ApplyOverrides, when
+// set, edits a copy of the plan type's terms for this plan only; nil keeps the
+// type's terms as they are.
 type OpenPlanInput struct {
-	KidID         int64
-	PlanTypeID    int64
-	Name          string
-	GoalName      *string
-	GoalAmount    *money.Agorot
-	TermOverrides *Terms
+	KidID          int64
+	PlanTypeID     int64
+	Name           string
+	GoalName       *string
+	GoalAmount     *money.Agorot
+	ApplyOverrides func(*Terms) error
 }
 
 // Plans opens and reads plans. Terms are copied at opening and never change.
@@ -97,8 +98,10 @@ func (p *Plans) Open(ctx context.Context, actor Principal, in OpenPlanInput) (Pl
 			return ErrPlanTypeNotOffered
 		}
 		terms := planType.Terms
-		if in.TermOverrides != nil {
-			terms = *in.TermOverrides
+		if in.ApplyOverrides != nil {
+			if err := in.ApplyOverrides(&terms); err != nil {
+				return err
+			}
 			if err := ValidateTerms(terms); err != nil {
 				return err
 			}
@@ -202,7 +205,12 @@ func (p *Plans) UpdateDetails(ctx context.Context, actor Principal, id int64, pa
 	if err != nil {
 		return Plan{}, err
 	}
-	return p.store.PlanByID(ctx, id)
+	plan, err := p.store.PlanByID(ctx, id)
+	if err != nil {
+		return Plan{}, err
+	}
+	plan.Status = EffectiveStatus(plan, calendar.Today(p.clock, p.loc))
+	return plan, nil
 }
 
 // EffectiveStatus is "matured" for an active plan whose maturity date has come, else the stored status.

@@ -277,3 +277,92 @@ func TestPlan_KidCannotOpenOrPatch(t *testing.T) {
 		t.Errorf("patch: %d %s", res.Status, res.Body)
 	}
 }
+
+func TestOpenPlan_OverrideKeepsOmittedFields(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	pt := createPlanType(t, dad, validPlanType())
+	plan := openPlan(t, dad, map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Partial",
+		"term_overrides": map[string]any{"base_rate_bp": 500}})
+	want := map[string]any{
+		"base_rate_bp": float64(500), "tax_rate_bp": float64(2500), "monthly_cap_agorot": float64(50000),
+		"total_cap_agorot": float64(500000), "term_months": float64(12), "bonus_months": float64(3),
+	}
+	for k, v := range want {
+		if plan[k] != v {
+			t.Errorf("%s = %v, want %v", k, plan[k], v)
+		}
+	}
+}
+
+func TestOpenPlan_OverrideNullClearsCap(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	pt := createPlanType(t, dad, validPlanType())
+	plan := openPlan(t, dad, map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Uncapped",
+		"term_overrides": map[string]any{"monthly_cap_agorot": nil}})
+	if plan["monthly_cap_agorot"] != nil {
+		t.Errorf("monthly cap = %v, want null", plan["monthly_cap_agorot"])
+	}
+	if plan["total_cap_agorot"] != float64(500000) {
+		t.Errorf("total cap = %v, want kept", plan["total_cap_agorot"])
+	}
+}
+
+func TestOpenPlan_OverrideUnknownFieldRejected(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	pt := createPlanType(t, dad, validPlanType())
+	res := dad.Do("POST", "/api/v1/plans", map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "X",
+		"term_overrides": map[string]any{"bogus": 1}})
+	if res.Status != 400 || res.ErrorCode() != "invalid_input" {
+		t.Fatalf("unknown override field: %d %s", res.Status, res.Body)
+	}
+}
+
+func TestOpenPlan_MergedTermsAreValidated(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	pt := createPlanType(t, dad, validPlanType()) // term 12, bonus 3
+	res := dad.Do("POST", "/api/v1/plans", map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "X",
+		"term_overrides": map[string]any{"bonus_months": 24}})
+	if res.Status != 400 || res.ErrorCode() != "invalid_input" {
+		t.Fatalf("bonus beyond term: %d %s", res.Status, res.Body)
+	}
+}
+
+func TestOpenPlan_NoOverridesCopiesType(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	pt := createPlanType(t, dad, validPlanType())
+	plan := openPlan(t, dad, map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Copy"})
+	for _, k := range []string{"base_rate_bp", "tax_rate_bp", "monthly_cap_agorot", "total_cap_agorot", "term_months", "bonus_months", "penalty_months"} {
+		if plan[k] != pt[k] {
+			t.Errorf("%s = %v, want %v", k, plan[k], pt[k])
+		}
+	}
+}
+
+func TestPlan_PatchReportsEffectiveStatusOnMaturityDay(t *testing.T) {
+	api := testutil.NewAPI(t)
+	setToday(t, api, 2026, time.December, 4)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	pt := createPlanType(t, dad, validPlanType())
+	plan := openPlan(t, dad, map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Due"})
+	// Maturity day has arrived but the 00:10 job has not run: the stored status is still active.
+	if _, err := api.DB.Exec(`UPDATE plans SET matures_on = '2026-12-04' WHERE id = $1`, int64(plan["id"].(float64))); err != nil {
+		t.Fatal(err)
+	}
+	res := dad.Do("PATCH", planPath(plan), map[string]any{"name": "Due soon"})
+	var got map[string]any
+	res.JSON(&got)
+	if res.Status != 200 || got["status"] != "matured" {
+		t.Fatalf("patch: %d status %v", res.Status, got["status"])
+	}
+}
