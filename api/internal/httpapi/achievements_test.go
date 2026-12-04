@@ -375,3 +375,128 @@ func TestAchievement_KindChangeClearsUnmentionedParameters(t *testing.T) {
 		t.Fatalf("explicit stray parameter: %d %s", res.Status, res.Body)
 	}
 }
+
+func grantPath(created map[string]any) string { return achievementURL(created) + "/grants" }
+
+func TestGrant_PaysTheBonusAndIsAudited(t *testing.T) {
+	w := newAwardsWorld(t)
+	// Pocket money on the plan gives the bonus a place to go.
+	if _, err := w.api.DB.Exec(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date, created_by)
+		SELECT id, 'deposit', 10000, 'pocket_money', opened_on, $2 FROM plans WHERE id = $1`, w.plan, w.dad.UserID); err != nil {
+		t.Fatal(err)
+	}
+	created := createAchievement(t, w.dad, achievementBody("parent_awarded", map[string]any{"bonus_agorot": 700}))
+	res := w.dad.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("grant: status %d body %s", res.Status, res.Body)
+	}
+	var award map[string]any
+	res.JSON(&award)
+	if award["status"] != "paid" || award["source_kind"] != "achievement" || award["bonus_agorot"] != float64(700) || award["ledger_entry_id"] == nil {
+		t.Fatalf("award = %v, want a paid achievement award with a ledger entry", award)
+	}
+	if n := w.bonusRows(t); n != 1 {
+		t.Fatalf("bonus entries = %d, want 1", n)
+	}
+	var audited int
+	if err := w.api.DB.QueryRow(`SELECT count(*) FROM audit_log WHERE action = 'achievement.grant' AND subject_id = $1 AND actor_id = $2`,
+		int64(created["id"].(float64)), w.dad.UserID).Scan(&audited); err != nil || audited != 1 {
+		t.Fatalf("grant audit rows = %d (%v), want 1", audited, err)
+	}
+}
+
+func TestGrant_OnlyParentAwardedKind(t *testing.T) {
+	w := newAwardsWorld(t)
+	automatic := createAchievement(t, w.dad, achievementBody("interest_total", map[string]any{"threshold_agorot": 500}))
+	res := w.dad.Do("POST", grantPath(automatic), map[string]any{"kid_id": w.ann})
+	if res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Fatalf("grant of an automatic achievement: %d %s, want 409 conflict", res.Status, res.Body)
+	}
+}
+
+func TestGrant_TwiceRefused(t *testing.T) {
+	w := newAwardsWorld(t)
+	created := createAchievement(t, w.dad, achievementBody("parent_awarded", nil))
+	if res := w.dad.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann}); res.Status != http.StatusCreated {
+		t.Fatalf("first grant: %d %s", res.Status, res.Body)
+	}
+	res := w.dad.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann})
+	if res.Status != http.StatusConflict || res.ErrorCode() != "already_awarded" {
+		t.Fatalf("second grant: %d %s, want 409 already_awarded", res.Status, res.Body)
+	}
+}
+
+func TestGrant_BadRequests(t *testing.T) {
+	w := newAwardsWorld(t)
+	created := createAchievement(t, w.dad, achievementBody("parent_awarded", nil))
+	for name, c := range map[string]struct {
+		path string
+		body map[string]any
+		want int
+	}{
+		"missing kid_id":      {grantPath(created), map[string]any{}, http.StatusBadRequest},
+		"unknown kid":         {grantPath(created), map[string]any{"kid_id": 999999}, http.StatusNotFound},
+		"a parent as the kid": {grantPath(created), map[string]any{"kid_id": w.dad.UserID}, http.StatusNotFound},
+		"unknown achievement": {achievementsPath + "/999999/grants", map[string]any{"kid_id": w.ann}, http.StatusNotFound},
+		"unknown body field":  {grantPath(created), map[string]any{"kid_id": w.ann, "x": 1}, http.StatusBadRequest},
+	} {
+		if res := w.dad.Do("POST", c.path, c.body); res.Status != c.want {
+			t.Errorf("%s: status %d body %s, want %d", name, res.Status, res.Body, c.want)
+		}
+	}
+}
+
+func TestGrant_KidForbidden(t *testing.T) {
+	w := newAwardsWorld(t)
+	kid := w.api.LoginAs("ann", kidPassword)
+	created := createAchievement(t, w.dad, achievementBody("parent_awarded", nil))
+	res := kid.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann})
+	if res.Status != http.StatusForbidden || res.ErrorCode() != "forbidden" {
+		t.Fatalf("kid grant: %d %s, want 403 forbidden", res.Status, res.Body)
+	}
+}
+
+func TestGrant_GatesAreConflicts(t *testing.T) {
+	w := newAwardsWorld(t)
+	inactive := createAchievement(t, w.dad, achievementBody("parent_awarded", map[string]any{"active": false}))
+	if res := w.dad.Do("POST", grantPath(inactive), map[string]any{"kid_id": w.ann}); res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Errorf("inactive achievement: %d %s, want 409 conflict", res.Status, res.Body)
+	}
+	created := createAchievement(t, w.dad, achievementBody("parent_awarded", nil))
+	if _, err := w.api.DB.Exec(`UPDATE users SET active = false WHERE id = $1`, w.ann); err != nil {
+		t.Fatal(err)
+	}
+	if res := w.dad.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann}); res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Errorf("inactive kid: %d %s, want 409 conflict", res.Status, res.Body)
+	}
+	if _, err := w.api.DB.Exec(`UPDATE users SET active = true WHERE id = $1`, w.ann); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.api.DB.Exec(`UPDATE reward_settings SET achievements_enabled = false WHERE kid_id IS NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if res := w.dad.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann}); res.Status != http.StatusConflict || res.ErrorCode() != "feature_disabled" {
+		t.Errorf("feature off: %d %s, want 409 feature_disabled", res.Status, res.Body)
+	}
+}
+
+func TestGrant_OverTheMonthlyLimit_AwardWaits(t *testing.T) {
+	w := newAwardsWorld(t) // limit 5000
+	if _, err := w.api.DB.Exec(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date, created_by)
+		SELECT id, 'deposit', 10000, 'pocket_money', opened_on, $2 FROM plans WHERE id = $1`, w.plan, w.dad.UserID); err != nil {
+		t.Fatal(err)
+	}
+	created := createAchievement(t, w.dad, achievementBody("parent_awarded", map[string]any{"bonus_agorot": 6000}))
+	res := w.dad.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("grant: %d %s", res.Status, res.Body)
+	}
+	var award map[string]any
+	res.JSON(&award)
+	if award["status"] != "waiting" || award["waiting_reason"] != "monthly_limit" {
+		t.Fatalf("award = %v, want waiting for monthly_limit", award)
+	}
+	if n := w.bonusRows(t); n != 0 {
+		t.Fatalf("bonus entries = %d, want 0", n)
+	}
+}
