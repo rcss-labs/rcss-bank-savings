@@ -35,7 +35,8 @@ export default function ParentSecurity() {
         <div className={styles.forms}>
           {formRoles.map(({ role, title }) => {
             const policy = policies.data?.find((candidate) => candidate.role === role);
-            return policy ? <PolicyForm key={role} role={role} title={title} policy={policy} /> : null;
+            if (!policy) return <ErrorState key={role} title={t('policy_missing')} />;
+            return <PolicyForm key={role} role={role} title={title} policy={policy} />;
           })}
         </div>
       ) : null}

@@ -59,10 +59,15 @@ export function PolicyForm({ role, title, policy }: PolicyFormProps) {
   };
 
   // The rules follow the typed values; a number that is not yet valid keeps the last saved length.
+  const typedLength = parseWhole(draft.min_length);
+  const lengthIsValid =
+    typedLength !== null &&
+    typedLength >= POLICY_LIMITS.min_length.min &&
+    typedLength <= POLICY_LIMITS.min_length.max;
   const rulePolicy: Policy = {
     ...saved,
     role,
-    min_length: parseWhole(draft.min_length) ?? saved.min_length,
+    min_length: lengthIsValid ? typedLength : saved.min_length,
     require_lower: draft.require_lower,
     require_upper: draft.require_upper,
     require_digit: draft.require_digit,
@@ -82,6 +87,7 @@ export function PolicyForm({ role, title, policy }: PolicyFormProps) {
           autoComplete="off"
           className={styles.number}
           value={draft[field]}
+          readOnly={save.pending}
           onChange={(event) => edit({ [field]: event.target.value })}
         />
       </Field>
@@ -94,6 +100,7 @@ export function PolicyForm({ role, title, policy }: PolicyFormProps) {
   ) => (
     <Checkbox
       checked={draft[key]}
+      disabled={save.pending}
       label={label}
       onChange={(event) => edit({ [key]: event.target.checked })}
     />
@@ -112,12 +119,13 @@ export function PolicyForm({ role, title, policy }: PolicyFormProps) {
           {typeBox('require_upper', t('upper'))}
           {typeBox('require_digit', t('digit'))}
           {typeBox('require_symbol', t('symbol'))}
-          <Checkbox
-            checked={draft.allow_username}
-            label={t('allow_username')}
-            onChange={(event) => edit({ allow_username: event.target.checked })}
-          />
         </fieldset>
+        <Checkbox
+          checked={draft.allow_username}
+          disabled={save.pending}
+          label={t('allow_username')}
+          onChange={(event) => edit({ allow_username: event.target.checked })}
+        />
         {numberField('expiry_days', t('expiry_days'), t('expiry_hint'))}
         {numberField('max_failed_attempts', t('max_failed_attempts'))}
         {numberField('lock_minutes', t('lock_minutes'))}

@@ -1,7 +1,7 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Policy } from '@/lib/api';
-import { apiError, type MockReply } from '@/test/mockApi';
+import { apiError, type MockReply, type MockRequest } from '@/test/mockApi';
 import { renderScreen, TEST_PARENT } from '@/test/render';
 import ParentSecurity from './index';
 
@@ -30,7 +30,7 @@ const kidPolicy: Policy = {
   lock_minutes: 5,
 };
 
-const policiesRoute = (saveReply?: MockReply) => ({
+const policiesRoute = (saveReply?: MockReply | ((request: MockRequest) => MockReply)) => ({
   'GET /api/v1/security/password-policies': { body: [parentPolicy, kidPolicy] },
   ...(saveReply ? { 'PUT /api/v1/security/password-policies/parent': saveReply } : {}),
 });
@@ -120,17 +120,112 @@ describe('parent security', () => {
     expect(within(await section('Kids')).queryByText('Policy saved.')).not.toBeInTheDocument();
   });
 
-  it('refuses out-of-range values at the field', async () => {
-    const { api, user } = renderSecurity('en');
+  describe.each([
+    { label: 'Minimum length', min: 4, max: 128, below: '3', above: '129' },
+    { label: 'Expiry in days', min: 0, max: 3650, below: '-1', above: '3651' },
+    { label: 'Failed attempts before the lock', min: 1, max: 100, below: '0', above: '101' },
+    { label: 'Lock time in minutes', min: 1, max: 1440, below: '0', above: '1441' },
+  ])('$label', ({ label, min, max, below, above }) => {
+    it.each([below, above])('refuses %s at the field and sends nothing', async (value) => {
+      const { api, user } = renderSecurity('en');
+      const parents = within(await section('Parents'));
+      await user.clear(parents.getByLabelText(label));
+      await user.type(parents.getByLabelText(label), value);
+      await user.click(parents.getByRole('button', { name: 'Save policy' }));
+
+      expect(await parents.findByText(`Enter a whole number from ${min} to ${max}.`)).toBeInTheDocument();
+      expect(parents.getByLabelText(label)).toHaveAttribute('aria-invalid', 'true');
+      expect(api.calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
+    });
+  });
+
+  it('sends every field at its lowest and highest allowed values', async () => {
+    const { api, user } = renderSecurity(
+      'en',
+      'desktop',
+      policiesRoute((request) => ({ body: request.body })),
+    );
     const parents = within(await section('Parents'));
+    const setField = async (label: string, value: string) => {
+      await user.clear(parents.getByLabelText(label));
+      await user.type(parents.getByLabelText(label), value);
+    };
+
+    await setField('Minimum length', '4');
+    await setField('Expiry in days', '0');
+    await setField('Failed attempts before the lock', '100');
+    await setField('Lock time in minutes', '1440');
+    await user.click(parents.getByRole('button', { name: 'Save policy' }));
+    expect(await parents.findByText('Policy saved.')).toBeInTheDocument();
+
+    await setField('Minimum length', '128');
+    await setField('Expiry in days', '3650');
+    await setField('Failed attempts before the lock', '1');
+    await setField('Lock time in minutes', '1');
+    await user.click(parents.getByRole('button', { name: 'Save policy' }));
+    await waitFor(() => expect(api.calls.filter((call) => call.method === 'PUT')).toHaveLength(2));
+
+    const bodies = api.calls.filter((call) => call.method === 'PUT').map((call) => call.body);
+    expect(bodies[0]).toMatchObject({
+      min_length: 4,
+      expiry_days: 0,
+      max_failed_attempts: 100,
+      lock_minutes: 1440,
+    });
+    expect(bodies[1]).toMatchObject({
+      min_length: 128,
+      expiry_days: 3650,
+      max_failed_attempts: 1,
+      lock_minutes: 1,
+    });
+  });
+
+  it('keeps the saved length in the rules while the typed length is out of range', async () => {
+    const { user } = renderSecurity('en');
+    const parents = within(await section('Parents'));
+    const rules = within(parents.getByRole('list', { name: 'Password rules' }));
 
     await user.clear(parents.getByLabelText('Minimum length'));
     await user.type(parents.getByLabelText('Minimum length'), '3');
+
+    expect(rules.getByText('At least 12 characters')).toBeInTheDocument();
+    expect(rules.queryByText('At least 3 characters')).not.toBeInTheDocument();
+  });
+
+  it('keeps the username option out of the character-type group', async () => {
+    renderSecurity('en');
+    const parents = within(await section('Parents'));
+    const types = within(parents.getByRole('group', { name: 'Required character types' }));
+
+    expect(types.queryByLabelText('The password may contain the username')).not.toBeInTheDocument();
+    expect(parents.getByLabelText('The password may contain the username')).toBeInTheDocument();
+  });
+
+  it('locks the inputs while a save is pending', async () => {
+    const { user } = renderSecurity(
+      'en',
+      'desktop',
+      policiesRoute({ body: { ...parentPolicy, min_length: 14 }, delayMs: 200 }),
+    );
+    const parents = within(await section('Parents'));
+    await user.clear(parents.getByLabelText('Minimum length'));
+    await user.type(parents.getByLabelText('Minimum length'), '14');
     await user.click(parents.getByRole('button', { name: 'Save policy' }));
 
-    expect(await parents.findByText('Enter a whole number from 4 to 128.')).toBeInTheDocument();
-    expect(parents.getByLabelText('Minimum length')).toHaveAttribute('aria-invalid', 'true');
-    expect(api.calls.filter((call) => call.method === 'PUT')).toHaveLength(0);
+    expect(parents.getByLabelText('Minimum length')).toHaveAttribute('readonly');
+    expect(parents.getByLabelText('Digit')).toBeDisabled();
+    expect(await parents.findByText('Policy saved.')).toBeInTheDocument();
+    expect(parents.getByLabelText('Minimum length')).not.toHaveAttribute('readonly');
+  });
+
+  it('shows an error in place of a form whose policy is missing from the response', async () => {
+    renderSecurity('en', 'desktop', {
+      'GET /api/v1/security/password-policies': { body: [parentPolicy] },
+    });
+    const parents = within(await section('Parents'));
+    expect(parents.getByLabelText('Minimum length')).toBeInTheDocument();
+    expect(await screen.findByText('This policy could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Kids' })).not.toBeInTheDocument();
   });
 
   it('shows the plain-words rules as the form changes', async () => {
