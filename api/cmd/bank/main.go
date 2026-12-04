@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/config"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/db"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/httpapi"
 )
 
@@ -29,6 +30,16 @@ func main() {
 		log.Fatalf("database: %v", err)
 	}
 	defer pool.Close()
+
+	log.Print("running database migrations")
+	migrationDB, err := db.Open(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	if err := db.Migrate(context.Background(), migrationDB); err != nil {
+		log.Fatalf("migrations: %v", err)
+	}
+	migrationDB.Close()
 
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
