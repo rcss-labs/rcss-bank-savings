@@ -80,3 +80,12 @@ func TestSimulate_ZeroDepositEqualsTheNoDepositProjection(t *testing.T) {
 		t.Fatalf("%+v", sim)
 	}
 }
+
+func TestSimulate_BeyondMaturityRunsToTheRealMaturityDate(t *testing.T) {
+	b := baseFor(date(2026, 6, 15), 10000, date(2026, 12, 20))
+	sim := insight.Simulate(b, 1000, 36)
+	direct := projection.Run(b.Today, b.Balance, b.Terms, b.MonthOpening, nil, 1000, nil, nil)
+	if sim.FinalBalance != direct.FinalBalance || sim.Points[len(sim.Points)-1].Date != date(2026, 12, 20) {
+		t.Fatalf("sim %+v direct %+v", sim, direct)
+	}
+}

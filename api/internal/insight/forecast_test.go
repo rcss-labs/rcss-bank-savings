@@ -130,3 +130,26 @@ func TestGoalForecast_ZeroAverage(t *testing.T) {
 		t.Fatalf("near horizon should not reach: %+v", near)
 	}
 }
+
+func TestGoalForecast_MonthlyNeededBoundedByTotalCap(t *testing.T) {
+	b := baseFor(date(2026, 6, 15), 31260, date(2026, 12, 15))
+	enough := money.Agorot(500000)
+	b.TotalCapRemaining = &enough
+	f := insight.GoalForecast(b, 90000, 0, 0)
+	if f.MonthlyNeeded == nil || finalWith(b, *f.MonthlyNeeded) < 90000 || finalWith(b, *f.MonthlyNeeded-1) >= 90000 {
+		t.Fatalf("%+v", f)
+	}
+	tiny := money.Agorot(3000)
+	b.TotalCapRemaining = &tiny
+	if f := insight.GoalForecast(b, 90000, 0, 0); f.MonthlyNeeded != nil {
+		t.Fatalf("total cap too small should give nil: %+v", f)
+	}
+}
+
+func TestReachDate_InterpolatesOnTheFinalSegmentToMaturity(t *testing.T) {
+	points := []projection.Point{{Date: date(2027, 6, 1), Balance: 8000}, {Date: date(2027, 6, 21), Balance: 12000}}
+	got, ok := insight.ReachDate(points, 10000)
+	if !ok || got != date(2027, 6, 11) {
+		t.Fatalf("got %v %v", got, ok)
+	}
+}

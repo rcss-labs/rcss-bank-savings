@@ -38,3 +38,30 @@ func TestInterestOnInterest_NeverNegativeNeverAboveCredited(t *testing.T) {
 		t.Fatalf("below: %d", got)
 	}
 }
+
+// A 10000 deposit earned interest, then 15000 left on the 2nd. Without the interest the balance
+// is negative for the rest of the month, so the recompute is below zero and the whole credited
+// amount counts as interest on interest.
+func TestInterestOnInterest_WithdrawalDrivesBalanceNegative_ClampsToCredited(t *testing.T) {
+	tm := terms(date(2030, 1, 1))
+	month := date(2027, 6, 1)
+	withdrawal := interest.Movement{Date: date(2027, 6, 2), Amount: -15000}
+	credited := interest.ForMonth(month, 20000, []interest.Movement{withdrawal}, tm)
+	if credited <= 0 {
+		t.Fatalf("setup: credited %d", credited)
+	}
+	entry := insight.MonthInterest{
+		Month: month, Opening: 20000, Movements: []interest.Movement{withdrawal},
+		OpeningWithoutInterest: 10000, MovementsWithoutInterest: []interest.Movement{withdrawal},
+		Credited: credited,
+	}
+	if recomputed := interest.ForMonth(entry.Month, entry.OpeningWithoutInterest, entry.MovementsWithoutInterest, tm); recomputed >= 0 {
+		t.Fatalf("setup: recompute %d should be negative", recomputed)
+	}
+	if got := insight.InterestOnInterest([]insight.MonthInterest{entry}, tm); got != credited {
+		t.Fatalf("got %d want credited %d", got, credited)
+	}
+	if got := interest.ForMonth(entry.Month, entry.Opening, entry.Movements, tm); got != entry.Credited {
+		t.Fatalf("Opening/Movements give %d, Credited is %d", got, entry.Credited)
+	}
+}

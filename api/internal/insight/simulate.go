@@ -19,12 +19,13 @@ type Simulation struct {
 // depositing monthlyDeposit on every month start. The run ends at the horizon date, so the
 // last partial month is credited as if the plan ended then.
 func Simulate(b Base, monthlyDeposit money.Agorot, months int) Simulation {
-	horizon := max(1, min(months, wholeMonthsLeft(b.Today, b.Terms.MaturesOn)))
-	horizonDate := calendar.AddMonthsClamped(b.Today, horizon)
+	monthsLeft := wholeMonthsLeft(b.Today, b.Terms.MaturesOn)
+	horizon := max(1, min(months, monthsLeft))
 
+	// Only a horizon shorter than the plan ends the run early; otherwise run to the real maturity.
 	cut := b
-	if horizonDate.Before(cut.Terms.MaturesOn) {
-		cut.Terms.MaturesOn = horizonDate
+	if months < monthsLeft {
+		cut.Terms.MaturesOn = calendar.AddMonthsClamped(b.Today, horizon)
 	}
 	result := run(cut, monthlyDeposit)
 
@@ -37,19 +38,27 @@ func Simulate(b Base, monthlyDeposit money.Agorot, months int) Simulation {
 		FinalBalance:   result.FinalBalance,
 		LimitedByCap:   result.DepositsAdded < monthlyDeposit*money.Agorot(depositMonths),
 	}
-	simulation.FinalAfterTax = afterTax(result.FinalBalance, b.Profit+result.InterestEarned, b.TaxRateBP)
+	after, err := afterTax(result.FinalBalance, b.Profit+result.InterestEarned, b.TaxRateBP)
+	if err != nil {
+		panic("insight: takeout.Split rejected a positive full-balance amount: " + err.Error())
+	}
+	simulation.FinalAfterTax = after
 	return simulation
 }
 
-// afterTax is the balance less tax on the profit; a negative profit is taxed as 0.
-func afterTax(balance, profit money.Agorot, taxRateBP int) money.Agorot {
+// afterTax is the balance less tax on the profit; a negative profit is taxed as 0 and an
+// empty balance owes nothing.
+func afterTax(balance, profit money.Agorot, taxRateBP int) (money.Agorot, error) {
+	if balance <= 0 {
+		return balance, nil
+	}
 	split, err := takeout.Split(takeout.Input{
 		Amount: balance, Balance: balance, Profit: profit, TaxRateBP: taxRateBP, ChargeTax: true,
 	})
-	if err != nil { // an empty balance owes nothing
-		return balance
+	if err != nil {
+		return 0, err
 	}
-	return split.Cash
+	return split.Cash, nil
 }
 
 func wholeMonthsLeft(today, maturesOn calendar.Date) int {

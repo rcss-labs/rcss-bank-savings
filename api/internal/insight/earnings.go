@@ -6,7 +6,8 @@ import (
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
 )
 
-// MonthInterest is one credited month. The "WithoutInterest" fields are the same month's
+// MonthInterest is one credited month. Opening and Movements are the real inputs the service
+// fills (ForMonth over them gives Credited). The "WithoutInterest" fields are the same month's
 // opening balance and movements with every earlier interest entry left out.
 type MonthInterest struct {
 	Month                    calendar.Date
