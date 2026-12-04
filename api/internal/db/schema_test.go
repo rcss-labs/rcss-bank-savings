@@ -151,9 +151,11 @@ func TestSchema_DepositSourceAndReversalLink(t *testing.T) {
 	requireSQLState(t, err, sqlstateCheck)
 }
 
+// CASCADE because awards.ledger_entry_id references ledger_entries; a plain TRUNCATE is refused by Postgres
+// (0A000) before the trigger runs. Either way the ledger cannot be truncated.
 func TestSchema_LedgerTruncateRejected(t *testing.T) {
 	d := testutil.NewDB(t)
-	_, err := d.Exec(`TRUNCATE ledger_entries`)
+	_, err := d.Exec(`TRUNCATE ledger_entries CASCADE`)
 	requireSQLState(t, err, sqlstateAppendOnly)
 }
 
