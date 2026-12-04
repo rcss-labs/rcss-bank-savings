@@ -10,6 +10,7 @@ import (
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/insight"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/projection"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/rewards"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/store"
 )
 
@@ -147,10 +148,11 @@ func (i *Insights) Forecast(ctx context.Context, actor Principal, planID int64) 
 	}, nil
 }
 
-// monthlyDepositTotals is what the kid put in during each of the last `window` complete calendar
-// months the plan was open in; a plan with no complete month yet uses this month so far. Only
-// pocket money and external deposits count: rollovers move money the kid already had, and bonuses
-// are not the kid's saving (spec decision D5).
+// monthlyDepositTotals is what the kid put in during each of the last `window` calendar months the
+// plan was open in, ending with the last complete month. Ruling R-P2: the month the plan opened in
+// counts as a full month, which keeps the average conservative; a plan with no complete month yet
+// uses this month so far. Each month is netted the D5 way by rewards.DepositsNet: pocket money and
+// external deposits count, rollovers and bonuses never, and a reversal lowers the month it is dated in.
 func monthlyDepositTotals(entries []Entry, plan Plan, today calendar.Date, window int) []money.Agorot {
 	thisMonth := calendar.MonthStart(today)
 	last := calendar.AddMonthsClamped(thisMonth, -1)
@@ -165,18 +167,39 @@ func monthlyDepositTotals(entries []Entry, plan Plan, today calendar.Date, windo
 	if len(months) == 0 {
 		months = []calendar.Date{thisMonth}
 	}
+	rewardPlans := []rewards.Plan{{ID: plan.ID, Entries: rewardEntries(entries)}}
 	totals := make([]money.Agorot, len(months))
-	for _, e := range entries {
-		if !isLive(e) || e.Kind != KindDeposit || e.Source == nil || *e.Source == SourceRollover {
-			continue
-		}
-		for index, month := range months {
-			if calendar.MonthStart(e.EffectiveDate) == month {
-				totals[index] += e.AmountAgorot
-			}
-		}
+	for index, month := range months {
+		monthEnd := calendar.NextMonthStart(month).AddDays(-1)
+		totals[index] = rewards.DepositsNet(rewardPlans, month, monthEnd, "", 0)
 	}
 	return totals
+}
+
+// rewardEntries converts ledger entries for the reward maths; a reversal carries the kind and
+// source of the entry it cancels.
+func rewardEntries(entries []Entry) []rewards.Entry {
+	byID := make(map[int64]Entry, len(entries))
+	for _, e := range entries {
+		byID[e.ID] = e
+	}
+	out := make([]rewards.Entry, 0, len(entries))
+	for _, e := range entries {
+		converted := rewards.Entry{Kind: e.Kind, Amount: e.AmountAgorot, Date: e.EffectiveDate, Live: isLive(e)}
+		if e.Source != nil {
+			converted.Source = *e.Source
+		}
+		if e.ReversesEntryID != nil {
+			if original, ok := byID[*e.ReversesEntryID]; ok {
+				converted.ReversedKind = original.Kind
+				if original.Source != nil {
+					converted.ReversedSource = *original.Source
+				}
+			}
+		}
+		out = append(out, converted)
+	}
+	return out
 }
 
 // Simulate runs an active plan forward with a what-if monthly deposit. Nothing is saved.

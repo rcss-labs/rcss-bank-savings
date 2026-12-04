@@ -5,12 +5,18 @@ import (
 	"testing"
 )
 
-// insightsMatrixRows lists this area's routes for the access matrix. The matrix plan is a plain
-// (non-goal) plan, so the forecast answers 409 for a parent and the kid alike once the plan is found.
+// insightsMatrixRows lists this area's routes for the access matrix. The forecast needs a goal plan,
+// which seedInsightsMatrix opens for kid A.
 func insightsMatrixRows() []matrixRow {
 	return []matrixRow{
-		{pattern: "GET /api/v1/plans/{id}/forecast", access: accessAnyone, scoped: true, path: planRoute("/forecast"),
-			parentStatus: 409, kidStatus: 409},
+		{pattern: "GET /api/v1/plans/{id}/forecast", access: accessAnyone, scoped: true,
+			path: func(ids matrixIDs, other bool) string {
+				if other {
+					return fmt.Sprintf("/api/v1/plans/%d/forecast", ids.planB)
+				}
+				return fmt.Sprintf("/api/v1/plans/%d/forecast", ids.extra["insightsGoalPlan"])
+			},
+			parentStatus: 200, kidStatus: 200},
 		{pattern: "GET /api/v1/plans/{id}/simulation", access: accessAnyone, scoped: true,
 			path:         planRoute("/simulation?monthly_deposit_agorot=1000&months=6"),
 			parentStatus: 200, kidStatus: 200},
@@ -26,5 +32,12 @@ func insightsMatrixRows() []matrixRow {
 	}
 }
 
-// seedInsightsMatrix needs nothing beyond the shared world.
-func seedInsightsMatrix(t *testing.T, w *matrixWorld) {}
+// seedInsightsMatrix opens a goal plan for kid A.
+func seedInsightsMatrix(t *testing.T, w *matrixWorld) {
+	body := matrixPlanType("Goal")
+	body["is_goal"] = true
+	goalType := createPlanType(t, w.dad, body)
+	plan := openPlan(t, w.dad, map[string]any{"kid_id": w.ids.kidA, "plan_type_id": goalType["id"], "name": "Goal",
+		"goal_name": "Bike", "goal_amount_agorot": 100000})
+	w.ids.extra["insightsGoalPlan"] = int64(plan["id"].(float64))
+}

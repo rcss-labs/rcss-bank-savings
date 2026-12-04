@@ -140,6 +140,59 @@ func TestForecast_AverageIgnoresBonusesAndRollovers(t *testing.T) {
 	}
 }
 
+func (w *insightWorld) reverseDeposit(planID int64, effective string) {
+	w.api.T.Helper()
+	var entryID int64
+	if err := w.api.DB.QueryRow(`SELECT id FROM ledger_entries WHERE plan_id = $1 AND kind = 'deposit' AND effective_date >= $2::date
+		AND effective_date < ($2::date + interval '1 month') ORDER BY id LIMIT 1`, planID, effective).Scan(&entryID); err != nil {
+		w.api.T.Fatal(err)
+	}
+	res := w.dad.Do("POST", fmt.Sprintf("/api/v1/entries/%d/reversal", entryID), map[string]any{"note": "oops"})
+	if res.Status != http.StatusCreated {
+		w.api.T.Fatalf("reverse: %d %s", res.Status, res.Body)
+	}
+}
+
+// D5: a reversal lowers the month it is dated in, not the month of the deposit it cancels.
+func TestForecast_ReversalCountsInTheMonthItIsDated(t *testing.T) {
+	w, planID := historyWorld(t)
+	w.reverseDeposit(planID, "2026-04-01") // reversed on 2026-06-15; June is not in the March-May window
+	got := w.get(w.dad, forecastPath(planID))
+	if got["average_monthly_deposit"] != float64(3000) {
+		t.Fatalf("average = %v, want 3000 (April keeps its deposit)", got["average_monthly_deposit"])
+	}
+}
+
+func TestForecast_DepositReversedInTheSameMonthNetsOut(t *testing.T) {
+	w := newInsightWorld(t)
+	w.at(2026, time.March, 10)
+	planID := w.openGoalPlan(w.annID, 100000)
+	w.deposit(planID, 5000, "pocket_money")
+	w.at(2026, time.April, 12)
+	w.deposit(planID, 3000, "external")
+	w.at(2026, time.May, 12)
+	w.deposit(planID, 1000, "pocket_money")
+	w.reverseDeposit(planID, "2026-05-01")
+	w.at(2026, time.June, 15)
+	got := w.get(w.dad, forecastPath(planID))
+	if got["average_monthly_deposit"] != float64(2667) { // (5000 + 3000 + 0) / 3, half up
+		t.Fatalf("average = %v, want 2667", got["average_monthly_deposit"])
+	}
+}
+
+// Ruling R-P2: the month the plan opened in is a full month, however late in it the plan opened.
+func TestForecast_OpeningMonthCountsAsAFullMonth(t *testing.T) {
+	w := newInsightWorld(t)
+	w.at(2026, time.May, 28)
+	planID := w.openGoalPlan(w.annID, 100000)
+	w.deposit(planID, 3000, "external")
+	w.at(2026, time.June, 15)
+	got := w.get(w.dad, forecastPath(planID))
+	if got["average_monthly_deposit"] != float64(3000) {
+		t.Fatalf("average = %v, want 3000 (May is one whole month, not pro-rated)", got["average_monthly_deposit"])
+	}
+}
+
 func TestForecast_PlanOpenedThisMonthUsesThisMonthSoFar(t *testing.T) {
 	w := newInsightWorld(t)
 	planID := w.openGoalPlan(w.annID, 100000)
@@ -255,8 +308,10 @@ func TestSimulation_WritesNothing(t *testing.T) {
 	}
 }
 
-func TestEarnings_ThisMonthTotalAndInterestOnInterest(t *testing.T) {
-	w := newInsightWorld(t)
+// threeMonthPlan gives ann a plan that earns 5% a month on 10000 for three months; today is 2026-09-01
+// when it returns, with interest of 500, 525 and 551 credited and a bonus of 300 dated today.
+func threeMonthPlan(t *testing.T, w *insightWorld) int64 {
+	t.Helper()
 	body := validPlanType()
 	body["name"] = "Three months"
 	body["bonus_rate_bp"], body["base_rate_bp"], body["term_months"], body["bonus_months"] = 7959, 7959, 3, 3
@@ -275,7 +330,12 @@ func TestEarnings_ThisMonthTotalAndInterestOnInterest(t *testing.T) {
 		VALUES ($1, 'bonus', 300, '2026-09-01')`, planID); err != nil {
 		t.Fatal(err)
 	}
+	return planID
+}
 
+func TestEarnings_ThisMonthTotalAndInterestOnInterest(t *testing.T) {
+	w := newInsightWorld(t)
+	planID := threeMonthPlan(t, w)
 	for _, viewer := range []*testutil.Client{w.dad, w.ann} {
 		got := w.get(viewer, earningsPath(w.annID))
 		want := map[string]float64{"interest_this_month": 551, "interest_total": 1576, "interest_on_interest_total": 76, "bonuses_total": 300}
@@ -303,6 +363,25 @@ func TestEarnings_ThisMonthTotalAndInterestOnInterest(t *testing.T) {
 	w.at(2026, time.October, 5)
 	if got := w.get(w.dad, earningsPath(w.annID)); got["interest_this_month"] != float64(0) || got["interest_total"] != float64(1576) {
 		t.Errorf("october: %v", got)
+	}
+}
+
+func TestEarnings_ClosedPlanStillCounts(t *testing.T) {
+	w := newInsightWorld(t)
+	planID := threeMonthPlan(t, w)
+	res := w.dad.Do("POST", fmt.Sprintf("/api/v1/plans/%d/payouts", planID), map[string]any{"amount_agorot": 10000 + 1576 + 300})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("payout: %d %s", res.Status, res.Body)
+	}
+	var status string
+	if err := w.api.DB.QueryRow(`SELECT status FROM plans WHERE id = $1`, planID).Scan(&status); err != nil || status != "closed" {
+		t.Fatalf("status %q %v, want closed", status, err)
+	}
+	got := w.get(w.ann, earningsPath(w.annID))
+	for key, want := range map[string]float64{"interest_this_month": 551, "interest_total": 1576, "interest_on_interest_total": 76, "bonuses_total": 300} {
+		if got[key] != want {
+			t.Errorf("%s = %v, want %v", key, got[key], want)
+		}
 	}
 }
 
