@@ -47,8 +47,12 @@ func (h authHandlers) login(w http.ResponseWriter, r *http.Request) {
 	if !DecodeJSON(w, r, &req) {
 		return
 	}
-	if req.Username == "" || req.Password == "" || len(req.Password) > MaxPasswordBytes {
+	if req.Username == "" || req.Password == "" {
 		WriteError(w, http.StatusBadRequest, CodeInvalidInput, "username and password are required")
+		return
+	}
+	if len(req.Password) > MaxPasswordBytes {
+		WriteError(w, http.StatusBadRequest, CodeInvalidInput, "password is too long")
 		return
 	}
 	token, p, err := h.auth.Login(r.Context(), req.Username, req.Password)

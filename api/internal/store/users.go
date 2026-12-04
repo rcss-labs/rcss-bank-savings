@@ -103,3 +103,40 @@ func (s *Store) ClearFailedAttempts(ctx context.Context, userID int64) error {
 		`UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = $1`, userID)
 	return err
 }
+
+// WithLockedUser runs fn in a transaction holding a row lock on the named user
+// (case-insensitive), so concurrent sign-ins for one account run one at a time.
+// fn receives a Store bound to that transaction and the freshly read row; the
+// transaction commits when fn returns nil. ErrNotFound is returned, without
+// calling fn, when the user does not exist.
+func (s *Store) WithLockedUser(ctx context.Context, username string, fn func(tx *Store, u User) error) error {
+	return s.inTx(ctx, func(tx *Store) error {
+		u, err := scanUser(tx.db.QueryRowContext(ctx,
+			`SELECT `+userColumns+` FROM users WHERE lower(username) = lower($1) FOR UPDATE`, username))
+		if err != nil {
+			return err
+		}
+		return fn(tx, u)
+	})
+}
+
+// InsertUserIfNoRole inserts u only when no user with that role exists, atomically
+// (an advisory lock serialises concurrent callers). It reports whether it inserted.
+func (s *Store) InsertUserIfNoRole(ctx context.Context, role string, u NewUser) (bool, error) {
+	inserted := false
+	err := s.inTx(ctx, func(tx *Store) error {
+		if _, err := tx.db.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('first-user-of-role:' || $1))`, role); err != nil {
+			return err
+		}
+		n, err := tx.CountUsersWithRole(ctx, role)
+		if err != nil || n > 0 {
+			return err
+		}
+		if _, err := tx.InsertUser(ctx, u); err != nil {
+			return err
+		}
+		inserted = true
+		return nil
+	})
+	return inserted, err
+}

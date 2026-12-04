@@ -88,50 +88,65 @@ func idleTimeout(role string) time.Duration {
 }
 
 // Login verifies the credentials and starts a session, returning the raw token.
+// The user row is locked for the whole attempt, so parallel guesses against one
+// account are checked, counted and locked strictly one after another.
 func (a *Auth) Login(ctx context.Context, username, plain string) (string, Principal, error) {
-	now := a.clock.Now()
+	var (
+		token     string
+		principal Principal
+		outcome   error
+	)
+	err := a.store.WithLockedUser(ctx, username, func(tx *store.Store, user store.User) error {
+		now := a.clock.Now()
+		if !user.Active {
+			password.Verify(a.dummyHash, plain)
+			outcome = ErrInvalidCredentials
+			return nil
+		}
+		policy, err := tx.PolicyForRole(ctx, user.Role)
+		if err != nil {
+			return err
+		}
+		if user.LockedUntil != nil && now.Before(*user.LockedUntil) {
+			outcome = ErrAccountLocked
+			return nil
+		}
+		if !password.Verify(user.PasswordHash, plain) {
+			lockUntil := now.Add(time.Duration(policy.LockMinutes) * time.Minute)
+			outcome = ErrInvalidCredentials
+			// Commit the failure count even though the sign-in failed.
+			return tx.RecordFailedAttempt(ctx, user.ID, policy.MaxFailedAttempts, lockUntil)
+		}
+		if err := tx.ClearFailedAttempts(ctx, user.ID); err != nil {
+			return err
+		}
 
-	user, err := a.store.UserByUsername(ctx, username)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && !user.Active) {
+		mustChange := user.MustChangePassword ||
+			password.Expired(policy, user.PasswordSetAt, now) ||
+			len(password.Check(policy, user.Username, plain)) > 0
+
+		tokenBytes := make([]byte, 32)
+		if _, err := rand.Read(tokenBytes); err != nil {
+			return fmt.Errorf("generating session token: %w", err)
+		}
+		token = base64.RawURLEncoding.EncodeToString(tokenBytes)
+		if err := tx.CreateSession(ctx, hashToken(token), user.ID, now, mustChange); err != nil {
+			return err
+		}
+		principal = Principal{UserID: user.ID, Role: user.Role, PasswordChangeRequired: mustChange}
+		return nil
+	})
+	if errors.Is(err, store.ErrNotFound) {
 		password.Verify(a.dummyHash, plain)
 		return "", Principal{}, ErrInvalidCredentials
 	}
 	if err != nil {
 		return "", Principal{}, err
 	}
-
-	policy, err := a.store.PolicyForRole(ctx, user.Role)
-	if err != nil {
-		return "", Principal{}, err
+	if outcome != nil {
+		return "", Principal{}, outcome
 	}
-	if user.LockedUntil != nil && now.Before(*user.LockedUntil) {
-		return "", Principal{}, ErrAccountLocked
-	}
-
-	if !password.Verify(user.PasswordHash, plain) {
-		lockUntil := now.Add(time.Duration(policy.LockMinutes) * time.Minute)
-		if err := a.store.RecordFailedAttempt(ctx, user.ID, policy.MaxFailedAttempts, lockUntil); err != nil {
-			return "", Principal{}, err
-		}
-		return "", Principal{}, ErrInvalidCredentials
-	}
-	if err := a.store.ClearFailedAttempts(ctx, user.ID); err != nil {
-		return "", Principal{}, err
-	}
-
-	mustChange := user.MustChangePassword ||
-		password.Expired(policy, user.PasswordSetAt, now) ||
-		len(password.Check(policy, user.Username, plain)) > 0
-
-	tokenBytes := make([]byte, 32)
-	if _, err := rand.Read(tokenBytes); err != nil {
-		return "", Principal{}, fmt.Errorf("generating session token: %w", err)
-	}
-	token := base64.RawURLEncoding.EncodeToString(tokenBytes)
-	if err := a.store.CreateSession(ctx, hashToken(token), user.ID, now, mustChange); err != nil {
-		return "", Principal{}, err
-	}
-	return token, Principal{UserID: user.ID, Role: user.Role, PasswordChangeRequired: mustChange}, nil
+	return token, principal, nil
 }
 
 // Authenticate resolves a session token, refreshing its idle timer.
@@ -169,13 +184,6 @@ func (a *Auth) Logout(ctx context.Context, token string) error {
 
 // CreateFirstParent creates the initial parent account; it refuses when any parent exists.
 func (a *Auth) CreateFirstParent(ctx context.Context, username, displayName, plain string) error {
-	n, err := a.store.CountUsersWithRole(ctx, RoleParent)
-	if err != nil {
-		return err
-	}
-	if n > 0 {
-		return ErrParentExists
-	}
 	policy, err := a.store.PolicyForRole(ctx, RoleParent)
 	if err != nil {
 		return err
@@ -187,11 +195,17 @@ func (a *Auth) CreateFirstParent(ctx context.Context, username, displayName, pla
 	if err != nil {
 		return err
 	}
-	_, err = a.store.InsertUser(ctx, store.NewUser{
+	inserted, err := a.store.InsertUserIfNoRole(ctx, RoleParent, store.NewUser{
 		Role: RoleParent, Username: username, DisplayName: displayName,
 		PasswordHash: hash, PasswordSetAt: a.clock.Now(),
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	if !inserted {
+		return ErrParentExists
+	}
+	return nil
 }
 
 // UserByID returns the signed-in user's record (for /auth/me).

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Pinger is satisfied by *pgxpool.Pool; tests supply a fake.
+// Pinger is satisfied by the SQLPinger adapter; tests supply a fake.
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
