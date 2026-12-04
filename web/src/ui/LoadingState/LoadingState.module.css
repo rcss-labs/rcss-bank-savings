@@ -1,0 +1,16 @@
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.bar {
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md);
+  block-size: 5rem;
+}
+
+.title {
+  inline-size: 40%;
+  block-size: 1.5rem;
+}

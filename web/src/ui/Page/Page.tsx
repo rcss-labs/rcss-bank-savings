@@ -1,0 +1,36 @@
+import { type ReactNode, use, useEffect } from 'react';
+import { BackIcon } from '../icons';
+import { LinkContext } from '../LinkButton/LinkContext';
+import styles from './Page.module.css';
+
+export type PageProps = {
+  title: string;
+  actions?: ReactNode;
+  back?: { to: string; label: string };
+  children?: ReactNode;
+};
+
+/** A screen's header and body. It renders the page h1, so the shell's `main` must contain it. */
+export function Page({ title, actions, back, children }: PageProps) {
+  const Link = use(LinkContext);
+
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  return (
+    <>
+      {back ? (
+        <Link to={back.to} className={styles.back}>
+          <BackIcon />
+          {back.label}
+        </Link>
+      ) : null}
+      <div className={styles.head}>
+        <h1>{title}</h1>
+        {actions ? <div className={styles.actions}>{actions}</div> : null}
+      </div>
+      {children}
+    </>
+  );
+}

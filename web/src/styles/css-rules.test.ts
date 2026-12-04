@@ -1,0 +1,91 @@
+import { globSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+// Read from disk: vitest blanks CSS (even with ?raw) unless css processing is switched on, which would
+// change how every other test sees styles.
+const webRoot = `${process.cwd()}/`;
+
+function stripComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+const entries = globSync('src/**/*.css', { cwd: webRoot })
+  .sort()
+  .map((relative) => ({
+    path: `/${relative}`,
+    css: stripComments(readFileSync(`${webRoot}${relative}`, 'utf8')),
+  }));
+
+describe('stylesheets', () => {
+  it('finds the design tokens and the shared stylesheets', () => {
+    const paths = entries.map((entry) => entry.path);
+    expect(paths).toContain('/src/styles/tokens.css');
+    expect(paths).toContain('/src/styles/base.css');
+    expect(paths).toContain('/src/styles/fonts.css');
+  });
+
+  it('no stylesheet uses left or right', () => {
+    const offenders: string[] = [];
+    for (const { path, css } of entries) {
+      if (path.startsWith('/src/charts/')) continue;
+      for (const match of css.matchAll(/([a-z-]+)\s*:\s*([^;{}]+)/gi)) {
+        const property = match[1] ?? '';
+        const value = (match[2] ?? '').replace(/url\([^)]*\)/g, '');
+        const physicalProperty = /(^|-)(left|right)(-|$)/.test(property);
+        const physicalValue = /(^|[\s,(])(left|right)([\s,)]|$)/.test(value);
+        if (physicalProperty || physicalValue) offenders.push(`${path}: ${property}: ${value.trim()}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('every :hover rule is inside @media (hover: hover)', () => {
+    const offenders: string[] = [];
+    for (const { path, css } of entries) {
+      const open: string[] = [];
+      let prelude = '';
+      for (const char of css) {
+        if (char === '{') {
+          const text = prelude.trim();
+          open.push(text.startsWith('@') ? text : '');
+          if (
+            !text.startsWith('@') &&
+            text.includes(':hover') &&
+            !open.some((rule) => /\(hover:\s*hover\)/.test(rule))
+          ) {
+            offenders.push(`${path}: ${text}`);
+          }
+          prelude = '';
+        } else if (char === '}') {
+          open.pop();
+          prelude = '';
+        } else if (char === ';') {
+          prelude = '';
+        } else {
+          prelude += char;
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('no stylesheet loads a remote URL', () => {
+    const offenders = entries
+      .filter(({ css }) => /(https?:)?\/\/[a-z0-9-]+(\.[a-z0-9-]+)+/i.test(css))
+      .map((entry) => entry.path);
+    expect(offenders).toEqual([]);
+  });
+
+  it('interactive controls declare a minimum block size of 44px', () => {
+    const tokens = entries.find((entry) => entry.path === '/src/styles/tokens.css');
+    expect(tokens?.css).toMatch(/--target-min:\s*44px/);
+    const interactive = entries.filter(({ path }) =>
+      /\/(Button|TextInput|TextArea|Select|DateInput|MoneyInput|PercentInput|PasswordInput|Checkbox|RadioGroup)\.module\.css$|nav/i.test(
+        path,
+      ),
+    );
+    expect(interactive.length).toBeGreaterThanOrEqual(5);
+    const missing = interactive.filter(({ css }) => !/min-block-size:\s*var\(--target-min\)/.test(css));
+    expect(missing.map((entry) => entry.path)).toEqual([]);
+  });
+});
