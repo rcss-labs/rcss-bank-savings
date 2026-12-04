@@ -1,7 +1,6 @@
 import {
   type KeyboardEvent,
   type PointerEvent,
-  type RefObject,
   useId,
   useLayoutEffect,
   useMemo,
@@ -41,11 +40,14 @@ const PDI = '⁩';
 /** Keeps a number or date inside a sentence of the other direction from reordering. */
 const isolate = (text: string) => `${FSI}${text}${PDI}`;
 
-/** The rendered width of an element, tracked with a ResizeObserver; 0 until measured. */
-function useElementWidth(ref: RefObject<HTMLElement | null>): number {
+/**
+ * The rendered width of an element, tracked with a ResizeObserver; 0 until measured. The element is held in
+ * state (a callback ref) so the observer attaches whenever the element appears, even after an empty render.
+ */
+function useElementWidth(): [(element: HTMLDivElement | null) => void, number] {
+  const [element, setElement] = useState<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
-    const element = ref.current;
     if (!element) return;
     const measure = () => setWidth(Math.floor(element.getBoundingClientRect().width));
     measure();
@@ -53,8 +55,8 @@ function useElementWidth(ref: RefObject<HTMLElement | null>): number {
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [ref]);
-  return width;
+  }, [element]);
+  return [setElement, width];
 }
 
 function isoFromDay(day: number): string {
@@ -80,12 +82,12 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
   const t = useT(chartMessages);
   const { lang } = useLanguage();
   const format = useFormat();
-  const plotRef = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
   const titleId = useId();
   const descriptionId = useId();
-  const measured = useElementWidth(plotRef);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [plotRef, measured] = useElementWidth();
+  // The selection is kept as a date so it stays on the same point when the data changes.
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const points = useMemo(() => toChartPoints(history, projection), [history, projection]);
   const todayDate = projection[0]?.date ?? history.at(-1)?.date ?? '';
@@ -100,7 +102,10 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
   const phone = width < PHONE_MAX_WIDTH;
   const chartHeight = height ?? (phone ? 220 : 280);
   const lastIndex = points.length - 1;
-  const selected = selectedIndex === null ? null : Math.min(selectedIndex, lastIndex);
+  const selectedFound = selectedDate === null ? -1 : points.findIndex((point) => point.date === selectedDate);
+  const selected = selectedFound < 0 ? null : selectedFound;
+  const select = (index: number) =>
+    setSelectedDate(points[Math.min(lastIndex, Math.max(0, index))]?.date ?? null);
   const current = points[selected ?? todayIndex] as ChartPoint;
 
   // Y axis: whole shekels, always from zero.
@@ -158,8 +163,17 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
 
   const todayX = xs[todayIndex] ?? plotLeft;
   const showEnds = lastDay > (points[todayIndex]?.day ?? lastDay);
-  const showToday = !showEnds || plotRight - todayX > 70;
-  const todayAnchor = todayX - plotLeft < 30 ? 'start' : plotRight - todayX < 30 ? 'end' : 'middle';
+  // "Today" stays labelled near maturity: it moves to sit end-aligned just before "Ends".
+  const endsLabelWidth = t('axis_ends').length * 7 + 12;
+  const todayCollides = showEnds && plotRight - todayX < endsLabelWidth + 40;
+  const todayLabelX = todayCollides ? plotRight - endsLabelWidth : todayX;
+  const todayAnchor = todayCollides
+    ? 'end'
+    : todayX - plotLeft < 30
+      ? 'start'
+      : plotRight - todayX < 30
+        ? 'end'
+        : 'middle';
 
   const goalY = goal === undefined ? null : yOf(goal / 100);
 
@@ -173,7 +187,7 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
     points.forEach((point, index) => {
       if (Math.abs(point.day - day) < Math.abs((points[nearest]?.day ?? 0) - day)) nearest = index;
     });
-    setSelectedIndex(nearest);
+    select(nearest);
   }
 
   function onPointerDown(event: PointerEvent<SVGSVGElement>) {
@@ -193,15 +207,15 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
   }
 
   function step(delta: number) {
-    setSelectedIndex(Math.min(lastIndex, Math.max(0, (selected ?? todayIndex) + delta)));
+    select((selected ?? todayIndex) + delta);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const moves: Record<string, () => void> = {
       ArrowLeft: () => step(-1),
       ArrowRight: () => step(1),
-      Home: () => setSelectedIndex(0),
-      End: () => setSelectedIndex(lastIndex),
+      Home: () => select(0),
+      End: () => select(lastIndex),
     };
     const move = moves[event.key];
     if (!move) return;
@@ -209,7 +223,11 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
     move();
   }
 
-  const describe = (point: ChartPoint) => t(point.kind === 'history' ? 'kind_history' : 'kind_projection');
+  // Today's point carries the current balance, so it is not called a projection.
+  const describe = (point: ChartPoint) =>
+    t(
+      point.kind === 'history' ? 'kind_history' : point.date === todayDate ? 'kind_today' : 'kind_projection',
+    );
   const readoutText =
     selected === null
       ? t('readout_today', {
@@ -238,15 +256,16 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
         </li>
       </ul>
 
-      {/* biome-ignore lint/a11y/useSemanticElements: one focusable chart; a fieldset would add a border and legend */}
-      {/* biome-ignore lint/a11y/noNoninteractiveElementInteractions: the chart is one focusable group that takes arrow keys */}
       <div
         ref={plotRef}
         className={styles.plot}
         dir="ltr"
-        role="group"
+        role="slider"
         aria-label={t('group_label')}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: the group is the single tab stop of the chart
+        aria-valuemin={0}
+        aria-valuemax={lastIndex}
+        aria-valuenow={selected ?? todayIndex}
+        aria-valuetext={readoutText}
         tabIndex={0}
         onKeyDown={onKeyDown}
       >
@@ -287,11 +306,9 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
               {format.date(isoFromDay(day), 'month')}
             </text>
           ))}
-          {showToday ? (
-            <text className={styles.text} x={todayX} y={plotBottom + 36} textAnchor={todayAnchor}>
-              {t('axis_today')}
-            </text>
-          ) : null}
+          <text className={styles.text} x={todayLabelX} y={plotBottom + 36} textAnchor={todayAnchor}>
+            {t('axis_today')}
+          </text>
           {showEnds ? (
             <text className={styles.text} x={plotRight} y={plotBottom + 36} textAnchor="end">
               {t('axis_ends')}
@@ -314,7 +331,9 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
                 className={`${styles.text} ${styles.goalLabel} ${styles.isolate}`}
                 x={plotRight}
                 y={goalY - 6}
-                textAnchor="end"
+                // In a right-to-left sentence "start" is the right edge, so the label ends at the plot edge.
+                direction={lang === 'he' ? 'rtl' : 'ltr'}
+                textAnchor={lang === 'he' ? 'start' : 'end'}
               >
                 {`${t('goal')} ${format.money(goal ?? 0)}`}
               </text>
@@ -388,7 +407,6 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
           </Button>
         </div>
       </div>
-      <p className={styles.hint}>{t('hint')}</p>
 
       <details className={styles.tableDisclosure}>
         <summary>{t('show_table')}</summary>

@@ -10,23 +10,32 @@ export function linearScale(domain: [number, number], range: [number, number]): 
   return (value) => rangeStart + ((value - domainStart) / span) * (rangeEnd - rangeStart);
 }
 
-/** The smallest 1, 2 or 5 times a power of ten that is at least `raw`. */
-function niceStep(raw: number): number {
-  const magnitude = 10 ** Math.floor(Math.log10(raw));
-  const fraction = raw / magnitude;
-  const factor = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
-  return factor * magnitude;
-}
+const STEP_FACTORS = [1, 2, 2.5, 5, 10];
 
 /**
- * Round tick values covering [min, max]. Steps are whole numbers (whole shekels) whenever the range is at
- * least one; a flat range still gets two ticks so an axis can be drawn.
+ * Round tick values covering [min, max], with at most `count + 1` ticks. The smallest step from
+ * 1, 2, 2.5, 5 times a power of ten that fits is used, so the top tick stays close to the data. Steps are
+ * whole numbers (whole shekels) whenever the range is at least one; a flat range still gets two ticks.
  */
 export function niceTicks(min: number, max: number, count: number): number[] {
-  const intervals = Math.max(1, count - 1);
   const range = max - min;
-  const raw = range > 0 ? range / intervals : 1;
-  const step = range >= 1 ? Math.max(1, niceStep(raw)) : niceStep(raw);
+  const wholeOnly = range >= 1 || range === 0;
+  const raw = range > 0 ? range / Math.max(1, count - 1) : 1;
+  const startMagnitude = 10 ** (Math.floor(Math.log10(raw)) - 1);
+  let step = 1;
+  for (let magnitude = startMagnitude; ; magnitude *= 10) {
+    const fitting = STEP_FACTORS.map((factor) => Number((factor * magnitude).toFixed(6))).find(
+      (candidate) => {
+        if (wholeOnly && (candidate < 1 || !Number.isInteger(candidate))) return false;
+        const tickCount = Math.ceil(max / candidate) - Math.floor(min / candidate) + 1;
+        return tickCount <= count + 1;
+      },
+    );
+    if (fitting !== undefined) {
+      step = fitting;
+      break;
+    }
+  }
   const first = Math.floor(min / step) * step;
   const last = Math.max(Math.ceil(max / step) * step, first + step);
   const ticks: number[] = [];

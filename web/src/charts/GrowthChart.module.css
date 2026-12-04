@@ -143,12 +143,6 @@
   stroke-linejoin: round;
 }
 
-.hint {
-  margin: var(--space-2) 0 0;
-  font-size: var(--text-sm);
-  color: var(--color-muted);
-}
-
 .tableDisclosure {
   margin-block-start: var(--space-3);
 }

@@ -26,6 +26,12 @@ describe('niceTicks', () => {
     expect(ticks).toEqual([0, 100, 200, 300]);
   });
 
+  it('keeps the top tick close to the data', () => {
+    const ticks = niceTicks(0, 1001, 3);
+    expect(ticks.at(-1)).toBeLessThanOrEqual(1500);
+    expect(ticks).toEqual([0, 500, 1000, 1500]);
+  });
+
   it('uses whole shekels when the range allows', () => {
     for (const max of [3, 9, 47, 900, 12_345]) {
       expect(niceTicks(0, max, 4).every(Number.isInteger)).toBe(true);

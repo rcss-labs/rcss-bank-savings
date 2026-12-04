@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Point } from '@/lib/api/types';
 import { formatDate, formatMoney } from '@/lib/format';
 import type { Lang } from '@/lib/i18n';
@@ -45,7 +45,7 @@ function renderChart(lang: Lang, props: Partial<Parameters<typeof GrowthChart>[0
 }
 
 function chartGroup(lang: Lang) {
-  return screen.getByRole('group', { name: lang === 'he' ? 'גרף הצמיחה של הכסף' : 'Growth of the money' });
+  return screen.getByRole('slider', { name: lang === 'he' ? 'גרף הצמיחה של הכסף' : 'Growth of the money' });
 }
 
 function readout() {
@@ -128,6 +128,75 @@ describe.each(['he', 'en'] as const)('GrowthChart (%s)', (lang) => {
     expect(readout().textContent).toMatch(lang === 'he' ? /תחזית/ : /projection/i);
     await user.keyboard('{Home}');
     expect(readout().textContent).toMatch(lang === 'he' ? /שנרשמה/ : /recorded/i);
+  });
+
+  it('describes today as the current balance, not a projection', async () => {
+    const user = userEvent.setup();
+    renderChart(lang);
+    chartGroup(lang).focus();
+    await user.keyboard('{ArrowLeft}{ArrowRight}');
+    expect(plain(readout().textContent)).toContain(plain(formatDate('2026-12-04', lang)));
+    expect(readout().textContent).toMatch(lang === 'he' ? /יתרה נוכחית/ : /current balance/);
+    expect(readout().textContent).not.toMatch(lang === 'he' ? /תחזית/ : /projection/i);
+  });
+
+  it('a matured plan describes its only post-history point as the current balance', async () => {
+    const user = userEvent.setup();
+    renderChart(lang, { projection: [{ date: '2026-12-04', balance: 31260 }], goal: undefined });
+    chartGroup(lang).focus();
+    await user.keyboard('{End}');
+    expect(readout().textContent).toMatch(lang === 'he' ? /יתרה נוכחית/ : /current balance/);
+  });
+
+  it('exposes the chart as a slider whose value text is the read-out', async () => {
+    const user = userEvent.setup();
+    renderChart(lang);
+    const slider = chartGroup(lang);
+    expect(slider).toHaveAttribute('aria-valuemin', '0');
+    expect(slider).toHaveAttribute('aria-valuemax', '6');
+    expect(slider).toHaveAttribute('aria-valuenow', '4');
+    slider.focus();
+    await user.keyboard('{End}');
+    expect(slider).toHaveAttribute('aria-valuenow', '6');
+    expect(slider.getAttribute('aria-valuetext')).toBe(readout().textContent);
+  });
+
+  it('keeps the selected date when the data changes', async () => {
+    const user = userEvent.setup();
+    const view = renderChart(lang);
+    chartGroup(lang).focus();
+    await user.keyboard('{Home}');
+    view.rerender(
+      <GrowthChart
+        history={[{ date: '2026-05-01', balance: 1000 }, ...history]}
+        projection={projection}
+        goal={goal}
+        maturesOn={maturesOn}
+      />,
+    );
+    expect(plain(readout().textContent)).toContain(plain(formatDate('2026-06-05', lang)));
+    expect(view.container.querySelector('[data-selected-marker]')).not.toBeNull();
+  });
+
+  it('measures its container once data arrives after an empty first render', () => {
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(element: Element) {
+          observed.push(element);
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      const view = renderWithLang(<GrowthChart history={[]} projection={[]} />, lang);
+      expect(observed).toHaveLength(0);
+      view.rerender(<GrowthChart history={history} projection={projection} />);
+      expect(observed.map((element) => element.getAttribute('role'))).toContain('slider');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('the table lists every point with its date and balance', async () => {
