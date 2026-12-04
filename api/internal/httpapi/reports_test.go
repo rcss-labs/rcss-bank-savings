@@ -637,6 +637,9 @@ func TestSummary_KidCannotReadAnotherKidsPlan(t *testing.T) {
 	w.api.SeedKid("lev", kidPassword)
 	plan := w.plan(w.kid, nil, nil)
 	lev := w.api.LoginAs("lev", kidPassword)
+	if own := w.api.LoginAs("noa", kidPassword).Do("GET", planPath(plan)+"/summary", nil); own.Status != http.StatusOK {
+		t.Fatalf("owner: %d %s", own.Status, own.Body)
+	}
 	if res := lev.Do("GET", planPath(plan)+"/summary", nil); res.Status != http.StatusNotFound || res.ErrorCode() != "not_found" {
 		t.Fatalf("%d %s", res.Status, res.Body)
 	}
@@ -658,6 +661,9 @@ func TestKidHome_ParentSeesKidsHome(t *testing.T) {
 
 func TestKidHome_UnknownOrParentIDIsNotFound(t *testing.T) {
 	w := newReportsWorld(t)
+	if res := w.dad.Do("GET", fmt.Sprintf("/api/v1/kids/%d/home", w.kid.UserID), nil); res.Status != http.StatusOK {
+		t.Fatalf("real kid: %d %s", res.Status, res.Body)
+	}
 	for _, id := range []string{"99999", fmt.Sprint(w.dad.UserID), "abc"} {
 		if res := w.dad.Do("GET", "/api/v1/kids/"+id+"/home", nil); res.Status != http.StatusNotFound || res.ErrorCode() != "not_found" {
 			t.Fatalf("id %s: %d %s", id, res.Status, res.Body)
@@ -671,5 +677,41 @@ func TestKidHome_KidIsForbidden(t *testing.T) {
 	res := kid.Do("GET", fmt.Sprintf("/api/v1/kids/%d/home", w.kid.UserID), nil)
 	if res.Status != http.StatusForbidden || res.ErrorCode() != "forbidden" {
 		t.Fatalf("%d %s", res.Status, res.Body)
+	}
+}
+
+func TestSummary_ReportsEffectiveStatusWithoutWriting(t *testing.T) {
+	w := newReportsWorld(t)
+	plan := w.plan(w.kid, nil, nil) // matures 2027-06-15
+	w.sql(`UPDATE plans SET matures_on = '2026-06-10' WHERE id = $1`, int64(plan["id"].(float64)))
+	s := w.summary(w.dad, plan)
+	if s.Status != "matured" || s.CurrentRateBP != 0 {
+		t.Fatalf("summary: %+v", s)
+	}
+	var stored string
+	if err := w.api.DB.QueryRow(`SELECT status FROM plans WHERE id = $1`, int64(plan["id"].(float64))).Scan(&stored); err != nil || stored != "active" {
+		t.Fatalf("stored status %q (%v): a read must not write", stored, err)
+	}
+}
+
+func TestKidHome_DeactivatedKidWithPlanIsVisibleToParent(t *testing.T) {
+	w := newReportsWorld(t)
+	plan := w.plan(w.kid, nil, nil)
+	w.deposit(plan, 5000, "pocket_money", nil)
+	w.sql(`UPDATE users SET active = false WHERE id = $1`, w.kid.UserID)
+	var home homeResponse
+	get(t, w.dad, fmt.Sprintf("/api/v1/kids/%d/home", w.kid.UserID), &home)
+	if home.TotalSaved != 5000 || len(home.Plans) != 1 {
+		t.Fatalf("home: %+v", home)
+	}
+}
+
+func TestSummary_TodayIsTheJerusalemDate(t *testing.T) {
+	w := newReportsWorld(t)
+	plan := w.plan(w.kid, nil, nil)
+	w.api.Clock.Set(time.Date(2026, time.June, 15, 22, 30, 0, 0, time.UTC)) // already 16 June 01:30 in Jerusalem
+	w.dad = w.api.LoginAs("dad", parentPassword)
+	if got := w.summary(w.dad, plan).Today; got != "2026-06-16" {
+		t.Fatalf("today %s", got)
 	}
 }

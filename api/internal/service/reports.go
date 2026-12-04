@@ -221,12 +221,7 @@ func (r *Reports) Summary(ctx context.Context, actor Principal, planID int64) (P
 	if plan.OpenedOn.After(earliest) {
 		earliest = plan.OpenedOn
 	}
-	var monthDeposits money.Agorot
-	for _, e := range pl.entries {
-		if isLive(e) && e.Kind == KindDeposit && calendar.MonthStart(e.EffectiveDate) == calendar.MonthStart(today) {
-			monthDeposits += e.AmountAgorot
-		}
-	}
+	monthDeposits := liveDepositsInMonth(pl.entries, today)
 	summary := PlanSummary{
 		PlanID: plan.ID, Status: pl.plan.Status, Today: today,
 		Balance: pl.state.Balance, DepositsTotal: pl.state.DepositsTotal, Profit: pl.state.Profit,

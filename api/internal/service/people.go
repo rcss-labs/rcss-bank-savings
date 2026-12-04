@@ -17,7 +17,6 @@ import (
 
 var (
 	ErrNotFound             = store.ErrNotFound
-	ErrConflict             = errors.New("conflict")
 	ErrWrongCurrentPassword = errors.New("current password is wrong")
 
 	ErrUsernameTaken        = errors.New("that username is already taken")
