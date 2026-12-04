@@ -97,6 +97,29 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other, api }) => {
   });
 });
 
+// The deposit screen loads its plan and summary.
+const planFiveRoutes = {
+  'GET /api/v1/plans/5': {
+    body: {
+      id: 5,
+      kid_id: 2,
+      name: 'Bike',
+      status: 'active',
+      accepts_pocket_money: true,
+      accepts_external: true,
+      accepts_rollover: false,
+      monthly_cap_agorot: null,
+      total_cap_agorot: null,
+      withdrawal_rule: 'free',
+      tax_rate_bp: 0,
+    },
+  },
+  'GET /api/v1/plans/5/summary': {
+    body: { plan_id: 5, today: '2026-12-04', earliest_deposit_date: '2026-12-01', balance_agorot: 0 },
+  },
+  'GET /api/v1/users': { body: [{ id: 2, display_name: 'Noa' }] },
+};
+
 describe('Shell on a phone', () => {
   it('keeps three parent items in the bar and the rest behind More', async () => {
     const { user } = renderApp({
@@ -156,14 +179,28 @@ describe('Shell on a phone', () => {
   });
 
   it('hides the bottom bar on a money form, where the confirm bar takes its place', async () => {
-    renderApp({ path: '/parent/plans/5/deposit', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
-    expect(await screen.findByRole('heading', { name: 'Deposit' })).toBeInTheDocument();
+    renderApp({
+      path: '/parent/plans/5/deposit',
+      me: TEST_PARENT,
+      lang: 'en',
+      viewport: 'phone',
+      api: planFiveRoutes,
+    });
+    await screen.findByText('Bike'); // the plan has loaded
+    expect(screen.getByRole('heading', { name: 'Deposit' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
 
   it('keeps the side bar on a money form on desktop', async () => {
-    renderApp({ path: '/parent/plans/5/deposit', me: TEST_PARENT, lang: 'en', viewport: 'desktop' });
-    expect(await screen.findByRole('heading', { name: 'Deposit' })).toBeInTheDocument();
+    renderApp({
+      path: '/parent/plans/5/deposit',
+      me: TEST_PARENT,
+      lang: 'en',
+      viewport: 'desktop',
+      api: planFiveRoutes,
+    });
+    await screen.findByText('Bike'); // the plan has loaded
+    expect(screen.getByRole('heading', { name: 'Deposit' })).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();
   });
 });

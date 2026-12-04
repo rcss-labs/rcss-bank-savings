@@ -1,12 +1,7 @@
 import { UnderConstruction } from '@/app/UnderConstruction';
 
-export function DepositForm() {
-  return <UnderConstruction title="title_deposit" />;
-}
-
-export function WithdrawalForm() {
-  return <UnderConstruction title="title_withdrawal" />;
-}
+export { DepositForm } from './DepositForm';
+export { WithdrawalForm } from './WithdrawalForm';
 
 export function PayoutForm() {
   return <UnderConstruction title="title_payout" />;
