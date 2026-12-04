@@ -243,7 +243,6 @@ func TestSeries_HistoryMatchesLedger_AndKidOwnOnly(t *testing.T) {
 
 type overviewKid struct {
 	KidID                int64 `json:"kid_id"`
-	DisplayName          string
 	TotalSaved           int64 `json:"total_saved"`
 	PocketMoneyDeposited int64 `json:"pocket_money_deposited"`
 	MinSaving            int64 `json:"min_saving"`

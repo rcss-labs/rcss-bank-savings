@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"sort"
 	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/calendar"
@@ -68,6 +69,23 @@ func currentRateBP(plan Plan, today calendar.Date) int {
 		return plan.BonusRateBP
 	}
 	return plan.BaseRateBP
+}
+
+// currentMonthBalances splits a plan's entries around the month containing today: the balance
+// before the month began and the movements from the month's first day through today.
+func currentMonthBalances(entries []Entry, today calendar.Date) (money.Agorot, []interest.Movement) {
+	monthStart := calendar.MonthStart(today)
+	var opening money.Agorot
+	movements := []interest.Movement{}
+	for _, e := range entries {
+		switch {
+		case e.EffectiveDate.Before(monthStart):
+			opening += e.AmountAgorot
+		case !e.EffectiveDate.After(today):
+			movements = append(movements, interest.Movement{Date: e.EffectiveDate, Amount: e.AmountAgorot})
+		}
+	}
+	return opening, movements
 }
 
 // netAfterTax is the cash received by taking the whole balance out with no penalty.
@@ -195,9 +213,10 @@ func (r *Reports) Series(ctx context.Context, actor Principal, planID int64) (Se
 	}
 	history = append(history, projection.Point{Date: today, Balance: pl.state.Balance})
 
+	opening, movements := currentMonthBalances(pl.entries, today)
 	return Series{
 		History:    history,
-		Projection: projection.Project(today, pl.state.Balance, interestTerms(plan), 0, nil, nil),
+		Projection: projection.Project(today, pl.state.Balance, interestTerms(plan), opening, movements, 0, nil, nil),
 	}, nil
 }
 
@@ -299,7 +318,7 @@ type Liability struct {
 }
 
 // afterTaxAtMaturity taxes the projected profit (current profit plus projected interest) at the plan's rate.
-func afterTaxAtMaturity(balance, currentProfit money.Agorot, run projection.Result, taxRateBP int) (money.Agorot, error) {
+func afterTaxAtMaturity(currentProfit money.Agorot, run projection.Result, taxRateBP int) (money.Agorot, error) {
 	return netAfterTax(run.FinalBalance, currentProfit+run.InterestEarned, taxRateBP)
 }
 
@@ -319,10 +338,10 @@ func (r *Reports) Liability(ctx context.Context) (Liability, error) {
 	for _, u := range users {
 		kids[u.ID] = u
 	}
+	sort.Slice(plans, func(i, j int) bool { return plans[i].ID < plans[j].ID }) // oldest first
 	today := calendar.Today(r.clock, r.loc)
 	out := Liability{Plans: []PlanLiability{}}
-	for i := len(plans) - 1; i >= 0; i-- { // oldest plan first
-		plan := plans[i]
+	for _, plan := range plans {
 		if !isOpen(plan) {
 			continue
 		}
@@ -344,8 +363,9 @@ func (r *Reports) Liability(ctx context.Context) (Liability, error) {
 			monthlyDeposit = money.Agorot(kid.PocketMoneyAgorot)
 		}
 		terms := interestTerms(plan)
-		without := projection.Run(today, pl.state.Balance, terms, 0, nil, nil)
-		with := projection.Run(today, pl.state.Balance, terms, monthlyDeposit, plan.MonthlyCapAgorot, totalRemaining)
+		opening, movements := currentMonthBalances(pl.entries, today)
+		without := projection.Run(today, pl.state.Balance, terms, opening, movements, 0, nil, nil)
+		with := projection.Run(today, pl.state.Balance, terms, opening, movements, monthlyDeposit, plan.MonthlyCapAgorot, totalRemaining)
 
 		row := PlanLiability{PlanID: plan.ID, KidID: plan.KidID, KidName: kid.DisplayName, Name: plan.Name}
 		row.OwedNow = pl.state.Balance
@@ -355,10 +375,10 @@ func (r *Reports) Liability(ctx context.Context) (Liability, error) {
 		if row.OwedNowAfterTax, err = netAfterTax(pl.state.Balance, pl.state.Profit, plan.TaxRateBP); err != nil {
 			return Liability{}, err
 		}
-		if row.AtMaturityNoDepositsAfterTax, err = afterTaxAtMaturity(pl.state.Balance, pl.state.Profit, without, plan.TaxRateBP); err != nil {
+		if row.AtMaturityNoDepositsAfterTax, err = afterTaxAtMaturity(pl.state.Profit, without, plan.TaxRateBP); err != nil {
 			return Liability{}, err
 		}
-		if row.AtMaturityWithDepositsAfterTax, err = afterTaxAtMaturity(pl.state.Balance, pl.state.Profit, with, plan.TaxRateBP); err != nil {
+		if row.AtMaturityWithDepositsAfterTax, err = afterTaxAtMaturity(pl.state.Profit, with, plan.TaxRateBP); err != nil {
 			return Liability{}, err
 		}
 		out.Plans = append(out.Plans, row)

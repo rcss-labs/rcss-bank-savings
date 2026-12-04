@@ -21,25 +21,31 @@ type Result struct {
 	InterestEarned money.Agorot
 }
 
-// Project forecasts the balance from `from` to maturity.
+// Project forecasts the balance from `from` (today) to maturity.
 //
 // Point rule: the first point is `from` with the current balance; then one point on the first
 // day of every month after `from` that is before MaturesOn; then one point on MaturesOn. That is
 // the number of month starts in (from, MaturesOn) plus two. When `from` is on or after
 // MaturesOn the plan has nothing left to earn and the result is the single point at `from`.
 //
-// Each month's interest comes from interest.ForMonth. The balance applies from `from`, so days
-// of the first month before `from` earn nothing. Interest is added on the next month start (or
-// at maturity for the last, partial month). On every month start before maturity a deposit of
-// monthlyDeposit is added, limited by monthlyCap and by totalCapRemaining (nil means no cap);
-// the deposit earns from that day.
-func Project(from calendar.Date, balance money.Agorot, t interest.Terms, monthlyDeposit money.Agorot,
+// The first projected month is the month containing `from`, computed with its real daily
+// balances: monthOpening is the balance before that month began and monthMovements are the
+// entries dated from the month's first day up to `from`. Interest already earned earlier in
+// the month therefore counts, and days before the plan opened earn nothing (balance 0).
+// Each month's interest comes from interest.ForMonth and is added on the next month start (or
+// at maturity for the last, partial month). On every month start after `from` and before
+// maturity a deposit of monthlyDeposit is added, limited by monthlyCap and by totalCapRemaining
+// (nil means no cap); it earns from that day. No deposit is assumed on the rest of the current month.
+func Project(from calendar.Date, balance money.Agorot, t interest.Terms, monthOpening money.Agorot,
+	monthMovements []interest.Movement, monthlyDeposit money.Agorot,
 	monthlyCap, totalCapRemaining *money.Agorot) []Point {
-	return Run(from, balance, t, monthlyDeposit, monthlyCap, totalCapRemaining).Points
+	return Run(from, balance, t, monthOpening, monthMovements, monthlyDeposit, monthlyCap, totalCapRemaining).Points
 }
 
-// Run is Project plus the totals callers need for after-tax figures.
-func Run(from calendar.Date, balance money.Agorot, t interest.Terms, monthlyDeposit money.Agorot,
+// Run is Project plus the totals callers need for after-tax figures. Deposits start on the
+// first day of the month after `from`.
+func Run(from calendar.Date, balance money.Agorot, t interest.Terms, monthOpening money.Agorot,
+	monthMovements []interest.Movement, monthlyDeposit money.Agorot,
 	monthlyCap, totalCapRemaining *money.Agorot) Result {
 	result := Result{Points: []Point{{Date: from, Balance: balance}}, FinalBalance: balance}
 	if !from.Before(t.MaturesOn) {
@@ -56,7 +62,7 @@ func Run(from calendar.Date, balance money.Agorot, t interest.Terms, monthlyDepo
 	for month.Before(t.MaturesOn) {
 		var credited money.Agorot
 		if month == calendar.MonthStart(from) {
-			credited = interest.ForMonth(month, 0, []interest.Movement{{Date: from, Amount: balance}}, t)
+			credited = interest.ForMonth(month, monthOpening, monthMovements, t)
 		} else {
 			credited = interest.ForMonth(month, current, nil, t)
 		}
