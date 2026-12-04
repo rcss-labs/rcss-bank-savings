@@ -103,7 +103,7 @@ The backup image is single-stage on purpose: it is the pinned PostgreSQL image p
 
 ### Hardening
 
-Networks: `data` (db, api, backup) and `app` (api, web) are internal-only (no outbound route), so `web` cannot reach the database and `backup` cannot reach the api or `web`. Only `web` also joins the normal `public` network, and it is the only service that publishes a port (`WEB_PORT`, default 8080, on all host interfaces). The api is reachable from `web` only; nginx forwards `/api/` to it. All services have CPU and memory limits and `restart: unless-stopped`; `api`, `web` and `backup` run with a read-only root filesystem and all capabilities dropped; `web` runs as uid 101 with `/tmp` as tmpfs and sets a strict Content-Security-Policy plus the usual hardening headers on every response.
+Networks: `data` (db, api, backup) and `app` (api, web) are internal-only (no outbound route), so `web` cannot reach the database and `backup` cannot reach `web` (it shares `data` with the api, as the spec allows). Only `web` also joins the normal `public` network, and it is the only service that publishes a port (`WEB_PORT`, default 8080, on all host interfaces). The api is reachable from `web` only; nginx forwards `/api/` to it. All services have CPU and memory limits and `restart: unless-stopped`; `api`, `web` and `backup` run with a read-only root filesystem and all capabilities dropped; `web` runs as uid 101 with `/tmp` as tmpfs and sets a strict Content-Security-Policy plus the usual hardening headers on every response.
 
 ### HTTPS
 

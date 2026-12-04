@@ -112,7 +112,7 @@ networks:
   # data and app have no outbound route. data: db, api, backup (web cannot reach the database).
   data:
     internal: true
-  # app: api and web only (backup and db cannot reach the web tier or the api over HTTP).
+  # app: api and web only (backup and db cannot reach the web tier).
   app:
     internal: true
   # Normal bridge so web's published port works; only web joins it (compose.dev.yaml adds api for development).
