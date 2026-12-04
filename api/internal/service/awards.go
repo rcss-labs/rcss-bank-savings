@@ -128,27 +128,7 @@ func (a *Awards) rewardPlans(ctx context.Context, st *store.Store, kidID int64) 
 		if err != nil {
 			return nil, err
 		}
-		byID := make(map[int64]Entry, len(entries))
-		for _, e := range entries {
-			byID[e.ID] = e
-		}
-		converted := rewards.Plan{ID: plan.ID, Status: plan.Status, IsGoal: plan.IsGoal, GoalAmount: plan.GoalAmount,
-			OpenedOn: plan.OpenedOn, MaturesOn: plan.MaturesOn}
-		for _, e := range entries {
-			re := rewards.Entry{Kind: e.Kind, Amount: e.AmountAgorot, Date: e.EffectiveDate, Live: isLive(e)}
-			if e.Source != nil {
-				re.Source = *e.Source
-			}
-			if e.ReversesEntryID != nil {
-				if original, ok := byID[*e.ReversesEntryID]; ok {
-					re.ReversedKind = original.Kind
-					if original.Source != nil {
-						re.ReversedSource = *original.Source
-					}
-				}
-			}
-			converted.Entries = append(converted.Entries, re)
-		}
+		converted := toRewardPlan(plan, entries)
 		out = append(out, converted)
 	}
 	return out, nil

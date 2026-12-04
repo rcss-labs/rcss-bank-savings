@@ -309,21 +309,28 @@ func (l *Ledger) lockPlans(ctx context.Context, tx *store.Store, req takeOutRequ
 		ids = append(ids, req.targetID)
 		sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	}
+	// Lock every row before settling any: settling may close a month, which takes the kid lock,
+	// and no plan lock may be taken while the kid lock is held.
+	locked := make(map[int64]Plan, len(ids))
 	for _, id := range ids {
-		locked, lockErr := l.plans.LockForUpdate(ctx, tx.Tx(), id)
+		row, lockErr := l.plans.LockForUpdate(ctx, tx.Tx(), id)
 		if errors.Is(lockErr, store.ErrNotFound) && id == req.targetID && req.rollover {
 			return Plan{}, Plan{}, ErrInvalidInput{"target_plan_id does not exist"}
 		}
 		if lockErr != nil {
 			return Plan{}, Plan{}, lockErr
 		}
-		if locked, lockErr = l.settle(ctx, tx, locked); lockErr != nil {
-			return Plan{}, Plan{}, lockErr
+		locked[id] = row
+	}
+	for _, id := range ids {
+		settled, settleErr := l.settle(ctx, tx, locked[id])
+		if settleErr != nil {
+			return Plan{}, Plan{}, settleErr
 		}
 		if id == req.planID {
-			plan = locked
+			plan = settled
 		} else {
-			target = locked
+			target = settled
 		}
 	}
 	return plan, target, nil
