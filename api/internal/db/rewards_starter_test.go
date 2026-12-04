@@ -4,8 +4,13 @@ import (
 	"database/sql"
 	"strconv"
 	"testing"
+	"time"
 
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/clock"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/rewards"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/store"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
 )
 
@@ -231,8 +236,28 @@ func TestStarter_NoAchievementMeasuresBalanceSize(t *testing.T) {
 
 func TestStarter_RowsAreEditableAndDeletable(t *testing.T) {
 	d := testutil.NewDB(t)
+	ctx := t.Context()
+	st := store.New(d)
+	loc, err := time.LoadLocation("Asia/Jerusalem")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := service.NewStreakRules(st, clock.Fixed(time.Date(2026, 6, 15, 9, 0, 0, 0, loc)), loc, nil)
+	parentID, err := st.InsertUser(ctx, store.NewUser{Role: store.RoleParent, Username: "dad", DisplayName: "dad", PasswordHash: "x", PasswordSetAt: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ruleID := func(name string) int64 {
+		var id int64
+		if err := d.QueryRow(`SELECT id FROM streak_rules WHERE name = $1`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
 
-	if _, err := d.Exec(`UPDATE streak_rules SET amount_agorot = 4000 WHERE name = $1`, "חוסך מתמיד"); err != nil {
+	// Streak rules go through the service: an edit and a soft delete, as a parent would do them.
+	newAmount := money.Agorot(4000)
+	if _, err := rules.Update(ctx, parentID, ruleID("חוסך מתמיד"), service.StreakRulePatch{AmountAgorot: &newAmount}); err != nil {
 		t.Fatalf("edit streak rule: %v", err)
 	}
 	var amount int64
@@ -241,6 +266,16 @@ func TestStarter_RowsAreEditableAndDeletable(t *testing.T) {
 	}
 	if amount != 4000 {
 		t.Fatalf("edited amount = %d, want 4000", amount)
+	}
+	if err := rules.Delete(ctx, parentID, ruleID("חוסך גדול")); err != nil {
+		t.Fatalf("delete streak rule: %v", err)
+	}
+	var visibleRules int
+	if err := d.QueryRow(`SELECT count(*) FROM streak_rules WHERE deleted_at IS NULL`).Scan(&visibleRules); err != nil {
+		t.Fatal(err)
+	}
+	if visibleRules != len(expectedRules)-1 {
+		t.Fatalf("visible streak rules after delete = %d, want %d", visibleRules, len(expectedRules)-1)
 	}
 
 	if _, err := d.Exec(`UPDATE achievements SET name = 'renamed' WHERE name = $1`, "ריבית ראשונה"); err != nil {
@@ -256,10 +291,5 @@ func TestStarter_RowsAreEditableAndDeletable(t *testing.T) {
 	}
 	if visible != len(expectedAchievements)-1 {
 		t.Fatalf("visible achievements after soft delete = %d, want %d", visible, len(expectedAchievements)-1)
-	}
-
-	// Big saver is referenced by nothing, so it can be removed outright.
-	if _, err := d.Exec(`DELETE FROM streak_rules WHERE name = $1`, "חוסך גדול"); err != nil {
-		t.Fatalf("delete unreferenced streak rule: %v", err)
 	}
 }
