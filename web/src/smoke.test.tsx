@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { App } from './main';
+import { App } from './App';
 import { render } from './test/render';
 
 describe('smoke', () => {
