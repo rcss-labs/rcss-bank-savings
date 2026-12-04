@@ -1,0 +1,168 @@
+.chart {
+  inline-size: 100%;
+}
+
+/* Time runs left to right in both languages. */
+.plot {
+  direction: ltr;
+  inline-size: 100%;
+  border-radius: var(--radius-md);
+  touch-action: pan-y;
+}
+
+.plot:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.svg {
+  display: block;
+  max-inline-size: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.text {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  fill: var(--color-muted);
+}
+
+.isolate {
+  unicode-bidi: isolate;
+}
+
+.axis {
+  stroke: var(--color-border-strong);
+  stroke-width: 1;
+}
+
+.gridLine {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+
+.area {
+  fill: var(--color-accent-soft);
+  stroke: none;
+}
+
+.history {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.projection {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+
+.dot {
+  fill: var(--color-accent);
+}
+
+.goalLine {
+  stroke: var(--color-warning);
+  stroke-width: 2;
+}
+
+.goalLabel {
+  fill: var(--color-warning);
+  font-weight: var(--weight-medium);
+}
+
+.selected {
+  fill: var(--color-surface-raised);
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+
+.guide {
+  stroke: var(--color-accent);
+  stroke-width: 1;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch {
+  display: inline-block;
+  inline-size: 1.75rem;
+  border-block-start: 3px solid var(--color-accent);
+}
+
+.swatchDashed {
+  border-block-start-style: dashed;
+}
+
+.readoutRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-start: var(--space-3);
+}
+
+.readout {
+  margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.stepper {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  direction: ltr;
+}
+
+.stepper svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hint {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.tableDisclosure {
+  margin-block-start: var(--space-3);
+}
+
+.tableDisclosure summary {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  cursor: pointer;
+  font-weight: var(--weight-medium);
+  color: var(--color-accent);
+}
+
+.tableDisclosure summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
