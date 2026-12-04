@@ -45,7 +45,7 @@ func NewAPI(t *testing.T) *API {
 	}
 	people := service.NewPeople(st, clk)
 	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk,
-		Handler: httpapi.NewRouter(httpapi.SQLPinger(d), httpapi.Deps{Auth: auth, People: people})}
+		Handler: httpapi.NewRouter(httpapi.SQLPinger(d), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(st)})}
 }
 
 // Client is an HTTP client with its own cookie jar.
