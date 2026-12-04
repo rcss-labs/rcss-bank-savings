@@ -4,9 +4,10 @@
   Contrast ratios are stated in direction.md.
 */
 :root {
-  /* Typeface: one variable family covering Hebrew and Latin. Bundled by the
-     app; the mockups name it and fall back to system fonts. */
-  --font-sans: "Heebo", system-ui, -apple-system, "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+  /* Typeface: one variable family covering Hebrew and Latin. The app bundles
+     @fontsource-variable/heebo (imported from fonts.css); the mockups only name
+     it and fall back to system fonts. */
+  --font-sans: "Heebo Variable", "Heebo", system-ui, -apple-system, "Segoe UI", "Arial Hebrew", Arial, sans-serif;
   --font-features-figures: "tnum" 1, "lnum" 1;
 
   /* Type scale (rem; root is 16px) */
@@ -47,7 +48,7 @@
   --elev-2: 0 8px 24px rgb(28 36 33 / 0.16);
 
   /* Touch target */
-  --target-min: 2.75rem; /* 44px */
+  --target-min: 44px;
 
   /* Layout */
   --bp-phone-max: 719px;
