@@ -15,10 +15,11 @@ type (
 )
 
 const (
-	maxRateBP     = 100000
-	maxTaxRateBP  = 10000
-	maxTermMonths = 240
-	maxNameLength = 100
+	maxRateBP            = 100000
+	maxTaxRateBP         = 10000
+	maxTermMonths        = 240
+	maxNameLength        = 100
+	maxDescriptionLength = 1000
 )
 
 // ValidateTerms checks the rules a plan type's terms must satisfy. The message
@@ -69,7 +70,23 @@ func validatePlanType(p *PlanType) error {
 	if p.Name == "" || len([]rune(p.Name)) > maxNameLength {
 		return ErrInvalidInput{"name must be 1 to 100 characters"}
 	}
+	if len([]rune(p.Description)) > maxDescriptionLength {
+		return ErrInvalidInput{"description must be at most 1000 characters"}
+	}
 	return ValidateTerms(p.Terms)
+}
+
+// clonePlanType copies the cap pointers so edits to the copy never show in the original.
+func clonePlanType(p PlanType) PlanType {
+	if p.MonthlyCapAgorot != nil {
+		v := *p.MonthlyCapAgorot
+		p.MonthlyCapAgorot = &v
+	}
+	if p.TotalCapAgorot != nil {
+		v := *p.TotalCapAgorot
+		p.TotalCapAgorot = &v
+	}
+	return p
 }
 
 // PlanTypes manages plan type templates. Plans copy the terms when opened, so
@@ -112,7 +129,7 @@ func (p *PlanTypes) Update(ctx context.Context, actorID, id int64, apply func(*P
 		if err != nil {
 			return err
 		}
-		merged := current
+		merged := clonePlanType(current)
 		if err := apply(&merged); err != nil {
 			return err
 		}

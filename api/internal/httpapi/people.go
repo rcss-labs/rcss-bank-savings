@@ -57,7 +57,7 @@ func writePeopleError(w http.ResponseWriter, err error) {
 	}
 }
 
-func pathUserID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func pathID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
@@ -110,7 +110,7 @@ func (h peopleHandlers) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h peopleHandlers) update(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathUserID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
@@ -135,7 +135,7 @@ func (h peopleHandlers) update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h peopleHandlers) resetPassword(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathUserID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}

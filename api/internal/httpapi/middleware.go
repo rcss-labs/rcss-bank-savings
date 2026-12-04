@@ -31,6 +31,8 @@ var flaggedSessionAllowed = map[string]bool{
 	"GET /api/v1/auth/me":      true,
 	"POST /api/v1/auth/logout": true,
 	"POST /api/v1/me/password": true,
+	// the forced-change form must be able to show the rules
+	"GET /api/v1/security/password-policy": true,
 }
 
 // RequireAuth rejects requests without a valid session and attaches the Principal.

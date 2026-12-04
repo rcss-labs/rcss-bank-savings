@@ -52,6 +52,9 @@ func TestCreateKid_TemporaryPasswordForcesChange(t *testing.T) {
 	if got := c.Do("GET", "/api/v1/auth/me", nil).Status; got != 200 {
 		t.Fatalf("me status %d", got)
 	}
+	if got := c.Do("GET", "/api/v1/security/password-policy", nil).Status; got != 200 {
+		t.Fatalf("flagged session must see the policy rules, got %d", got)
+	}
 	if res := c.Do("PATCH", "/api/v1/me", map[string]string{"language": "en"}); res.ErrorCode() != "password_change_required" {
 		t.Fatalf("flagged session reached /me: %d %s", res.Status, res.Body)
 	}
@@ -182,7 +185,6 @@ func TestKid_CanChangeOwnLanguageAndPassword_NothingElse(t *testing.T) {
 		t.Fatalf("language: %d %s", res.Status, res.Body)
 	}
 	var u userJSON
-	dad.Do("GET", "/api/v1/users", nil)
 	res := dad.Do("GET", "/api/v1/users", nil)
 	var list []userJSON
 	res.JSON(&list)
@@ -218,15 +220,17 @@ func TestKid_CanChangeOwnLanguageAndPassword_NothingElse(t *testing.T) {
 	}
 }
 
-// Two parents deactivating each other at the same moment must never leave zero active parents.
+// Two parents deactivating each other at the same moment: exactly one wins.
 func TestDeactivate_LastParentRefused(t *testing.T) {
 	api := testutil.NewAPI(t)
-	dad := api.SeedParent("dad", parentPassword)
-	mom := api.SeedParent("mom", parentPassword)
+	api.SeedParent("dad", parentPassword)
+	api.SeedParent("mom", parentPassword)
 	for round := 0; round < 5; round++ {
 		if _, err := api.DB.Exec(`UPDATE users SET active = true WHERE role = 'parent'`); err != nil {
 			t.Fatal(err)
 		}
+		dad := api.LoginAs("dad", parentPassword)
+		mom := api.LoginAs("mom", parentPassword)
 		var wg sync.WaitGroup
 		statuses := make([]int, 2)
 		for i, pair := range [][2]*testutil.Client{{dad, mom}, {mom, dad}} {
@@ -237,13 +241,57 @@ func TestDeactivate_LastParentRefused(t *testing.T) {
 			}()
 		}
 		wg.Wait()
-		var active int
-		if err := api.DB.QueryRow(`SELECT count(*) FROM users WHERE role = 'parent' AND active`).Scan(&active); err != nil {
-			t.Fatal(err)
+		ok, conflicts := 0, 0
+		for _, st := range statuses {
+			switch st {
+			case 200:
+				ok++
+			case 409:
+				conflicts++
+			}
 		}
-		if active < 1 {
-			t.Fatalf("round %d: no active parent left (statuses %v)", round, statuses)
+		if ok != 1 || conflicts != 1 {
+			t.Fatalf("round %d: statuses %v, want one 200 and one 409", round, statuses)
 		}
+	}
+}
+
+func TestChangeOwnPassword_MustDifferFromTemporary(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	createUser(t, dad, "kid", "noa", "temp-pass-1")
+	c := api.NewClient()
+	login(c, "noa", "temp-pass-1")
+	res := c.Do("POST", "/api/v1/me/password", map[string]string{"current_password": "temp-pass-1", "new_password": "temp-pass-1"})
+	if res.Status != 400 || res.ErrorCode() != "invalid_input" {
+		t.Fatalf("status %d body %s", res.Status, res.Body)
+	}
+}
+
+func TestUpdateUser_EmptyPatchRejectedWithoutAudit(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := createUser(t, dad, "kid", "noa", "temp-pass-1")
+	var before, after int
+	api.DB.QueryRow(`SELECT count(*) FROM audit_log`).Scan(&before)
+	res := dad.Do("PATCH", fmt.Sprintf("/api/v1/users/%d", kid.ID), map[string]any{})
+	if res.Status != 400 || res.ErrorCode() != "invalid_input" {
+		t.Fatalf("status %d body %s", res.Status, res.Body)
+	}
+	api.DB.QueryRow(`SELECT count(*) FROM audit_log`).Scan(&after)
+	if before != after {
+		t.Fatalf("audit rows %d -> %d", before, after)
+	}
+}
+
+func TestListUsers_ParentsFirst(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	createUser(t, dad, "kid", "aaa", "temp-pass-1")
+	var list []userJSON
+	dad.Do("GET", "/api/v1/users", nil).JSON(&list)
+	if len(list) != 2 || list[0].Role != "parent" {
+		t.Fatalf("order %+v", list)
 	}
 }
 

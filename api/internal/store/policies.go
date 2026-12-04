@@ -18,7 +18,7 @@ func (s *Store) PolicyForRole(ctx context.Context, role string) (password.Policy
 	return p, err
 }
 
-// SavePolicyTx replaces the stored policy for a role.
+// SavePolicy replaces the stored policy for a role.
 func (s *Store) SavePolicy(ctx context.Context, role string, p password.Policy) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE password_policies SET min_length = $2, require_lower = $3, require_upper = $4,

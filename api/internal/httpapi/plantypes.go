@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -33,7 +35,7 @@ func (h planTypeHandlers) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h planTypeHandlers) get(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathUserID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
@@ -70,25 +72,26 @@ func (h planTypeHandlers) create(w http.ResponseWriter, r *http.Request) {
 // update decodes the partial body over the current row, so absent fields keep
 // their value and an explicit null clears a cap. The merged row is re-validated.
 func (h planTypeHandlers) update(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathUserID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
+		return
+	}
+	var raw json.RawMessage
+	if !DecodeJSON(w, r, &raw) {
 		return
 	}
 	pt, err := h.planTypes.Update(r.Context(), PrincipalFrom(r.Context()).UserID, id,
 		func(current *service.PlanType) error {
-			if !DecodeJSON(w, r, current) {
-				return errBodyRejected
+			dec := json.NewDecoder(bytes.NewReader(raw))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(current); err != nil {
+				return service.ErrInvalidInput{Message: "request body must be a valid plan type patch"}
 			}
 			return nil
 		})
-	if errors.Is(err, errBodyRejected) { // DecodeJSON already wrote the 400
-		return
-	}
 	if err != nil {
 		writePlanTypeError(w, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, pt)
 }
-
-var errBodyRejected = errors.New("request body rejected")
