@@ -46,7 +46,7 @@ func (h planHandlers) list(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h planHandlers) get(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathUserID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
@@ -84,7 +84,7 @@ func (h planHandlers) open(w http.ResponseWriter, r *http.Request) {
 // update accepts only name, goal_name and goal_amount_agorot; DecodeJSON rejects
 // every other field (terms, status, dates) as invalid_input.
 func (h planHandlers) update(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathUserID(w, r)
+	id, ok := pathID(w, r)
 	if !ok {
 		return
 	}
