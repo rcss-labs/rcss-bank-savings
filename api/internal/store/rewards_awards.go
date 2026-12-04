@@ -198,15 +198,25 @@ func LockKid(ctx context.Context, q Querier, kidID int64) error {
 	return err
 }
 
+// liveBonusEntry selects the bonus entries on a kid's plans (alias e, plans p) that have not been reversed.
+const liveBonusEntry = `FROM ledger_entries e JOIN plans p ON p.id = e.plan_id
+	WHERE p.kid_id = $1 AND e.kind = 'bonus'
+	  AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = e.id)`
+
 // BonusesPaidInMonth is the sum of the live bonus entries on the kid's plans dated in the calendar
 // month of month; reversed bonuses do not count.
 func BonusesPaidInMonth(ctx context.Context, q Querier, kidID int64, month calendar.Date) (money.Agorot, error) {
 	start := calendar.MonthStart(month)
 	var total int64
 	err := q.QueryRowContext(ctx,
-		`SELECT coalesce(sum(e.amount_agorot), 0) FROM ledger_entries e JOIN plans p ON p.id = e.plan_id
-		 WHERE p.kid_id = $1 AND e.kind = 'bonus' AND e.effective_date >= $2 AND e.effective_date < $3
-		   AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = e.id)`,
+		`SELECT coalesce(sum(e.amount_agorot), 0) `+liveBonusEntry+` AND e.effective_date >= $2 AND e.effective_date < $3`,
 		kidID, start, calendar.NextMonthStart(start)).Scan(&total)
+	return money.Agorot(total), err
+}
+
+// BonusesPaidTotal is the sum of the live bonus entries on all of the kid's plans, closed ones included.
+func BonusesPaidTotal(ctx context.Context, q Querier, kidID int64) (money.Agorot, error) {
+	var total int64
+	err := q.QueryRowContext(ctx, `SELECT coalesce(sum(e.amount_agorot), 0) `+liveBonusEntry, kidID).Scan(&total)
 	return money.Agorot(total), err
 }
