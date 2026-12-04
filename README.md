@@ -1,6 +1,6 @@
 # Family Bank
 
-Go + PostgreSQL backend. Go code lives in `api/`.
+Go + PostgreSQL backend. Go code lives in `api/`. The React web app lives in `web/`.
 
 ## Pinned versions (looked up 2026-12-04)
 
@@ -12,6 +12,28 @@ Go + PostgreSQL backend. Go code lives in `api/`.
 | Backup image | `postgres:19.0-alpine3.24` plus bash (same as `db`; runs as non-root UID 70) |
 | pgx | v5.13.0 |
 | golang.org/x/crypto | v0.59.0 |
+
+## Web app versions (looked up on npm 2026-12-04, pinned exactly in `web/package.json`)
+
+Node 26.14.0 (`web/.nvmrc`). Every package is the newest stable release on the lookup date; TypeScript 7 and Vite 8 worked together with Vitest 5, so no package fell back a major.
+
+| Package | Version |
+|---|---|
+| react, react-dom | 19.3.1 |
+| typescript | 7.0.2 |
+| vite | 8.4.1 |
+| @vitejs/plugin-react | 6.3.1 |
+| vitest | 5.1.2 |
+| jsdom | 31.0.1 |
+| @testing-library/react | 16.3.3 |
+| @testing-library/dom | 10.4.2 |
+| @testing-library/user-event | 14.6.14 |
+| @testing-library/jest-dom | 8.0.0 |
+| @playwright/test | 1.65.2 |
+| @biomejs/biome | 2.6.10 |
+| @types/react / @types/react-dom / @types/node | 19.3.3 / 19.3.0 / 26.6.11 |
+
+Make targets (run from the repository root): `make web-install` (`npm ci`), `make web-lint`, `make web-test`, `make web-build`. Inside `web/`: `npm run dev` (proxies `/api` to `VITE_API_TARGET`, default `http://127.0.0.1:8080`), `typecheck`, `format`, `test:watch`, `e2e`.
 
 ## Development
 
