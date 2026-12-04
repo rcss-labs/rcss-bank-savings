@@ -1,6 +1,5 @@
 import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { planFixture, summaryFixture } from '@/features/money-forms/fixtures';
 import type { Lang } from '@/lib/i18n';
 import { translate } from '@/lib/i18n';
 import { renderApp, TEST_KID, TEST_PARENT } from '@/test/render';
@@ -98,8 +97,25 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
 
 // The deposit screen loads its plan and summary.
 const planFiveRoutes = {
-  'GET /api/v1/plans/5': { body: { ...planFixture, id: 5 } },
-  'GET /api/v1/plans/5/summary': { body: { ...summaryFixture, plan_id: 5 } },
+  'GET /api/v1/plans/5': {
+    body: {
+      id: 5,
+      kid_id: 2,
+      name: 'Bike',
+      status: 'active',
+      accepts_pocket_money: true,
+      accepts_external: true,
+      accepts_rollover: false,
+      monthly_cap_agorot: null,
+      total_cap_agorot: null,
+      withdrawal_rule: 'free',
+      tax_rate_bp: 0,
+    },
+  },
+  'GET /api/v1/plans/5/summary': {
+    body: { plan_id: 5, today: '2026-12-04', earliest_deposit_date: '2026-12-01', balance_agorot: 0 },
+  },
+  'GET /api/v1/users': { body: [{ id: 2, display_name: 'Noa' }] },
 };
 
 describe('Shell on a phone', () => {

@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 import { FlashProvider } from '@/app/flash';
 import { RouteParamsContext } from '@/app/params';
 import { renderScreen } from '@/test/render';
-import { planFixture, summaryFixture } from './fixtures';
+import { planFixture, summaryFixture, usersFixture } from './fixtures';
 
 type ScreenOptions = NonNullable<Parameters<typeof renderScreen>[1]>;
 
@@ -24,6 +24,7 @@ export function renderMoneyForm(
       api: {
         'GET /api/v1/plans/7': { body: { ...planFixture, ...options.plan } },
         'GET /api/v1/plans/7/summary': { body: { ...summaryFixture, ...options.summary } },
+        'GET /api/v1/users': { body: usersFixture },
         ...options.api,
       },
     },

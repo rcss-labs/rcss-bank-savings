@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { apiError } from '@/test/mockApi';
 import { renderApp } from '@/test/render';
 import { DepositForm } from './DepositForm';
-import { depositResultFixture, planFixture, summaryFixture } from './fixtures';
+import { depositResultFixture, planFixture, summaryFixture, usersFixture } from './fixtures';
 import { renderMoneyForm } from './testHelpers';
 
 const PATH = '/parent/plans/7/deposit';
@@ -12,6 +12,7 @@ const SLOW = { timeout: 3000 };
 const routes = () => ({
   'GET /api/v1/plans/7': { body: planFixture },
   'GET /api/v1/plans/7/summary': { body: summaryFixture },
+  'GET /api/v1/users': { body: usersFixture },
   'POST /api/v1/plans/7/deposits': { body: depositResultFixture },
 });
 
@@ -191,5 +192,44 @@ describe('DepositForm', () => {
     expect(screen.getByText('What will happen')).toBeInTheDocument();
     expect(form.lastElementChild).toBe(confirm.parentElement);
     expect(form.lastElementChild).toContainElement(screen.getByRole('link', { name: 'Cancel' }));
+  });
+
+  it('names the plan, the kid and the balance under the title', async () => {
+    renderForm();
+    await screen.findByRole('radiogroup');
+    expect(screen.getByText('Bike').closest('p')).toHaveTextContent('Bike · Noa · balance');
+  });
+
+  it('a preview that could not arrive gets a neutral title and a Retry that asks again', async () => {
+    let calls = 0;
+    const { user } = renderForm({
+      api: {
+        'POST /api/v1/plans/7/deposits': () =>
+          ++calls === 1 ? 'network-error' : { body: depositResultFixture },
+      },
+    });
+    await user.click(await screen.findByRole('radio', { name: /Pocket money/ }));
+    await user.type(screen.getByLabelText('Amount (₪)'), '40');
+    const alert = await screen.findByRole('alert', undefined, SLOW);
+    expect(alert).toHaveTextContent('The preview could not be shown right now');
+    expect(alert).not.toHaveTextContent('cannot be recorded');
+    expect(screen.getByRole('alert')).toBeInTheDocument(); // one announcement only
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm deposit' })).toBeEnabled(), SLOW);
+  });
+
+  it('after a network failure on confirm, tells the parent to check the entries list', async () => {
+    const { user } = renderForm({
+      api: {
+        'POST /api/v1/plans/7/deposits': (request: { query: string }) =>
+          request.query ? { body: depositResultFixture } : 'network-error',
+      },
+    });
+    await user.click(await screen.findByRole('radio', { name: /Pocket money/ }));
+    await user.type(screen.getByLabelText('Amount (₪)'), '40');
+    const confirm = screen.getByRole('button', { name: 'Confirm deposit' });
+    await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
+    await user.click(confirm);
+    expect(await screen.findByRole('alert')).toHaveTextContent('check the plan’s entries list');
   });
 });

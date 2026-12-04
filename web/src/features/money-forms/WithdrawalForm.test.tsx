@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { apiError } from '@/test/mockApi';
 import { renderApp } from '@/test/render';
-import { planFixture, summaryFixture, takeOutResultFixture } from './fixtures';
+import { planFixture, summaryFixture, takeOutResultFixture, usersFixture } from './fixtures';
 import { renderMoneyForm } from './testHelpers';
 import { WithdrawalForm } from './WithdrawalForm';
 
@@ -40,7 +40,7 @@ describe('WithdrawalForm', () => {
 
   it('says the entry is recorded today instead of asking for a date', async () => {
     renderForm();
-    expect(await screen.findByText('Recorded today, 04/12/2026')).toBeInTheDocument();
+    expect(await screen.findByText('Will be recorded today, 04/12/2026')).toBeInTheDocument();
   });
 
   it('shows penalty, tax, cash and new balance from the dry run', async () => {
@@ -133,6 +133,7 @@ describe('WithdrawalForm', () => {
       api: {
         'GET /api/v1/plans/7': { body: planFixture },
         'GET /api/v1/plans/7/summary': { body: summaryFixture },
+        'GET /api/v1/users': { body: usersFixture },
         'POST /api/v1/plans/7/withdrawals': { body: takeOutResultFixture },
       },
     });

@@ -77,3 +77,7 @@ export const takeOutResultFixture: TakeOutResult = {
   plan_status_after: 'active',
   rollover_deposit: null,
 };
+
+export const usersFixture = [
+  { id: 2, role: 'kid', username: 'noa', display_name: 'Noa', language: 'en', active: true },
+];

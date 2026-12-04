@@ -10,23 +10,22 @@ import {
   type PlanSummary,
   type Source,
 } from '@/lib/api';
-import { parseMoney, useFormat } from '@/lib/format';
+import { useFormat } from '@/lib/format';
 import { entries, sourceKey, useT } from '@/lib/i18n';
 import { useNavigate } from '@/lib/router';
-import { DateInput, Field, Money, MoneyInput, Notice, Page, RadioGroup, TextInput } from '@/ui';
-import { MoneyFormLayout, PlanLoader, useMoneyErrorText } from './MoneyFormLayout';
+import { DateInput, Field, Money, Notice, Page, RadioGroup } from '@/ui';
+import { AmountField, type AmountState, NoteField, useAmountError } from './fields';
+import { MoneyFormLayout, PlanLoader } from './MoneyFormLayout';
 import { moneyFormMessages } from './messages';
-import { PreviewPanel, type PreviewRow } from './PreviewPanel';
+import type { PreviewRow } from './PreviewPanel';
 import { useMoneyForm } from './useMoneyForm';
-
-const NOTE_MAX = 500;
 
 export function DepositForm() {
   const planId = Number(useParams().planId);
   const tEntries = useT(entries);
   return (
     <PlanLoader planId={planId} title={tEntries('kind_deposit')}>
-      {(plan, summary) => <DepositFormBody plan={plan} summary={summary} />}
+      {(plan, summary, kidName) => <DepositFormBody plan={plan} summary={summary} kidName={kidName} />}
     </PlanLoader>
   );
 }
@@ -38,29 +37,23 @@ function acceptedSources(plan: Plan): Source[] {
   return sources;
 }
 
-function DepositFormBody({ plan, summary }: { plan: Plan; summary: PlanSummary }) {
+type BodyProps = { plan: Plan; summary: PlanSummary; kidName: string | undefined };
+
+function DepositFormBody({ plan, summary, kidName }: BodyProps) {
   const t = useT(moneyFormMessages);
   const tEntries = useT(entries);
   const format = useFormat();
-  const errorText = useMoneyErrorText();
   const { show } = useFlash();
   const navigate = useNavigate();
 
   const sources = useMemo(() => acceptedSources(plan), [plan]);
-  const [amount, setAmount] = useState<{ value: number | null; raw: string }>({ value: null, raw: '' });
+  const [amount, setAmount] = useState<AmountState>({ value: null, raw: '' });
   const [source, setSource] = useState<string>(sources.length === 1 ? (sources[0] ?? '') : '');
   const [date, setDate] = useState(summary.today);
   const [note, setNote] = useState('');
 
   const dateValid = date !== '' && date >= summary.earliest_deposit_date && date <= summary.today;
-  const amountError =
-    amount.raw.trim() === ''
-      ? undefined
-      : amount.value === null
-        ? t('amount_invalid')
-        : amount.value === 0
-          ? t('amount_zero')
-          : undefined;
+  const amountError = useAmountError(amount);
 
   const input = useMemo<DepositInput | null>(
     () =>
@@ -76,12 +69,10 @@ function DepositFormBody({ plan, summary }: { plan: Plan; summary: PlanSummary }
     commit: (body, idempotencyKey) => deposit(plan.id, body, { idempotencyKey }),
   });
 
+  const title = tEntries('kind_deposit');
   if (sources.length === 0) {
     return (
-      <Page
-        title={tEntries('kind_deposit')}
-        back={{ to: paths.parentPlan(plan.id), label: t('back_to_plan') }}
-      >
+      <Page title={title} back={{ to: paths.parentPlan(plan.id), label: t('back_to_plan') }}>
         <Notice tone="info" title={t('deposit_no_sources_title')}>
           {t('deposit_no_sources')}
         </Notice>
@@ -97,9 +88,7 @@ function DepositFormBody({ plan, summary }: { plan: Plan; summary: PlanSummary }
   };
 
   const result = form.preview.result;
-  const money = (agorot: number, signed = false) => (
-    <Money agorot={agorot} format={format.money} tone="plain" signed={signed} />
-  );
+  const money = (agorot: number) => <Money agorot={agorot} format={format.money} tone="plain" />;
   const rows: PreviewRow[] = [];
   if (result) {
     if (plan.monthly_cap_agorot !== null && result.monthly_cap_remaining_agorot !== null) {
@@ -111,45 +100,20 @@ function DepositFormBody({ plan, summary }: { plan: Plan; summary: PlanSummary }
     rows.push({ label: t('deposit_new_balance'), value: money(result.balance_after_agorot), emphasis: true });
   }
 
-  const previewError = form.preview.error;
-  const showConfirmError = form.confirmError && form.confirmError.code !== previewError?.code;
-
   return (
     <MoneyFormLayout
-      title={tEntries('kind_deposit')}
+      title={title}
       plan={plan}
       summary={summary}
+      kidName={kidName}
       cancelTo={paths.parentPlan(plan.id)}
       confirmLabel={t('deposit_confirm')}
       onConfirm={() => void confirm()}
-      canConfirm={form.canConfirm}
-      confirming={form.confirming}
-      error={
-        showConfirmError && form.confirmError ? (
-          <Notice tone="error">{errorText(form.confirmError)}</Notice>
-        ) : null
-      }
-      preview={
-        <PreviewPanel
-          title={t('preview_title')}
-          rows={rows}
-          status={form.preview.status}
-          emptyText={t('deposit_preview_empty')}
-          refreshingText={t('preview_refreshing')}
-          note={t('preview_note')}
-          {...(previewError
-            ? { error: { title: t('preview_refused'), message: errorText(previewError) } }
-            : {})}
-        />
-      }
+      form={form}
+      rows={rows}
+      emptyText={t('deposit_preview_empty')}
     >
-      <Field label={t('deposit_amount')} {...(amountError ? { error: amountError } : {})}>
-        <MoneyInput
-          value={amount.value}
-          parse={parseMoney}
-          onChange={(value, raw) => setAmount({ value, raw })}
-        />
-      </Field>
+      <AmountField label={t('deposit_amount')} amount={amount} onChange={setAmount} error={amountError} />
       <RadioGroup
         legend={t('deposit_source')}
         value={source}
@@ -165,9 +129,7 @@ function DepositFormBody({ plan, summary }: { plan: Plan; summary: PlanSummary }
       >
         <DateInput value={date} min={summary.earliest_deposit_date} max={summary.today} onChange={setDate} />
       </Field>
-      <Field label={t('note_label')}>
-        <TextInput value={note} maxLength={NOTE_MAX} onChange={(event) => setNote(event.target.value)} />
-      </Field>
+      <NoteField value={note} onChange={setNote} />
     </MoneyFormLayout>
   );
 }

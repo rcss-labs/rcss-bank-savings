@@ -47,6 +47,11 @@
 .facts dd {
   margin: 0;
   text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.retry {
+  margin-block-start: var(--space-2);
 }
 
 .hint {
@@ -62,6 +67,7 @@
   margin-block-start: var(--space-2);
   padding-block-start: var(--space-2);
   font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
 }
 
 .note {
