@@ -6,11 +6,12 @@ import { renderApp, TEST_KID, TEST_PARENT } from '@/test/render';
 import { app } from './messages';
 import { navItems } from './nav';
 
-const roles = [
-  { role: 'kid', me: TEST_KID, start: '/', other: '/account' },
-  { role: 'parent', me: TEST_PARENT, start: '/parent', other: '/parent/people' },
-] as const;
 const kidHomeApi = { 'GET /api/v1/home': { body: { total_saved: 0, total_interest_earned: 0, plans: [] } } };
+const overviewRoute = { 'GET /api/v1/overview': { body: { kids: [] } } };
+const roles = [
+  { role: 'kid', me: TEST_KID, start: '/', other: '/account', api: {} },
+  { role: 'parent', me: TEST_PARENT, start: '/parent', other: '/parent/people', api: overviewRoute },
+] as const;
 const languages: Lang[] = ['he', 'en'];
 const viewports = ['phone', 'desktop'] as const;
 
@@ -45,17 +46,17 @@ async function visibleNavigation(
     .map((link) => link.textContent);
 }
 
-describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
+describe.each(roles)('Shell for a $role', ({ role, me, start, other, api }) => {
   describe.each(languages)('in %s', (lang) => {
     describe.each(viewports)('on a %s', (viewport) => {
       it("renders the role's navigation items in order", async () => {
-        const { user } = renderApp({ path: start, me, lang, viewport, api: kidHomeApi });
+        const { user } = renderApp({ path: start, me, lang, viewport, api: { ...kidHomeApi, ...api } });
         await ready(lang);
         expect(await visibleNavigation(user, lang, viewport)).toEqual(labelsFor(role, lang));
       });
 
       it('reserved rewards items are not rendered', async () => {
-        const { user } = renderApp({ path: start, me, lang, viewport, api: kidHomeApi });
+        const { user } = renderApp({ path: start, me, lang, viewport, api: { ...kidHomeApi, ...api } });
         await ready(lang);
         const names = await visibleNavigation(user, lang, viewport);
         expect(names).not.toContain(translate(app, lang, 'nav_rewards'));
@@ -74,11 +75,11 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
     });
 
     it('the phone and desktop navigation contain the same items', async () => {
-      const first = renderApp({ path: start, me, lang, viewport: 'desktop', api: kidHomeApi });
+      const first = renderApp({ path: start, me, lang, viewport: 'desktop', api: { ...kidHomeApi, ...api } });
       await ready(lang);
       const desktop = await visibleNavigation(first.user, lang, 'desktop');
       cleanup();
-      const second = renderApp({ path: start, me, lang, viewport: 'phone', api: kidHomeApi });
+      const second = renderApp({ path: start, me, lang, viewport: 'phone', api: { ...kidHomeApi, ...api } });
       await ready(lang);
       const phone = await visibleNavigation(second.user, lang, 'phone');
       expect(phone).toEqual(desktop);
@@ -86,7 +87,7 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
   });
 
   it('shows the app name, the signed-in name, a skip link and the main landmark', async () => {
-    renderApp({ path: start, me, lang: 'en', api: kidHomeApi });
+    renderApp({ path: start, me, lang: 'en', api: { ...kidHomeApi, ...api } });
     await ready('en');
     const main = screen.getByRole('main');
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
@@ -98,7 +99,13 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
 
 describe('Shell on a phone', () => {
   it('keeps three parent items in the bar and the rest behind More', async () => {
-    const { user } = renderApp({ path: '/parent', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
+    const { user } = renderApp({
+      path: '/parent',
+      me: TEST_PARENT,
+      lang: 'en',
+      viewport: 'phone',
+      api: overviewRoute,
+    });
     await ready('en');
     const nav = navigation('en');
     expect(
@@ -131,7 +138,13 @@ describe('Shell on a phone', () => {
   });
 
   it('Escape closes the More sheet and returns focus to the More button', async () => {
-    const { user } = renderApp({ path: '/parent', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
+    const { user } = renderApp({
+      path: '/parent',
+      me: TEST_PARENT,
+      lang: 'en',
+      viewport: 'phone',
+      api: overviewRoute,
+    });
     await ready('en');
     const more = within(navigation('en')).getByRole('button', { name: 'More' });
     await user.click(more);

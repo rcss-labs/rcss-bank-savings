@@ -90,12 +90,17 @@ describe('App', () => {
   });
 
   it('a parent lands on the overview', async () => {
-    renderApp({ path: '/parent', me: TEST_PARENT, lang: 'en' });
+    renderApp({
+      path: '/parent',
+      me: TEST_PARENT,
+      lang: 'en',
+      api: { 'GET /api/v1/overview': { body: { kids: [] } } },
+    });
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
   });
 
   it.each(['/', '/plans/3'])('a parent sent to %s is redirected to the overview', async (path) => {
-    renderApp({ path, me: TEST_PARENT, lang: 'en' });
+    renderApp({ path, me: TEST_PARENT, lang: 'en', api: { 'GET /api/v1/overview': { body: { kids: [] } } } });
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
   });
 
@@ -161,7 +166,11 @@ describe('App', () => {
     const { user } = renderApp({
       path: `/sign-in?next=${encodeURIComponent(next)}`,
       lang: 'en',
-      api: { 'POST /api/v1/auth/login': { body: me }, ...kidHomeApi },
+      api: {
+        'POST /api/v1/auth/login': { body: me },
+        'GET /api/v1/overview': { body: { kids: [] } },
+        ...kidHomeApi,
+      },
     });
     await signInForm(user);
     const start = role === 'kid' ? 'My savings' : 'Overview';
