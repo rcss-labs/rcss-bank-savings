@@ -113,7 +113,13 @@ describe('Shell on a phone', () => {
   });
 
   it('marks More as current when the page is inside it, and closes the sheet after navigating', async () => {
-    const { user } = renderApp({ path: '/parent/people', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
+    const { user } = renderApp({
+      path: '/parent/people',
+      me: TEST_PARENT,
+      lang: 'en',
+      viewport: 'phone',
+      api: { 'GET /api/v1/security/password-policies': { body: [] } },
+    });
     await ready('en');
     const more = within(navigation('en')).getByRole('button', { name: 'More' });
     expect(more).toHaveAttribute('aria-current', 'true');
