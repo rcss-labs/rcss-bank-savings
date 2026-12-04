@@ -423,12 +423,24 @@ func TestChallenge_CompleteByParent(t *testing.T) {
 	}
 }
 
-func TestChallenge_CompleteKidForbidden(t *testing.T) {
+func TestMarkCompleted_KidForbidden(t *testing.T) {
 	w := newChallengeWorld(t)
 	challenge := w.create(t, w.challengeBody("parent_decides", nil))
 	kid := w.api.LoginAs("ann", kidPassword)
 	res := kid.Do("POST", challengeURL(challenge)+"/completions", map[string]any{"kid_id": w.ann})
 	if res.Status != http.StatusForbidden || res.ErrorCode() != "forbidden" {
 		t.Errorf("kid completing: want 403 forbidden, got %d %s", res.Status, res.Body)
+	}
+}
+
+func TestChallenge_CompleteRefusals(t *testing.T) {
+	w := newChallengeWorld(t)
+	forAnn := w.create(t, w.challengeBody("parent_decides", nil))
+	id := int64(forAnn["id"].(float64))
+	if res := w.complete(id, 999999); res.Status != http.StatusBadRequest {
+		t.Errorf("unknown kid: want 400, got %d %s", res.Status, res.Body)
+	}
+	if res := w.complete(id, w.ben); res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Errorf("kid not on the challenge: want 409 conflict, got %d %s", res.Status, res.Body)
 	}
 }

@@ -354,3 +354,81 @@ func TestMarkCompleted_NotBeforeItStarts(t *testing.T) {
 		t.Fatalf("err = %v, want ErrChallengeNotCompletable", err)
 	}
 }
+
+func TestEngineChallenge_EndedBeforeTheKidsFirstPlan_NotAwarded(t *testing.T) {
+	w := newEngineWorld(t)
+	id := w.addChallenge(challengeSpec{kind: "no_withdrawals", starts: "2027-05-01", ends: "2027-05-20", bonus: 100})
+	w.today("2027-06-10")
+	w.evaluateKid()
+	w.wantAwardCount(id, 0)
+}
+
+func TestEngineChallenge_InactiveOrDeletedChallengeSkipped(t *testing.T) {
+	for name, change := range map[string]string{
+		"inactive": `UPDATE challenges SET active = false WHERE id = $1`,
+		"deleted":  `UPDATE challenges SET deleted_at = now() WHERE id = $1`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newEngineWorld(t)
+			id := w.addChallenge(challengeSpec{kind: "deposit_total", starts: "2027-06-01", ends: "2027-06-30", amount: 1000, bonus: 100})
+			w.exec(change, id)
+			w.pocket(w.planID, "2027-06-03", 1000)
+			w.today("2027-06-10")
+			w.evaluateKid()
+			w.wantAwardCount(id, 0)
+		})
+	}
+}
+
+func TestEngineChallenge_InactiveKidGetsNoAward(t *testing.T) {
+	w := newEngineWorld(t)
+	id := w.addChallenge(challengeSpec{kind: "deposit_total", starts: "2027-06-01", ends: "2027-06-30", amount: 1000, bonus: 100})
+	w.pocket(w.planID, "2027-06-03", 1000)
+	w.exec(`UPDATE users SET active = false WHERE id = $1`, w.kidID)
+	w.today("2027-06-10")
+	w.evaluateKid()
+	w.wantAwardCount(id, 0)
+}
+
+func TestMarkCompleted_NoPlacablePlan_Waits(t *testing.T) {
+	w := newEngineWorld(t)
+	id := w.addChallenge(challengeSpec{kind: "parent_decides", starts: "2027-06-01", ends: "2027-06-30", bonus: 700})
+	w.today("2027-06-10") // no pocket money in the challenge dates
+	award, err := newChallengesService(w).MarkCompleted(t.Context(), w.parent(), id, w.kidID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if award.Status != "waiting" || award.WaitingReason == nil || *award.WaitingReason != "no_plan" {
+		t.Fatalf("award = %+v, want waiting with reason no_plan", award)
+	}
+}
+
+func TestMarkCompleted_HonoursTheEnginesGates(t *testing.T) {
+	setup := func(t *testing.T) (*engineWorld, int64) {
+		w := newEngineWorld(t)
+		id := w.addChallenge(challengeSpec{kind: "parent_decides", starts: "2027-06-01", ends: "2027-06-30", bonus: 700})
+		w.pocket(w.planID, "2027-06-05", 1000)
+		w.today("2027-06-10")
+		return w, id
+	}
+	cases := map[string]struct {
+		change string
+		want   error
+	}{
+		"off for the kid":    {`INSERT INTO reward_settings (kid_id, challenges_enabled) VALUES ($1, false)`, service.ErrFeatureDisabled},
+		"off for the bank":   {`UPDATE reward_settings SET challenges_enabled = false WHERE kid_id IS NULL AND $1 > 0`, service.ErrFeatureDisabled},
+		"inactive challenge": {`UPDATE challenges SET active = false WHERE $1 > 0`, service.ErrChallengeNotCompletable},
+		"inactive kid":       {`UPDATE users SET active = false WHERE id = $1`, service.ErrChallengeNotCompletable},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			w, id := setup(t)
+			w.exec(tc.change, w.kidID)
+			_, err := newChallengesService(w).MarkCompleted(t.Context(), w.parent(), id, w.kidID)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+			w.wantAwardCount(id, 0)
+		})
+	}
+}

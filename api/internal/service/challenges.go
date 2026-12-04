@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -31,7 +32,7 @@ type Challenges struct {
 	store  *store.Store
 	clock  clock.Clock
 	loc    *time.Location
-	awards *Awards // only its stateless create and pay logic is used, so the frozen constructor needs no new wiring
+	awards *Awards // TODO: wire the real *Awards through NewChallenges when constructor signatures may change; only its stateless create and pay logic is used, so the frozen constructor needs no new wiring
 }
 
 func NewChallenges(s *store.Store, clk clock.Clock, loc *time.Location) *Challenges {
@@ -276,37 +277,48 @@ var ErrAlreadyAwarded = errors.New("this kid has already been awarded for this c
 
 // MarkCompleted lets a parent mark a parent_decides challenge complete for a kid it applies to, any
 // time from its start date (also after the end date). The award is created and its bonus paid at once.
-// Lock order is the bonus plan row (if any), then the kid, then the award rows, like Awards.
+// It honours the engine's gates: challenges switched off, an inactive challenge or an inactive kid refuse.
+// Lock order is the bonus plan row (if any), then the kid, then the challenge and award rows.
 func (c *Challenges) MarkCompleted(ctx context.Context, actor Principal, challengeID, kidID int64) (Award, error) {
-	challenge, err := c.store.ChallengeByID(ctx, challengeID)
+	if err := c.requireKid(ctx, c.store, kidID); err != nil {
+		return Award{}, err
+	}
+	preview, err := c.store.ChallengeByID(ctx, challengeID)
 	if err != nil {
 		return Award{}, err
 	}
-	if challenge.Kind != rewards.ChallengeParentDecides {
-		return Award{}, ErrChallengeNotCompletable
-	}
-	if !challenge.AppliesToAll && !slices.Contains(challenge.KidIDs, kidID) {
-		return Award{}, ErrChallengeNotCompletable
-	}
 	var awardID int64
 	err = c.store.InTx(ctx, func(tx *store.Store) error {
-		if challenge.BonusPlanID != nil {
-			if _, err := tx.PlanForUpdate(ctx, *challenge.BonusPlanID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		if preview.BonusPlanID != nil {
+			if _, err := tx.PlanForUpdate(ctx, *preview.BonusPlanID); err != nil && !errors.Is(err, store.ErrNotFound) {
 				return err
 			}
 		}
 		if err := store.LockKid(ctx, tx.DB(), kidID); err != nil {
 			return err
 		}
-		kid, err := store.UserByIDQ(ctx, tx.DB(), kidID)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && kid.Role != RoleKid) {
-			return ErrInvalidInput{"kid_id must be a kid"}
-		}
+		challenge, err := tx.ChallengeForUpdate(ctx, challengeID)
 		if err != nil {
 			return err
 		}
+		if !equalPointer(challenge.BonusPlanID, preview.BonusPlanID) {
+			return ErrChallengeNotCompletable // edited while we waited for the locks; the caller can retry
+		}
+		kid, err := store.UserByIDQ(ctx, tx.DB(), kidID)
+		if err != nil {
+			return err
+		}
+		effective, err := c.awards.settings.Effective(ctx, tx.DB(), kidID)
+		if err != nil {
+			return err
+		}
+		if !effective.Features.Challenges {
+			return ErrFeatureDisabled
+		}
 		today := calendar.Today(c.clock, c.loc)
-		if challenge.StartsOn.After(today) {
+		switch {
+		case !kid.Active, !challenge.Active, challenge.Kind != rewards.ChallengeParentDecides,
+			!challenge.AppliesToAll && !slices.Contains(challenge.KidIDs, kidID), challenge.StartsOn.After(today):
 			return ErrChallengeNotCompletable
 		}
 		award, created, err := c.awards.Create(ctx, tx.DB(), NewAward{
@@ -328,7 +340,17 @@ func (c *Challenges) MarkCompleted(ctx context.Context, actor Principal, challen
 		return Award{}, err
 	}
 	if _, err := c.awards.PayDue(ctx, &kidID); err != nil {
-		return Award{}, err
+		// The award is saved; a later run pays it. Do not fail the parent's action.
+		log.Printf("challenges: pay due awards for kid %d: %v", kidID, err)
 	}
 	return store.AwardByID(ctx, c.store.DB(), awardID)
+}
+
+// requireKid is an invalid-input error unless kidID is a kid.
+func (c *Challenges) requireKid(ctx context.Context, st *store.Store, kidID int64) error {
+	kid, err := st.UserByID(ctx, kidID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && kid.Role != RoleKid) {
+		return ErrInvalidInput{"kid_id must be a kid"}
+	}
+	return err
 }

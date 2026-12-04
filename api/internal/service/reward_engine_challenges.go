@@ -33,11 +33,20 @@ func (e *RewardEngine) evaluateChallenges(ctx context.Context, q Querier, view k
 	if err != nil {
 		return err
 	}
+	firstPlanMonth := calendar.MonthStart(view.Plans[0].OpenedOn)
+	for _, plan := range view.Plans {
+		if opened := calendar.MonthStart(plan.OpenedOn); opened.Before(firstPlanMonth) {
+			firstPlanMonth = opened
+		}
+	}
 	for _, challenge := range challenges {
 		if awarded[challenge.ID] || challenge.StartsOn.After(view.Today) || challenge.Kind == rewards.ChallengeParentDecides {
 			continue
 		}
 		endMonth := calendar.MonthStart(challenge.EndsOn)
+		if endMonth.Before(firstPlanMonth) {
+			continue // it ended before the kid had any plan
+		}
 		// The month a challenge ends in gets its last look while that month closes; after that it is final.
 		// Months close in order, so "closed before this run" is every month before the one closing now
 		// (or, outside a close, up to the kid's latest closed month).

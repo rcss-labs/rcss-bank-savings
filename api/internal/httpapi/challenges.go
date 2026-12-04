@@ -22,6 +22,8 @@ func writeChallengeError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 	case errors.Is(err, service.ErrChallengeTermsLocked), errors.Is(err, service.ErrChallengeNotCompletable):
 		WriteError(w, http.StatusConflict, CodeConflict, err.Error())
+	case errors.Is(err, service.ErrFeatureDisabled):
+		WriteError(w, http.StatusConflict, CodeFeatureDisabled, "this feature is switched off")
 	case errors.Is(err, service.ErrAlreadyAwarded):
 		WriteError(w, http.StatusConflict, CodeAlreadyAwarded, err.Error())
 	default:
