@@ -1,7 +1,7 @@
 # Family Bank — Design
 
 Date: 2026-12-04
-Status: draft, awaiting approval
+Status: approved by the owner, 2026-12-04
 Source: Wispr Flow meeting "Children's Savings Bank Concept" (2026-12-04) and the design conversation that followed.
 
 Items marked **(call)** were decided by the designer, not by the owner, and are open to correction.
@@ -143,8 +143,8 @@ A plan type is a template that parents define. Fields:
 
 - A parent opens a plan for one kid from a plan type, and gives it a name and, for goal plans, a goal name and target amount.
 - The opening date is the day the parent opens the plan; it cannot be set in the past. **(call)** The bonus period and the term are counted in calendar months from the opening date. If the target month is shorter, the last day of that month is used (a plan opened on 31 January with a 1-month term matures on 28 or 29 February).
-- A goal is for display only. Reaching the target shows "goal reached" and changes nothing else: the plan keeps earning and its withdrawal rule still applies. **(call; to confirm with the owner)**
-- The app starts from the day it goes live. Savings a kid already holds are entered as ordinary deposits on or after that day, with no interest for the time before. **(call; to confirm with the owner)**
+- Decided by the owner: reaching a goal is rewarded through gamification (an achievement or a challenge the parents set up), not by the plan. The plan itself shows "goal reached" and is otherwise unchanged: it keeps earning and its withdrawal rule still applies.
+- Decided by the owner: the bank starts fresh on the day it goes live. No existing savings or history are brought in.
 - The plan type's terms are copied into the plan when it is opened. The parent may adjust them for that kid at that moment. Later changes to the plan type do not change existing plans. **(call)**
 - After opening, a plan's rates, term, caps, withdrawal rule and tax rate cannot be changed. Its name and goal can. **(call)**
 - Statuses: `active`, `matured` (ended, waiting to be collected), `closed` (balance paid out).
