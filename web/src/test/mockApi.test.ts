@@ -46,6 +46,16 @@ describe('mockApi', () => {
     expect(await echoed.json()).toEqual({ got: { n: 1 } });
     const failed = await fetch('/api/v1/fail');
     expect(failed.status).toBe(409);
-    expect(await failed.json()).toMatchObject({ code: 'conflict', field: 'x' });
+    expect(await failed.json()).toEqual({ error: { code: 'conflict', message: 'conflict', field: 'x' } });
+    expect(apiError(400, 'password_policy_failed', { rules: ['require_lower'] })).toEqual({
+      status: 400,
+      body: {
+        error: {
+          code: 'password_policy_failed',
+          message: 'password_policy_failed',
+          rules: ['require_lower'],
+        },
+      },
+    });
   });
 });

@@ -30,7 +30,7 @@ afterEach(() => {
 });
 
 export function apiError(status: number, code: string, extra: object = {}): MockReply {
-  return { status, body: { code, message: code, ...extra } };
+  return { status, body: { error: { code, message: code, ...extra } } };
 }
 
 function parseBody(raw: unknown): unknown {
