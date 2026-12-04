@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,7 +17,6 @@ import (
 
 var (
 	ErrNotFound             = store.ErrNotFound
-	ErrConflict             = errors.New("conflict")
 	ErrWrongCurrentPassword = errors.New("current password is wrong")
 
 	ErrUsernameTaken        = errors.New("that username is already taken")
@@ -31,9 +29,6 @@ var (
 type ErrInvalidInput struct{ Message string }
 
 func (e ErrInvalidInput) Error() string { return e.Message }
-
-// conflict wraps ErrConflict with a caller-facing explanation.
-func conflict(message string) error { return fmt.Errorf("%w: %s", ErrConflict, message) }
 
 const (
 	maxUsernameLength    = 64
