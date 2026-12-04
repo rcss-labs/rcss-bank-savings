@@ -97,7 +97,7 @@ func serve(cfg config.Config) {
 		defer close(interestDone)
 		interestJob.Start(ctx)
 	}()
-	handler := httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, Ledger: ledger, Reports: service.NewReports(store.New(database), plans, clk, loc), CookieSecure: cfg.CookieSecure})
+	handler := httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, Ledger: ledger, Reports: service.NewReports(store.New(database), plans, clk, loc), Idempotency: store.New(database), Clock: clk, CookieSecure: cfg.CookieSecure})
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		log.Fatalf("listen %s: %v", cfg.ListenAddr, err)

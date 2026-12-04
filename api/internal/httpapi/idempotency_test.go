@@ -1,0 +1,209 @@
+package httpapi_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
+)
+
+const testKey = "retry-key-0001"
+
+// doWithKey sends a JSON request with an Idempotency-Key header ("" sends none) as the given client.
+func doWithKey(api *testutil.API, c *testutil.Client, method, path, key string, body any) *httptest.ResponseRecorder {
+	var buf bytes.Buffer
+	if body != nil {
+		_ = json.NewEncoder(&buf).Encode(body)
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	req.AddCookie(&http.Cookie{Name: "bank_session", Value: c.Cookie("bank_session")})
+	rec := httptest.NewRecorder()
+	api.Handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func errorCodeOf(rec *httptest.ResponseRecorder) string {
+	var e struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &e)
+	return e.Error.Code
+}
+
+func depositBody(amount int) map[string]any {
+	return map[string]any{"amount_agorot": amount, "source": "pocket_money"}
+}
+
+func TestIdempotency_ReplayReturnsStoredResponse(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+	first := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(4000))
+	second := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(4000))
+	if first.Code != http.StatusCreated || second.Code != http.StatusCreated {
+		t.Fatalf("statuses %d, %d: %s / %s", first.Code, second.Code, first.Body, second.Body)
+	}
+	if first.Body.String() != second.Body.String() {
+		t.Fatalf("bodies differ:\n%s\n%s", first.Body, second.Body)
+	}
+	if first.Header().Get("Idempotency-Replayed") != "" || second.Header().Get("Idempotency-Replayed") != "true" {
+		t.Fatalf("replayed headers: first %q second %q", first.Header().Get("Idempotency-Replayed"), second.Header().Get("Idempotency-Replayed"))
+	}
+	if entries, _ := w.countEntriesAndAudits(); entries != 1 {
+		t.Fatalf("ledger entries = %d, want 1", entries)
+	}
+}
+
+func TestIdempotency_ConcurrentSameKeyRecordsOnce(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+	const n = 10
+	recs := make([]*httptest.ResponseRecorder, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := range recs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			recs[i] = doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(1000))
+		}()
+	}
+	close(start)
+	wg.Wait()
+	created, replays, inProgress := 0, 0, 0
+	for _, rec := range recs {
+		switch {
+		case rec.Code == http.StatusCreated && rec.Header().Get("Idempotency-Replayed") == "true":
+			replays++
+		case rec.Code == http.StatusCreated:
+			created++
+		case rec.Code == http.StatusConflict && errorCodeOf(rec) == "request_in_progress":
+			inProgress++
+		default:
+			t.Fatalf("unexpected reply %d %s", rec.Code, rec.Body)
+		}
+	}
+	if created != 1 {
+		t.Fatalf("created=%d replays=%d inProgress=%d, want exactly one created", created, replays, inProgress)
+	}
+	if entries, _ := w.countEntriesAndAudits(); entries != 1 {
+		t.Fatalf("ledger entries = %d, want 1", entries)
+	}
+}
+
+func TestIdempotency_DifferentBodySameKeyRejected(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+	doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(1000))
+	rec := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(2000))
+	if rec.Code != http.StatusConflict || errorCodeOf(rec) != "idempotency_key_reused" {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	if entries, _ := w.countEntriesAndAudits(); entries != 1 {
+		t.Fatalf("ledger entries = %d, want 1", entries)
+	}
+}
+
+func TestIdempotency_FailedRequestFreesTheKey(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+	refused := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(12000))
+	if errorCodeOf(refused) != "cap_exceeded" {
+		t.Fatalf("expected cap_exceeded, got %d %s", refused.Code, refused.Body)
+	}
+	ok := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(5000))
+	if ok.Code != http.StatusCreated || ok.Header().Get("Idempotency-Replayed") != "" {
+		t.Fatalf("retry with smaller amount: %d %s", ok.Code, ok.Body)
+	}
+}
+
+func TestIdempotency_DryRunIgnoresKey(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+	dry := doWithKey(w.api, w.dad, "POST", path+"?dry_run=true", testKey, depositBody(4000))
+	real := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(4000))
+	if dry.Code != http.StatusOK && dry.Code != http.StatusCreated {
+		t.Fatalf("dry run: %d %s", dry.Code, dry.Body)
+	}
+	if real.Code != http.StatusCreated || real.Header().Get("Idempotency-Replayed") != "" {
+		t.Fatalf("real after dry run: %d %s", real.Code, real.Body)
+	}
+	var stored int
+	if err := w.api.DB.QueryRow(`SELECT count(*) FROM idempotency_keys`).Scan(&stored); err != nil || stored != 1 {
+		t.Fatalf("stored keys = %d (%v), want 1 (the real call only)", stored, err)
+	}
+}
+
+func TestIdempotency_NoHeaderBehavesAsBefore(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+	for i := 0; i < 2; i++ {
+		rec := doWithKey(w.api, w.dad, "POST", path, "", depositBody(1000))
+		if rec.Code != http.StatusCreated || rec.Header().Get("Idempotency-Replayed") != "" {
+			t.Fatalf("call %d: %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	if entries, _ := w.countEntriesAndAudits(); entries != 2 {
+		t.Fatalf("ledger entries = %d, want 2", entries)
+	}
+}
+
+func TestIdempotency_MalformedKeyRejected(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+	for _, key := range []string{"short", strings.Repeat("a", 65), "has space here", "bad/char/key!"} {
+		rec := doWithKey(w.api, w.dad, "POST", path, key, depositBody(1000))
+		if rec.Code != http.StatusBadRequest || errorCodeOf(rec) != "invalid_input" {
+			t.Fatalf("key %q: %d %s", key, rec.Code, rec.Body)
+		}
+	}
+	if entries, _ := w.countEntriesAndAudits(); entries != 0 {
+		t.Fatalf("ledger entries = %d, want 0", entries)
+	}
+}
+
+func TestIdempotency_KeysAreScopedToUser(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	mom := w.api.SeedParent("mom", parentPassword)
+	path := planPath(w.plan) + "/deposits"
+	a := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(1000))
+	b := doWithKey(w.api, mom, "POST", path, testKey, depositBody(1000))
+	if a.Code != http.StatusCreated || b.Code != http.StatusCreated || b.Header().Get("Idempotency-Replayed") != "" {
+		t.Fatalf("dad %d %s; mom %d %s", a.Code, a.Body, b.Code, b.Body)
+	}
+	if entries, _ := w.countEntriesAndAudits(); entries != 2 {
+		t.Fatalf("ledger entries = %d, want 2", entries)
+	}
+}
+
+func TestIdempotency_OldRowsAreCleaned(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	now := w.api.Clock.Now()
+	for key, age := range map[string]time.Duration{"old-key-0001": 25 * time.Hour, "new-key-0001": 23 * time.Hour} {
+		if _, err := w.api.DB.Exec(`INSERT INTO idempotency_keys (user_id, key, request_hash, status_code, response_body, created_at)
+			VALUES ($1, $2, '\x00', 201, '{}', $3)`, w.dad.UserID, key, now.Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.api.Job.Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var old, fresh int
+	_ = w.api.DB.QueryRow(`SELECT count(*) FROM idempotency_keys WHERE key = 'old-key-0001'`).Scan(&old)
+	_ = w.api.DB.QueryRow(`SELECT count(*) FROM idempotency_keys WHERE key = 'new-key-0001'`).Scan(&fresh)
+	if old != 0 || fresh != 1 {
+		t.Fatalf("old rows left = %d (want 0), recent rows left = %d (want 1)", old, fresh)
+	}
+}

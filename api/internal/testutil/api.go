@@ -52,7 +52,7 @@ func NewAPI(t *testing.T) *API {
 	ledger.Settler = job
 	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk, Ledger: ledger, Job: job,
 		Handler: httpapi.NewRouter(httpapi.SQLPinger(d), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(st), Plans: plans, Ledger: ledger,
-			Reports: service.NewReports(st, plans, clk, loc)})}
+			Reports: service.NewReports(st, plans, clk, loc), Idempotency: st, Clock: clk})}
 }
 
 // Client is an HTTP client with its own cookie jar.
