@@ -5,9 +5,14 @@
 
 INSERT INTO streak_rules (name, applies_to_all, amount_agorot, months, bonus_agorot, repeats, active, counts_from)
 VALUES
-    ('חוסך מתמיד', true, 3000, 3, 1000, true, true, date_trunc('month', now() AT TIME ZONE 'Asia/Jerusalem')::date),
     ('חוסך גדול', true, 5000, 6, 4000, true, true, date_trunc('month', now() AT TIME ZONE 'Asia/Jerusalem')::date);
 
+-- The Steady saver id feeds the "three streaks" achievement in the same statement, so no name lookup is needed.
+WITH steady AS (
+    INSERT INTO streak_rules (name, applies_to_all, amount_agorot, months, bonus_agorot, repeats, active, counts_from)
+    VALUES ('חוסך מתמיד', true, 3000, 3, 1000, true, true, date_trunc('month', now() AT TIME ZONE 'Asia/Jerusalem')::date)
+    RETURNING id
+)
 INSERT INTO achievements (name, description, icon, kind, threshold_agorot, multiple_percent, target_count,
                           streak_rule_id, bonus_agorot, hidden, active)
 VALUES
@@ -22,6 +27,6 @@ VALUES
     ('יעד הושג', 'הגעת ליעד חיסכון שקבעת והשלמת אותו.', 'target', 'goals_reached', NULL, NULL, 1,
      NULL, 0, false, true),
     ('שלושה רצפים', 'השלמת שלושה רצפים של חיסכון מתמיד.', 'flame', 'streak_completed', NULL, NULL, 3,
-     (SELECT id FROM streak_rules WHERE name = 'חוסך מתמיד'), 0, false, true),
+     (SELECT id FROM steady), 0, false, true),
     ('שלושה אתגרים', 'השלמת שלושה אתגרים.', 'trophy', 'challenges_completed', NULL, NULL, 3,
      NULL, 0, false, true);

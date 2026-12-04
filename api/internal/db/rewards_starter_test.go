@@ -2,16 +2,15 @@ package db_test
 
 import (
 	"database/sql"
+	"strconv"
 	"testing"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/rewards"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
 )
 
-// defaultMinimumAgorot is the default minimum monthly saving (20 ₪). Spec: a streak month must exceed it.
-const defaultMinimumAgorot = 2000
-
-// starterKinds are the only achievement kinds the starter set may use (spec §8: behaviour and earnings only).
+// starterKinds are the achievement kinds the starter set may use (spec §8: behaviour and earnings only).
+// parent_awarded is excluded: it is a manual award a parent gives by hand, not a starter measure.
 var starterKinds = map[string]bool{
 	"interest_total":       true,
 	"balance_multiple":     true,
@@ -130,8 +129,24 @@ func TestStarter_TwoStreakRulesAndSevenAchievements(t *testing.T) {
 	}
 }
 
+// defaultMinimumAgorot reads the default monthly minimum saving from the users column default (0001_core.sql).
+func defaultMinimumAgorot(t *testing.T, d *sql.DB) int64 {
+	t.Helper()
+	var defaultExpr string
+	if err := d.QueryRow(`SELECT column_default FROM information_schema.columns
+		WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'min_saving_agorot'`).Scan(&defaultExpr); err != nil {
+		t.Fatalf("read min_saving_agorot default: %v", err)
+	}
+	minimum, err := strconv.ParseInt(defaultExpr, 10, 64)
+	if err != nil {
+		t.Fatalf("min_saving_agorot default %q is not a plain integer: %v", defaultExpr, err)
+	}
+	return minimum
+}
+
 func TestStarter_StreakAmountsExceedTheDefaultMinimum(t *testing.T) {
 	d := testutil.NewDB(t)
+	minimum := defaultMinimumAgorot(t, d)
 	rows, err := d.Query(`SELECT name, amount_agorot FROM streak_rules WHERE deleted_at IS NULL`)
 	if err != nil {
 		t.Fatal(err)
@@ -145,8 +160,8 @@ func TestStarter_StreakAmountsExceedTheDefaultMinimum(t *testing.T) {
 			t.Fatal(err)
 		}
 		count++
-		if amount <= defaultMinimumAgorot {
-			t.Errorf("%s amount %d does not exceed the default minimum %d", name, amount, defaultMinimumAgorot)
+		if amount <= minimum {
+			t.Errorf("%s amount %d does not exceed the default minimum %d", name, amount, minimum)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -199,7 +214,7 @@ func TestStarter_NoAchievementMeasuresBalanceSize(t *testing.T) {
 		}
 		count++
 		if !starterKinds[kind] {
-			t.Errorf("%s has kind %q, outside the seven starter kinds", name, kind)
+			t.Errorf("%s has kind %q, which is not a starter kind (parent_awarded is excluded)", name, kind)
 		}
 		// Only interest_total carries an amount, and that is interest earned, not a balance.
 		if threshold.Valid && kind != "interest_total" {
