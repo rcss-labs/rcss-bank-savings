@@ -172,6 +172,85 @@ func (r *Reports) Home(ctx context.Context, kidID int64) (Home, error) {
 	return home, nil
 }
 
+// KidHome is a kid's home screen as a parent sees it. An id that is not a kid is ErrNotFound.
+func (r *Reports) KidHome(ctx context.Context, kidID int64) (Home, error) {
+	kid, err := r.store.UserByID(ctx, kidID)
+	if err != nil {
+		return Home{}, err
+	}
+	if kid.Role != RoleKid {
+		return Home{}, ErrNotFound
+	}
+	return r.Home(ctx, kidID)
+}
+
+// PlanSummary is the figures a plan screen needs. The cap and goal fields are nil when the plan has no such cap or goal.
+type PlanSummary struct {
+	PlanID                    int64         `json:"plan_id"`
+	Status                    string        `json:"status"`
+	Today                     calendar.Date `json:"today"`
+	Balance                   money.Agorot  `json:"balance_agorot"`
+	DepositsTotal             money.Agorot  `json:"deposits_total_agorot"`
+	Profit                    money.Agorot  `json:"profit_agorot"`
+	InterestEarned            money.Agorot  `json:"interest_earned_agorot"`
+	CurrentRateBP             int           `json:"current_rate_bp"`
+	NetIfEndedToday           money.Agorot  `json:"net_if_ended_today_agorot"`
+	EarliestDepositDate       calendar.Date `json:"earliest_deposit_date"`
+	MonthlyCapRemainingAgorot *money.Agorot `json:"monthly_cap_remaining_agorot"`
+	TotalCapRemainingAgorot   *money.Agorot `json:"total_cap_remaining_agorot"`
+	GoalRemainingAgorot       *money.Agorot `json:"goal_remaining_agorot"`
+	GoalReached               *bool         `json:"goal_reached"`
+}
+
+// Summary returns one plan's figures as of today without settling anything. A kid asking for another kid's plan gets ErrNotFound.
+func (r *Reports) Summary(ctx context.Context, actor Principal, planID int64) (PlanSummary, error) {
+	plan, err := r.plans.Get(ctx, actor, planID)
+	if err != nil {
+		return PlanSummary{}, err
+	}
+	pl, err := r.load(ctx, plan)
+	if err != nil {
+		return PlanSummary{}, err
+	}
+	today := calendar.Today(r.clock, r.loc)
+	net, err := netAfterTax(pl.state.Balance, pl.state.Profit, plan.TaxRateBP)
+	if err != nil {
+		return PlanSummary{}, err
+	}
+	earliest := pl.state.OpenMonthStart
+	if plan.OpenedOn.After(earliest) {
+		earliest = plan.OpenedOn
+	}
+	var monthDeposits money.Agorot
+	for _, e := range pl.entries {
+		if isLive(e) && e.Kind == KindDeposit && calendar.MonthStart(e.EffectiveDate) == calendar.MonthStart(today) {
+			monthDeposits += e.AmountAgorot
+		}
+	}
+	summary := PlanSummary{
+		PlanID: plan.ID, Status: pl.plan.Status, Today: today,
+		Balance: pl.state.Balance, DepositsTotal: pl.state.DepositsTotal, Profit: pl.state.Profit,
+		InterestEarned: liveInterestAndBonus(pl.entries), CurrentRateBP: currentRateBP(pl.plan, today),
+		NetIfEndedToday: net, EarliestDepositDate: earliest,
+		MonthlyCapRemainingAgorot: nonNegative(capRemaining(plan.MonthlyCapAgorot, monthDeposits)),
+		TotalCapRemainingAgorot:   nonNegative(capRemaining(plan.TotalCapAgorot, pl.state.DepositsTotal)),
+	}
+	if plan.IsGoal && plan.GoalAmount != nil {
+		remaining := max(*plan.GoalAmount-pl.state.Balance, 0)
+		reached := pl.state.Balance >= *plan.GoalAmount
+		summary.GoalRemainingAgorot, summary.GoalReached = &remaining, &reached
+	}
+	return summary, nil
+}
+
+func nonNegative(v *money.Agorot) *money.Agorot {
+	if v == nil {
+		return nil
+	}
+	clamped := max(*v, 0)
+	return &clamped
+}
+
 // Series is the data behind a plan's chart.
 type Series struct {
 	History    []projection.Point `json:"history"`

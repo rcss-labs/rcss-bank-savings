@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -31,9 +30,6 @@ var (
 type ErrInvalidInput struct{ Message string }
 
 func (e ErrInvalidInput) Error() string { return e.Message }
-
-// conflict wraps ErrConflict with a caller-facing explanation.
-func conflict(message string) error { return fmt.Errorf("%w: %s", ErrConflict, message) }
 
 const (
 	maxUsernameLength    = 64

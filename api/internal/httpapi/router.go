@@ -53,7 +53,6 @@ type notFoundRewriter struct {
 
 func (n *notFoundRewriter) WriteHeader(status int) {
 	if status == http.StatusNotFound && !strings.HasPrefix(n.Header().Get("Content-Type"), "application/json") {
-		n.Header().Del("X-Content-Type-Options")
 		WriteError(n.ResponseWriter, status, CodeNotFound, "not found")
 		n.swallowBody = true
 		return
@@ -143,6 +142,8 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
 		mux.Handle("GET /api/v1/home", requireAuth(http.HandlerFunc(reports.home)))
 		mux.Handle("GET /api/v1/plans/{id}/series", requireAuth(http.HandlerFunc(reports.series)))
+		mux.Handle("GET /api/v1/plans/{id}/summary", requireAuth(http.HandlerFunc(reports.summary)))
+		mux.Handle("GET /api/v1/kids/{id}/home", requireAuth(RequireParent(http.HandlerFunc(reports.kidHome))))
 		mux.Handle("GET /api/v1/overview", requireAuth(RequireParent(http.HandlerFunc(reports.overview))))
 		mux.Handle("GET /api/v1/liability", requireAuth(RequireParent(http.HandlerFunc(reports.liability))))
 	}

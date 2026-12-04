@@ -226,13 +226,26 @@ func TestWithdraw_AmountAboveBalanceIsNegativeBalance(t *testing.T) {
 	w.setStatus(w.plan, "matured")
 	for _, route := range []string{"payouts", "rollovers"} {
 		body := map[string]any{"amount_agorot": 100001}
+		var target map[string]any
 		if route == "rollovers" {
-			target := openTakeOutPlan(t, w.dad, w.kid, map[string]any{"accepts_rollover": true})
+			target = openTakeOutPlan(t, w.dad, w.kid, map[string]any{"accepts_rollover": true})
 			body["target_plan_id"], body["charge_tax"] = planID(target), true
 		}
+		entriesBefore, auditsBefore := w.counts(w.plan)
 		res := w.post(w.plan, route, body)
 		if res.Status != http.StatusConflict || res.ErrorCode() != httpapi.CodeNegativeBalance {
 			t.Fatalf("%s: status %d body %s", route, res.Status, res.Body)
+		}
+		if entries, audits := w.counts(w.plan); entries != entriesBefore || audits != auditsBefore {
+			t.Fatalf("%s wrote something: entries %d -> %d, audits %d -> %d", route, entriesBefore, entries, auditsBefore, audits)
+		}
+		if target != nil {
+			if entries, _ := w.counts(target); entries != 0 {
+				t.Fatalf("%s wrote %d entries to the target plan", route, entries)
+			}
+		}
+		if status := w.status(w.plan); status != "matured" {
+			t.Fatalf("%s changed the plan status to %s", route, status)
 		}
 	}
 }

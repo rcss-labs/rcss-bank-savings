@@ -1,11 +1,14 @@
 package httpapi_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"reflect"
 	"testing"
 	"time"
 
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/takeout"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
 )
 
@@ -481,5 +484,192 @@ func TestPlanGet_ReportsEffectiveStatus(t *testing.T) {
 	}
 	if got := w.storedStatus(); got != "active" {
 		t.Errorf("stored status = %q; a read must not write", got)
+	}
+}
+
+type summaryResponse struct {
+	PlanID                    int64  `json:"plan_id"`
+	Status                    string `json:"status"`
+	Today                     string `json:"today"`
+	Balance                   int64  `json:"balance_agorot"`
+	DepositsTotal             int64  `json:"deposits_total_agorot"`
+	Profit                    int64  `json:"profit_agorot"`
+	InterestEarned            int64  `json:"interest_earned_agorot"`
+	CurrentRateBP             int    `json:"current_rate_bp"`
+	NetIfEndedToday           int64  `json:"net_if_ended_today_agorot"`
+	EarliestDepositDate       string `json:"earliest_deposit_date"`
+	MonthlyCapRemainingAgorot *int64 `json:"monthly_cap_remaining_agorot"`
+	TotalCapRemainingAgorot   *int64 `json:"total_cap_remaining_agorot"`
+	GoalRemaining             *int64 `json:"goal_remaining_agorot"`
+	GoalReached               *bool  `json:"goal_reached"`
+}
+
+func (w reportsWorld) summary(c *testutil.Client, plan map[string]any) summaryResponse {
+	w.api.T.Helper()
+	var s summaryResponse
+	get(w.api.T, c, planPath(plan)+"/summary", &s)
+	return s
+}
+
+func TestSummary_FiguresMatchLedger(t *testing.T) {
+	w := newReportsWorld(t)
+	plan := w.plan(w.kid, nil, nil) // bonus 3000 for 3 months, base 1000, tax 2500, penalty rule
+	w.deposit(plan, 30000, "pocket_money", nil)
+	w.deposit(plan, 20000, "external", nil)
+	w.interestEntry(plan, 1000, "2026-05-01", "2026-06-01")
+	w.bonusEntry(plan, 200, "2026-06-01")
+	if res := w.dad.Do("POST", planPath(plan)+"/withdrawals", map[string]any{"amount_agorot": 10000}); res.Status != http.StatusCreated && res.Status != http.StatusOK {
+		t.Fatalf("withdraw: %d %s", res.Status, res.Body)
+	}
+
+	stored, err := w.api.Store.PlanByID(context.Background(), int64(plan["id"].(float64)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, err := w.api.Ledger.State(context.Background(), w.api.DB, stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	split, err := takeout.Split(takeout.Input{
+		Amount: state.Balance, Balance: state.Balance, Profit: state.Profit, TaxRateBP: stored.TaxRateBP, ChargeTax: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Profit <= 0 || int64(split.Cash) >= int64(state.Balance) {
+		t.Fatalf("scenario must tax a profit: state %+v split %+v", state, split)
+	}
+
+	for name, c := range map[string]*testutil.Client{"parent": w.dad, "kid": w.api.LoginAs("noa", kidPassword)} {
+		s := w.summary(c, plan)
+		want := summaryResponse{
+			PlanID: int64(plan["id"].(float64)), Status: "active", Today: "2026-06-15",
+			Balance: int64(state.Balance), DepositsTotal: int64(state.DepositsTotal), Profit: int64(state.Profit),
+			InterestEarned: 1000 + 200, CurrentRateBP: 3000, NetIfEndedToday: int64(split.Cash),
+			EarliestDepositDate: "2026-06-15",
+		}
+		if s.MonthlyCapRemainingAgorot == nil || s.TotalCapRemainingAgorot == nil {
+			t.Fatalf("%s: caps should be set: %+v", name, s)
+		}
+		s.MonthlyCapRemainingAgorot, s.TotalCapRemainingAgorot = nil, nil
+		if s != want {
+			t.Fatalf("%s: want %+v got %+v", name, want, s)
+		}
+	}
+}
+
+func TestSummary_CapsRemaining(t *testing.T) {
+	w := newReportsWorld(t)
+	capped := w.plan(w.kid, map[string]any{"monthly_cap_agorot": 10000, "total_cap_agorot": 25000}, nil)
+	w.deposit(capped, 6000, "pocket_money", nil)
+	s := w.summary(w.dad, capped)
+	if s.MonthlyCapRemainingAgorot == nil || *s.MonthlyCapRemainingAgorot != 4000 ||
+		s.TotalCapRemainingAgorot == nil || *s.TotalCapRemainingAgorot != 19000 {
+		t.Fatalf("capped: %+v", s)
+	}
+
+	uncapped := w.plan(w.kid, map[string]any{"monthly_cap_agorot": nil, "total_cap_agorot": nil}, nil)
+	w.deposit(uncapped, 6000, "pocket_money", nil)
+	s = w.summary(w.dad, uncapped)
+	if s.MonthlyCapRemainingAgorot != nil || s.TotalCapRemainingAgorot != nil {
+		t.Fatalf("uncapped: %+v", s)
+	}
+
+	reached := w.plan(w.kid, map[string]any{"monthly_cap_agorot": 10000, "total_cap_agorot": 10000}, nil)
+	w.deposit(reached, 10000, "pocket_money", nil)
+	s = w.summary(w.dad, reached)
+	if s.MonthlyCapRemainingAgorot == nil || *s.MonthlyCapRemainingAgorot != 0 ||
+		s.TotalCapRemainingAgorot == nil || *s.TotalCapRemainingAgorot != 0 {
+		t.Fatalf("reached: %+v", s)
+	}
+
+	// Rows written behind the API's back can exceed a cap; the figure never goes below zero.
+	over := w.plan(w.kid, map[string]any{"monthly_cap_agorot": 10000, "total_cap_agorot": 10000}, nil)
+	w.sql(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date)
+	       VALUES ($1, 'deposit', 12000, 'external', '2026-06-15')`, int64(over["id"].(float64)))
+	s = w.summary(w.dad, over)
+	if s.MonthlyCapRemainingAgorot == nil || *s.MonthlyCapRemainingAgorot != 0 ||
+		s.TotalCapRemainingAgorot == nil || *s.TotalCapRemainingAgorot != 0 {
+		t.Fatalf("over: %+v", s)
+	}
+}
+
+func TestSummary_EarliestDepositDate(t *testing.T) {
+	w := newReportsWorld(t)
+	plan := w.plan(w.kid, nil, nil) // opened 2026-06-15
+	if got := w.summary(w.dad, plan).EarliestDepositDate; got != "2026-06-15" {
+		t.Fatalf("before the first month closes: %s", got)
+	}
+	w.interestEntry(plan, 0, "2026-06-01", "2026-07-01")
+	setToday(t, w.api, 2026, time.July, 10)
+	w.dad = w.api.LoginAs("dad", parentPassword)
+	if got := w.summary(w.dad, plan).EarliestDepositDate; got != "2026-07-01" {
+		t.Fatalf("after the first month closes: %s", got)
+	}
+}
+
+func TestSummary_GoalFields(t *testing.T) {
+	w := newReportsWorld(t)
+	goalType := map[string]any{"is_goal": true, "monthly_cap_agorot": nil, "total_cap_agorot": nil}
+	below := w.plan(w.kid, goalType, map[string]any{"goal_name": "Bike", "goal_amount_agorot": 9000})
+	atTarget := w.plan(w.kid, goalType, map[string]any{"goal_name": "Bike", "goal_amount_agorot": 5000})
+	plain := w.plan(w.kid, nil, nil)
+	for _, p := range []map[string]any{below, atTarget, plain} {
+		w.deposit(p, 5000, "pocket_money", nil)
+	}
+
+	s := w.summary(w.dad, below)
+	if s.GoalRemaining == nil || *s.GoalRemaining != 4000 || s.GoalReached == nil || *s.GoalReached {
+		t.Fatalf("below target: %+v", s)
+	}
+	s = w.summary(w.dad, atTarget)
+	if s.GoalRemaining == nil || *s.GoalRemaining != 0 || s.GoalReached == nil || !*s.GoalReached {
+		t.Fatalf("at target: %+v", s)
+	}
+	s = w.summary(w.dad, plain)
+	if s.GoalRemaining != nil || s.GoalReached != nil {
+		t.Fatalf("non-goal plan: %+v", s)
+	}
+}
+
+func TestSummary_KidCannotReadAnotherKidsPlan(t *testing.T) {
+	w := newReportsWorld(t)
+	w.api.SeedKid("lev", kidPassword)
+	plan := w.plan(w.kid, nil, nil)
+	lev := w.api.LoginAs("lev", kidPassword)
+	if res := lev.Do("GET", planPath(plan)+"/summary", nil); res.Status != http.StatusNotFound || res.ErrorCode() != "not_found" {
+		t.Fatalf("%d %s", res.Status, res.Body)
+	}
+}
+
+func TestKidHome_ParentSeesKidsHome(t *testing.T) {
+	w := newReportsWorld(t)
+	plan := w.plan(w.kid, nil, nil)
+	w.deposit(plan, 5000, "pocket_money", nil)
+	w.interestEntry(plan, 100, "2026-05-01", "2026-06-01")
+
+	var own, seen homeResponse
+	get(t, w.api.LoginAs("noa", kidPassword), "/api/v1/home", &own)
+	get(t, w.dad, fmt.Sprintf("/api/v1/kids/%d/home", w.kid.UserID), &seen)
+	if len(own.Plans) != 1 || own.TotalSaved != 5100 || !reflect.DeepEqual(own, seen) {
+		t.Fatalf("own %+v, parent's view %+v", own, seen)
+	}
+}
+
+func TestKidHome_UnknownOrParentIDIsNotFound(t *testing.T) {
+	w := newReportsWorld(t)
+	for _, id := range []string{"99999", fmt.Sprint(w.dad.UserID), "abc"} {
+		if res := w.dad.Do("GET", "/api/v1/kids/"+id+"/home", nil); res.Status != http.StatusNotFound || res.ErrorCode() != "not_found" {
+			t.Fatalf("id %s: %d %s", id, res.Status, res.Body)
+		}
+	}
+}
+
+func TestKidHome_KidIsForbidden(t *testing.T) {
+	w := newReportsWorld(t)
+	kid := w.api.LoginAs("noa", kidPassword)
+	res := kid.Do("GET", fmt.Sprintf("/api/v1/kids/%d/home", w.kid.UserID), nil)
+	if res.Status != http.StatusForbidden || res.ErrorCode() != "forbidden" {
+		t.Fatalf("%d %s", res.Status, res.Body)
 	}
 }
