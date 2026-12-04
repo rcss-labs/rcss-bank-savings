@@ -8,10 +8,9 @@ import (
 )
 
 const (
-	kindInterest   = "interest"
-	kindWithdrawal = "withdrawal"
-	statusMatured  = "matured"
-	statusClosed   = "closed"
+	kindInterest  = "interest"
+	statusMatured = "matured"
+	statusClosed  = "closed"
 )
 
 const (
