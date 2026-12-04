@@ -24,6 +24,8 @@ func writeLedgerError(w http.ResponseWriter, err error) {
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 	case errors.Is(err, service.ErrPlanNotActive):
 		WriteError(w, http.StatusConflict, CodePlanNotActive, "this plan is not active")
+	case errors.Is(err, service.ErrPlanLocked):
+		WriteError(w, http.StatusConflict, CodePlanLocked, "this plan is locked until it matures")
 	case errors.Is(err, service.ErrSourceNotAccepted):
 		WriteError(w, http.StatusConflict, CodeSourceNotAccepted, "this plan does not accept that deposit source")
 	case errors.Is(err, service.ErrCapExceeded):

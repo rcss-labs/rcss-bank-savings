@@ -77,3 +77,16 @@ func (Ledger) InsertDeposit(ctx context.Context, q Querier, e Entry) (Entry, err
 		 SELECT `+entryColumns+` FROM ins e`,
 		e.PlanID, e.AmountAgorot, e.Source, e.EffectiveDate, e.Note, e.CreatedBy))
 }
+
+// InsertEntry appends any entry (take-out parts, rollover deposits) with its group and tax fields
+// and returns it as stored.
+func (Ledger) InsertEntry(ctx context.Context, q Querier, e Entry) (Entry, error) {
+	return scanEntry(q.QueryRowContext(ctx,
+		`WITH ins AS (
+			INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date, group_id,
+				profit_part_agorot, tax_rate_bp, tax_waived, note, created_by)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *)
+		 SELECT `+entryColumns+` FROM ins e`,
+		e.PlanID, e.Kind, e.AmountAgorot, e.Source, e.EffectiveDate, e.GroupID,
+		e.ProfitPartAgorot, e.TaxRateBP, e.TaxWaived, e.Note, e.CreatedBy))
+}
