@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { AppLink } from '@/app/AppLink';
 import { useFlash } from '@/app/flash';
 import { useParams } from '@/app/params';
@@ -123,6 +123,8 @@ export default function ParentPlan() {
 
 function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded) {
   const t = useT(parentPlanMessages);
+  const entriesHeadingId = useId();
+  const [savePending, setSavePending] = useState(false);
   const f = useFormat();
   // A rename answers with the new plan; show it without loading everything again.
   const [saved, setSaved] = useState<Plan | null>(null);
@@ -217,8 +219,8 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
           <Actions plan={plan} summary={summary} onRename={() => setRenaming(true)} f={f} />
         </Card>
 
-        <section className={styles.wide} aria-labelledby="entries-heading">
-          <h2 id="entries-heading" className={styles.heading}>
+        <section className={styles.wide} aria-labelledby={entriesHeadingId}>
+          <h2 id={entriesHeadingId} className={styles.heading}>
             {t('entries_title')}
           </h2>
           <EntriesList entries={entries} users={users} f={f} />
@@ -230,10 +232,11 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
         onClose={() => setRenaming(false)}
         title={t('rename_title')}
         closeLabel={t('close')}
-        footer={<RenameFooter onCancel={() => setRenaming(false)} />}
+        footer={<RenameFooter onCancel={() => setRenaming(false)} pending={savePending} />}
       >
         <RenameForm
           plan={plan}
+          onPending={setSavePending}
           onSaved={(updated) => {
             setSaved(updated);
             setRenaming(false);
@@ -364,21 +367,29 @@ function Actions({
   );
 }
 
-function RenameFooter({ onCancel }: { onCancel: () => void }) {
+function RenameFooter({ onCancel, pending }: { onCancel: () => void; pending: boolean }) {
   const tCommon = useT(common);
   return (
     <>
       <Button variant="secondary" onClick={onCancel}>
         {tCommon('cancel')}
       </Button>
-      <Button type="submit" form={RENAME_FORM_ID}>
+      <Button type="submit" form={RENAME_FORM_ID} pending={pending}>
         {tCommon('save')}
       </Button>
     </>
   );
 }
 
-function RenameForm({ plan, onSaved }: { plan: Plan; onSaved: (plan: Plan) => void }) {
+function RenameForm({
+  plan,
+  onSaved,
+  onPending,
+}: {
+  plan: Plan;
+  onSaved: (plan: Plan) => void;
+  onPending: (pending: boolean) => void;
+}) {
   const t = useT(parentPlanMessages);
   const tErrors = useT(errors);
   const { show } = useFlash();
@@ -387,16 +398,20 @@ function RenameForm({ plan, onSaved }: { plan: Plan; onSaved: (plan: Plan) => vo
   const [goalAmount, setGoalAmount] = useState<number | null>(plan.goal_amount_agorot);
   const [submitted, setSubmitted] = useState(false);
 
+  const goalNameRequired = plan.is_goal && (plan.goal_name ?? '') !== '';
+  const goalNameMissing = goalNameRequired && goalName.trim() === '';
   const nameMissing = name.trim() === '';
   const amountMissing = plan.is_goal && (goalAmount === null || goalAmount <= 0);
 
   const save = useAction(async () => {
+    const goalNameChanged = goalName.trim() !== (plan.goal_name ?? '');
     const updated = await updatePlan(
       plan.id,
       plan.is_goal
         ? {
             name: name.trim(),
-            goal_name: goalName.trim() === '' ? null : goalName.trim(),
+            // null would mean "unchanged" to the API, so the name is only sent when it changed.
+            ...(goalNameChanged ? { goal_name: goalName.trim() } : {}),
             goal_amount_agorot: goalAmount,
           }
         : { name: name.trim() },
@@ -404,6 +419,9 @@ function RenameForm({ plan, onSaved }: { plan: Plan; onSaved: (plan: Plan) => vo
     show(t('saved'));
     onSaved(updated);
   });
+
+  const { pending } = save;
+  useEffect(() => onPending(pending), [pending, onPending]);
 
   return (
     <form
@@ -413,7 +431,7 @@ function RenameForm({ plan, onSaved }: { plan: Plan; onSaved: (plan: Plan) => vo
       onSubmit={(event) => {
         event.preventDefault();
         setSubmitted(true);
-        if (nameMissing || amountMissing) return;
+        if (nameMissing || amountMissing || goalNameMissing) return;
         void save.run();
       }}
     >
@@ -424,7 +442,10 @@ function RenameForm({ plan, onSaved }: { plan: Plan; onSaved: (plan: Plan) => vo
       </Field>
       {plan.is_goal ? (
         <>
-          <Field label={t('field_goal_name')}>
+          <Field
+            label={t('field_goal_name')}
+            {...(submitted && goalNameMissing ? { error: t('goal_name_required') } : {})}
+          >
             <TextInput
               value={goalName}
               onChange={(event) => setGoalName(event.target.value)}
@@ -537,9 +558,9 @@ function EntriesList({ entries, users, f }: { entries: Entry[]; users: User[]; f
           {struck(
             entry,
             <>
-              <span>{tEntries(entryKindKey(entry.kind))}</span>
+              {tEntries(entryKindKey(entry.kind))}
               {entry.kind === 'deposit' && entry.source ? (
-                <span className={styles.sub}> · {tEntries(sourceKey(entry.source))}</span>
+                <span className={styles.sub}>{` ·\u00a0${tEntries(sourceKey(entry.source))}`}</span>
               ) : null}
             </>,
           )}
@@ -565,13 +586,21 @@ function EntriesList({ entries, users, f }: { entries: Entry[]; users: User[]; f
       header: t('col_note'),
       cell: (entry) => (entry.note ? struck(entry, <UserText>{entry.note}</UserText>) : null),
     },
-    { key: 'by', header: t('col_by'), cell: author },
-    { key: 'at', header: t('col_at'), cell: (entry) => f.dateTime(entry.created_at) },
+    {
+      key: 'recorded',
+      header: t('col_recorded'),
+      cell: (entry) => (
+        <span className={styles.recorded}>
+          <span>{author(entry)}</span>
+          <span className={styles.sub}>{f.dateTime(entry.created_at)}</span>
+        </span>
+      ),
+    },
   ];
 
   return (
     <DataList
-      className={styles.entriesTable}
+      className={styles.entriesList}
       columns={columns}
       rows={rows}
       rowKey={(entry) => entry.id}

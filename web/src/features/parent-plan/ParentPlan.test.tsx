@@ -230,7 +230,7 @@ describe('parent plan', () => {
       expect(first).toContain(squash(formatDateTime('2026-12-02T08:30:00Z', 'en')));
       if (viewport === 'desktop') {
         const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
-        for (const key of ['col_date', 'col_kind', 'col_amount', 'col_note', 'col_by', 'col_at'] as const) {
+        for (const key of ['col_date', 'col_kind', 'col_amount', 'col_note', 'col_recorded'] as const) {
           expect(headers).toContain(t('en', key));
         }
       }
@@ -406,7 +406,6 @@ describe('parent plan', () => {
       await waitFor(() => expect(api.calls.some((call) => call.method === 'PATCH')).toBe(true));
       expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({
         name: 'Bike',
-        goal_name: 'Red bike',
         goal_amount_agorot: 120000,
       });
     });
@@ -422,6 +421,32 @@ describe('parent plan', () => {
       expect(within(dialog).getByLabelText('Plan name')).toBeInTheDocument();
       expect(within(dialog).queryByLabelText('Goal name')).toBeNull();
       expect(within(dialog).queryByLabelText('Goal amount')).toBeNull();
+    });
+
+    it('does not save a goal plan whose goal name was cleared', async () => {
+      const { api, user } = renderPlan();
+      await loaded();
+      await user.click(screen.getByRole('button', { name: 'Rename / edit goal' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.clear(within(dialog).getByLabelText('Goal name'));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await within(dialog).findByText('Enter a goal name.')).toBeInTheDocument();
+      expect(api.calls.some((call) => call.method === 'PATCH')).toBe(false);
+    });
+
+    it('sends a changed goal name', async () => {
+      const { api, user } = renderPlan();
+      await loaded();
+      await user.click(screen.getByRole('button', { name: 'Rename / edit goal' }));
+      const dialog = await screen.findByRole('dialog');
+      const goal = within(dialog).getByLabelText('Goal name');
+      await user.clear(goal);
+      await user.type(goal, 'Blue bike');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.calls.some((call) => call.method === 'PATCH')).toBe(true));
+      expect(api.calls.find((call) => call.method === 'PATCH')?.body).toMatchObject({
+        goal_name: 'Blue bike',
+      });
     });
 
     it('does not save an empty name', async () => {

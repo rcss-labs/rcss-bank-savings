@@ -121,16 +121,44 @@
   color: var(--color-muted);
 }
 
-/* Seven cells must fit between 720 and 1023 px without scrolling the page: tighter cells, wrapping text. */
-.entriesTable th,
-.entriesTable td {
+/* Six columns must fit between 720 and 1023 px without scrolling the page: tight cells, only notes wrap anywhere. */
+.entriesList th,
+.entriesList td {
   padding: var(--space-2);
+}
+
+.entriesList td:first-child,
+.entriesList td:nth-child(3),
+.entriesList td:last-child {
+  white-space: nowrap;
+}
+
+.entriesList td:nth-child(4) {
   overflow-wrap: anywhere;
 }
 
-.entriesTable td:first-child,
-.entriesTable td:nth-child(3) {
+.recorded {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.recorded > span:last-child {
   white-space: nowrap;
+}
+
+/* The table caption is the list's accessible name; the visible title is the h2. */
+.entriesList caption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Phone cards: a row with no value (no note) is not drawn. */
+.entriesList div:has(> dd:empty) {
+  display: none;
 }
 
 @media (min-width: 1024px) {
@@ -143,8 +171,8 @@
     grid-column: 1 / -1;
   }
 
-  .entriesTable th,
-  .entriesTable td {
+  .entriesList th,
+  .entriesList td {
     padding: var(--space-3);
   }
 }
