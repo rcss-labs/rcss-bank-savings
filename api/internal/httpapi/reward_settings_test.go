@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
 )
@@ -109,15 +110,40 @@ func TestRewardSettings_DefaultsAllOnLimitZero(t *testing.T) {
 	}
 }
 
+// featuresWith returns every switch on, with the given ones turned off.
+func featuresWith(switchesOff ...func(*rewardFeaturesJSON)) rewardFeaturesJSON {
+	features := allRewardFeaturesOn()
+	for _, off := range switchesOff {
+		off(&features)
+	}
+	return features
+}
+
+func offStreaks(f *rewardFeaturesJSON)      { f.Streaks = false }
+func offChallenges(f *rewardFeaturesJSON)   { f.Challenges = false }
+func offAchievements(f *rewardFeaturesJSON) { f.Achievements = false }
+func offForecast(f *rewardFeaturesJSON)     { f.Forecast = false }
+func offSimulator(f *rewardFeaturesJSON)    { f.Simulator = false }
+func offEarnings(f *rewardFeaturesJSON)     { f.Earnings = false }
+func offRecap(f *rewardFeaturesJSON)        { f.Recap = false }
+
 func TestRewardSettings_EffectiveIsBankAndKid(t *testing.T) {
 	cases := []struct {
-		name          string
-		bankOn, kidOn bool
+		name       string
+		bank, kid  rewardFeaturesJSON
+		wantEffect rewardFeaturesJSON
 	}{
-		{name: "bank on, kid on", bankOn: true, kidOn: true},
-		{name: "bank on, kid off", bankOn: true, kidOn: false},
-		{name: "bank off, kid on", bankOn: false, kidOn: true},
-		{name: "bank off, kid off", bankOn: false, kidOn: false},
+		{name: "all on at both levels", bank: featuresWith(), kid: featuresWith(), wantEffect: featuresWith()},
+		{name: "streaks off at the bank only", bank: featuresWith(offStreaks), kid: featuresWith(), wantEffect: featuresWith(offStreaks)},
+		{name: "streaks off at the kid only", bank: featuresWith(), kid: featuresWith(offStreaks), wantEffect: featuresWith(offStreaks)},
+		{name: "different switches off at bank and kid", bank: featuresWith(offChallenges), kid: featuresWith(offRecap),
+			wantEffect: featuresWith(offChallenges, offRecap)},
+		{name: "overlapping switches off at bank and kid", bank: featuresWith(offForecast, offEarnings), kid: featuresWith(offEarnings),
+			wantEffect: featuresWith(offForecast, offEarnings)},
+		{name: "one kid switch off, others on", bank: featuresWith(), kid: featuresWith(offSimulator),
+			wantEffect: featuresWith(offSimulator)},
+		{name: "achievements off at the bank, kid off elsewhere", bank: featuresWith(offAchievements), kid: featuresWith(offStreaks),
+			wantEffect: featuresWith(offAchievements, offStreaks)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,12 +153,11 @@ func TestRewardSettings_EffectiveIsBankAndKid(t *testing.T) {
 			kidID := userIDByUsername(t, api, "ann")
 
 			bank := validRewardBank()
-			bank.Streaks = tc.bankOn
+			bank.rewardFeaturesJSON = tc.bank
 			if res := dad.Do("PUT", rewardSettingsPath, bank); res.Status != http.StatusOK {
 				t.Fatalf("PUT bank: %d %s", res.Status, res.Body)
 			}
-			kid := rewardKidJSON{KidID: kidID, rewardFeaturesJSON: allRewardFeaturesOn()}
-			kid.Streaks = tc.kidOn
+			kid := rewardKidJSON{KidID: kidID, rewardFeaturesJSON: tc.kid}
 			if res := dad.Do("PUT", rewardKidPath(kidID), kid); res.Status != http.StatusOK {
 				t.Fatalf("PUT kid: %d %s", res.Status, res.Body)
 			}
@@ -142,8 +167,8 @@ func TestRewardSettings_EffectiveIsBankAndKid(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := tc.bankOn && tc.kidOn; effective.Features.Streaks != want {
-				t.Errorf("effective streaks = %v, want %v", effective.Features.Streaks, want)
+			if got := rewardFeaturesJSON(effective.Features); got != tc.wantEffect {
+				t.Errorf("effective features = %+v, want %+v", got, tc.wantEffect)
 			}
 		})
 	}
@@ -215,6 +240,10 @@ func TestRewardSettings_Validation(t *testing.T) {
 			body: badBank(func(b *rewardBankJSON) { b.ForecastWindowMonths = 13 })},
 		{name: "forecast extra 0", path: rewardSettingsPath,
 			body: badBank(func(b *rewardBankJSON) { b.ForecastExtraAgorot = 0 })},
+		{name: "bank default limit above the maximum amount", path: rewardSettingsPath,
+			body: badBank(func(b *rewardBankJSON) { b.DefaultMonthlyBonusLimitAgorot = int64(money.MaxAmount) + 1 })},
+		{name: "forecast extra above the maximum amount", path: rewardSettingsPath,
+			body: badBank(func(b *rewardBankJSON) { b.ForecastExtraAgorot = int64(money.MaxAmount) + 1 })},
 		{name: "negative kid limit", path: rewardKidPath(annID),
 			body: rewardKidJSON{KidID: annID, MonthlyBonusLimitAgorot: -1, rewardFeaturesJSON: allRewardFeaturesOn()}},
 	} {
@@ -226,12 +255,20 @@ func TestRewardSettings_Validation(t *testing.T) {
 		})
 	}
 
-	t.Run("a parent's id in the kid path is not found", func(t *testing.T) {
-		res := dad.Do("PUT", rewardKidPath(dadID), rewardKidJSON{KidID: dadID, rewardFeaturesJSON: allRewardFeaturesOn()})
-		if res.Status != http.StatusNotFound || res.ErrorCode() != "not_found" {
-			t.Fatalf("status %d body %s, want 404 not_found", res.Status, res.Body)
-		}
-	})
+	for _, tc := range []struct {
+		name  string
+		kidID int64
+	}{
+		{name: "a parent's id in the kid path is not found", kidID: dadID},
+		{name: "a nonexistent kid id is not found", kidID: 999999},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res := dad.Do("PUT", rewardKidPath(tc.kidID), rewardKidJSON{KidID: tc.kidID, rewardFeaturesJSON: allRewardFeaturesOn()})
+			if res.Status != http.StatusNotFound || res.ErrorCode() != "not_found" {
+				t.Fatalf("status %d body %s, want 404 not_found", res.Status, res.Body)
+			}
+		})
+	}
 }
 
 func TestRewardSettings_KidForbidden(t *testing.T) {
@@ -273,11 +310,31 @@ func TestRewardSettings_ChangeIsAudited(t *testing.T) {
 	if afterBank != before+1 {
 		t.Errorf("bank save wrote %d audit rows for the parent, want 1", afterBank-before)
 	}
+	var bankAction, bankSubjectType, bankEarnings string
+	var bankSubjectID int64
+	if err := api.DB.QueryRow(`SELECT action, subject_type, coalesce(subject_id, 0), detail->'features'->>'earnings'
+		FROM audit_log WHERE actor_id = $1 ORDER BY id DESC LIMIT 1`, dadID).Scan(&bankAction, &bankSubjectType, &bankSubjectID, &bankEarnings); err != nil {
+		t.Fatal(err)
+	}
+	if bankAction != "reward_settings.update_bank" || bankSubjectType != "reward_settings" || bankSubjectID != 0 || bankEarnings != "false" {
+		t.Errorf("bank audit row = (%q, %q, %d, earnings %q), want (reward_settings.update_bank, reward_settings, 0, false)",
+			bankAction, bankSubjectType, bankSubjectID, bankEarnings)
+	}
 
 	if res := dad.Do("PUT", rewardKidPath(annID), rewardKidJSON{KidID: annID, MonthlyBonusLimitAgorot: 100, rewardFeaturesJSON: allRewardFeaturesOn()}); res.Status != http.StatusOK {
 		t.Fatalf("PUT kid: %d %s", res.Status, res.Body)
 	}
 	if afterKid := auditRowCount(t, api, dadID); afterKid != afterBank+1 {
 		t.Errorf("kid save wrote %d audit rows for the parent, want 1", afterKid-afterBank)
+	}
+	var kidAction, kidSubjectType, kidLimit string
+	var kidSubjectID int64
+	if err := api.DB.QueryRow(`SELECT action, subject_type, coalesce(subject_id, 0), detail->>'monthly_bonus_limit_agorot'
+		FROM audit_log WHERE actor_id = $1 ORDER BY id DESC LIMIT 1`, dadID).Scan(&kidAction, &kidSubjectType, &kidSubjectID, &kidLimit); err != nil {
+		t.Fatal(err)
+	}
+	if kidAction != "reward_settings.update_kid" || kidSubjectType != "user" || kidSubjectID != annID || kidLimit != "100" {
+		t.Errorf("kid audit row = (%q, %q, %d, limit %q), want (reward_settings.update_kid, user, %d, 100)",
+			kidAction, kidSubjectType, kidSubjectID, kidLimit, annID)
 	}
 }
