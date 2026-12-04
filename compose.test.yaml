@@ -1,0 +1,25 @@
+name: bank-test
+
+services:
+  db-test:
+    image: postgres:19.0-alpine3.24
+    environment:
+      TZ: Asia/Jerusalem
+      POSTGRES_DB: bank_test
+      POSTGRES_USER: bank
+      POSTGRES_PASSWORD: bank-test-only
+    ports:
+      - "127.0.0.1:55442:5432"
+    tmpfs:
+      - /var/lib/postgresql
+    cpus: 1.0
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bank -d bank_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    labels:
+      app: bank
+      env: test
+      owner: family

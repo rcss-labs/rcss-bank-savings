@@ -1,0 +1,119 @@
+package httpapi
+
+import (
+	"net/http"
+	"reflect"
+
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
+)
+
+// Deps are the collaborators handlers need.
+type Deps struct {
+	Auth         *service.Auth
+	People       *service.People
+	PlanTypes    *service.PlanTypes
+	Plans        *service.Plans
+	Ledger       *service.Ledger
+	Reports      *service.Reports
+	CookieSecure bool
+}
+
+// routeRegistry is a ServeMux that remembers every pattern registered on it.
+type routeRegistry struct {
+	*http.ServeMux
+	patterns []string
+}
+
+func (r *routeRegistry) Handle(pattern string, handler http.Handler) {
+	r.patterns = append(r.patterns, pattern)
+	r.ServeMux.Handle(pattern, handler)
+}
+
+func (r *routeRegistry) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	r.Handle(pattern, http.HandlerFunc(handler))
+}
+
+func NewRouter(db Pinger, deps Deps) http.Handler {
+	return RequireJSONForWrites(registerRoutes(db, deps).ServeMux)
+}
+
+// Routes lists every "METHOD /path" pattern the full router registers, taken from the same
+// registration code NewRouter runs, so a test can notice a route that was added without coverage.
+func Routes() []string {
+	var full Deps
+	deps := reflect.ValueOf(&full).Elem()
+	for i := 0; i < deps.NumField(); i++ {
+		if field := deps.Field(i); field.Kind() == reflect.Pointer {
+			field.Set(reflect.New(field.Type().Elem())) // every dependency on, so none can be forgotten
+		}
+	}
+	return registerRoutes(nil, full).patterns
+}
+
+func registerRoutes(db Pinger, deps Deps) *routeRegistry {
+	mux := &routeRegistry{ServeMux: http.NewServeMux()}
+	mux.HandleFunc("GET /api/v1/health", healthHandler(db))
+
+	if deps.Auth != nil {
+		auth := authHandlers{auth: deps.Auth, cookieSecure: deps.CookieSecure}
+		requireAuth := RequireAuth(deps.Auth)
+		mux.HandleFunc("POST /api/v1/auth/login", auth.login)
+		mux.Handle("POST /api/v1/auth/logout", requireAuth(http.HandlerFunc(auth.logout)))
+		mux.Handle("GET /api/v1/auth/me", requireAuth(http.HandlerFunc(auth.me)))
+	}
+
+	if deps.Auth != nil && deps.People != nil {
+		people := peopleHandlers{people: deps.People}
+		requireAuth := RequireAuth(deps.Auth)
+		parentOnly := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) }
+		mux.Handle("GET /api/v1/users", parentOnly(people.list))
+		mux.Handle("POST /api/v1/users", parentOnly(people.create))
+		mux.Handle("PATCH /api/v1/users/{id}", parentOnly(people.update))
+		mux.Handle("POST /api/v1/users/{id}/password", parentOnly(people.resetPassword))
+		mux.Handle("GET /api/v1/security/password-policies", parentOnly(people.listPolicies))
+		mux.Handle("PUT /api/v1/security/password-policies/{role}", parentOnly(people.savePolicy))
+		mux.Handle("POST /api/v1/me/password", requireAuth(http.HandlerFunc(people.changeOwnPassword)))
+		mux.Handle("PATCH /api/v1/me", requireAuth(http.HandlerFunc(people.updateMe)))
+		mux.Handle("GET /api/v1/security/password-policy", requireAuth(http.HandlerFunc(people.ownPolicy)))
+	}
+
+	if deps.Auth != nil && deps.PlanTypes != nil {
+		planTypes := planTypeHandlers{planTypes: deps.PlanTypes}
+		requireAuth := RequireAuth(deps.Auth)
+		parentOnly := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) }
+		mux.Handle("GET /api/v1/plan-types", parentOnly(planTypes.list))
+		mux.Handle("POST /api/v1/plan-types", parentOnly(planTypes.create))
+		mux.Handle("GET /api/v1/plan-types/{id}", parentOnly(planTypes.get))
+		mux.Handle("PATCH /api/v1/plan-types/{id}", parentOnly(planTypes.update))
+	}
+	if deps.Auth != nil && deps.Plans != nil {
+		plans := planHandlers{plans: deps.Plans}
+		requireAuth := RequireAuth(deps.Auth)
+		parentOnly := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) }
+		mux.Handle("GET /api/v1/plans", requireAuth(http.HandlerFunc(plans.list)))
+		mux.Handle("POST /api/v1/plans", parentOnly(plans.open))
+		mux.Handle("GET /api/v1/plans/{id}", requireAuth(http.HandlerFunc(plans.get)))
+		mux.Handle("PATCH /api/v1/plans/{id}", parentOnly(plans.update))
+	}
+	if deps.Auth != nil && deps.Ledger != nil {
+		ledger := ledgerHandlers{ledger: deps.Ledger}
+		requireAuth := RequireAuth(deps.Auth)
+		mux.Handle("GET /api/v1/plans/{id}/entries", requireAuth(http.HandlerFunc(ledger.entries)))
+		mux.Handle("POST /api/v1/plans/{id}/deposits", requireAuth(RequireParent(http.HandlerFunc(ledger.deposit))))
+		takeOuts := takeOutHandlers{ledger: deps.Ledger}
+		mux.Handle("POST /api/v1/plans/{id}/withdrawals", requireAuth(RequireParent(http.HandlerFunc(takeOuts.withdraw))))
+		mux.Handle("POST /api/v1/plans/{id}/payouts", requireAuth(RequireParent(http.HandlerFunc(takeOuts.payOut))))
+		mux.Handle("POST /api/v1/plans/{id}/rollovers", requireAuth(RequireParent(http.HandlerFunc(takeOuts.rollOver))))
+		reversals := reversalHandlers{ledger: deps.Ledger}
+		mux.Handle("POST /api/v1/entries/{id}/reversal", requireAuth(RequireParent(http.HandlerFunc(reversals.reverse))))
+	}
+	if deps.Auth != nil && deps.Reports != nil {
+		reports := reportHandlers{reports: deps.Reports}
+		requireAuth := RequireAuth(deps.Auth)
+		mux.Handle("GET /api/v1/home", requireAuth(http.HandlerFunc(reports.home)))
+		mux.Handle("GET /api/v1/plans/{id}/series", requireAuth(http.HandlerFunc(reports.series)))
+		mux.Handle("GET /api/v1/overview", requireAuth(RequireParent(http.HandlerFunc(reports.overview))))
+		mux.Handle("GET /api/v1/liability", requireAuth(RequireParent(http.HandlerFunc(reports.liability))))
+	}
+	return mux
+}

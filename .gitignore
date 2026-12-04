@@ -1,0 +1,6 @@
+.superpowers/
+.idea/
+.env
+backups/
+api/bank
+docs/
