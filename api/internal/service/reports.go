@@ -20,10 +20,15 @@ type Reports struct {
 	plans *Plans
 	clock clock.Clock
 	loc   *time.Location
+	// settings and awards serve the bonus figures; they are built here so the constructor's callers do not change.
+	settings *RewardSettings
+	awards   *Awards
 }
 
 func NewReports(s *store.Store, plans *Plans, clk clock.Clock, loc *time.Location) *Reports {
-	return &Reports{store: s, plans: plans, clock: clk, loc: loc}
+	settings := NewRewardSettings(s, clk, loc)
+	return &Reports{store: s, plans: plans, clock: clk, loc: loc, settings: settings,
+		awards: NewAwards(s, clk, loc, plans, settings)}
 }
 
 // planLedger is a plan with its entries and derived state.
@@ -292,13 +297,14 @@ func (r *Reports) Series(ctx context.Context, actor Principal, planID int64) (Se
 
 // OverviewKid is one kid's row on the parent overview.
 type OverviewKid struct {
-	KidID                int64         `json:"kid_id"`
-	DisplayName          string        `json:"display_name"`
-	TotalSaved           money.Agorot  `json:"total_saved"`
-	PocketMoneyDeposited money.Agorot  `json:"pocket_money_deposited"`
-	MinSaving            money.Agorot  `json:"min_saving"`
-	Shortfall            bool          `json:"shortfall"`
-	Matured              []MaturedPlan `json:"matured"`
+	KidID                int64          `json:"kid_id"`
+	DisplayName          string         `json:"display_name"`
+	TotalSaved           money.Agorot   `json:"total_saved"`
+	PocketMoneyDeposited money.Agorot   `json:"pocket_money_deposited"`
+	MinSaving            money.Agorot   `json:"min_saving"`
+	Shortfall            bool           `json:"shortfall"`
+	Matured              []MaturedPlan  `json:"matured"`
+	AwardsWaiting        []WaitingAward `json:"awards_waiting"`
 }
 
 // MaturedPlan is a matured plan waiting to be collected.
@@ -359,6 +365,9 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 			}
 		}
 		row.Shortfall = row.PocketMoneyDeposited < row.MinSaving
+		if row.AwardsWaiting, err = r.awardsWaiting(ctx, u.ID); err != nil {
+			return Overview{}, err
+		}
 		overview.Kids = append(overview.Kids, row)
 	}
 	return overview, nil
@@ -398,6 +407,8 @@ type PlanLiability struct {
 type Liability struct {
 	Plans  []PlanLiability  `json:"plans"`
 	Totals LiabilityFigures `json:"totals"`
+	// Bonuses are paid, waiting and possible bonuses; the figures above already include paid bonuses.
+	Bonuses LiabilityBonuses `json:"bonuses"`
 }
 
 // afterTaxAtMaturity taxes the projected profit (current profit plus projected interest) at the plan's rate.
@@ -472,6 +483,9 @@ func (r *Reports) Liability(ctx context.Context) (Liability, error) {
 		out.Totals.AtMaturityWithDeposits += row.AtMaturityWithDeposits
 		out.Totals.AtMaturityWithDepositsAfterTax += row.AtMaturityWithDepositsAfterTax
 		out.Totals.NoMonthlyCap = out.Totals.NoMonthlyCap || row.NoMonthlyCap
+	}
+	if out.Bonuses, err = r.liabilityBonuses(ctx, users, today); err != nil {
+		return Liability{}, err
 	}
 	return out, nil
 }
