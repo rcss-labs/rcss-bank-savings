@@ -538,7 +538,7 @@ func TestScenario_YearInTheLife(t *testing.T) {
 	// Every parent action names the parent; a kid's own password change names that kid.
 	var wrongActor int
 	if err := api.DB.QueryRow(`SELECT count(*) FROM audit_log
-		WHERE (action <> 'user.password_change' AND actor_id <> $1)
+		WHERE (action <> 'user.password_change' AND actor_id IS DISTINCT FROM $1)
 		   OR (action = 'user.password_change' AND actor_id NOT IN ($2, $3))`,
 		s.dad.UserID, s.kidAID, s.kidBID).Scan(&wrongActor); err != nil || wrongActor != 0 {
 		t.Fatalf("%d audit rows name the wrong actor (%v)", wrongActor, err)

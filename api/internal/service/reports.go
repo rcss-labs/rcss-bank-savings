@@ -239,7 +239,7 @@ type Overview struct {
 	Kids []OverviewKid `json:"kids"`
 }
 
-// Overview summarises each active kid: savings, this month's pocket money against the minimum,
+// Overview summarises each active kid (and any inactive kid still holding an open plan): savings, this month's pocket money against the minimum,
 // and matured plans to collect.
 func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 	users, err := r.store.ListUsers(ctx)

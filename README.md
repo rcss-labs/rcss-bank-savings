@@ -11,7 +11,7 @@ Go + PostgreSQL backend. Go code lives in `api/`.
 | Runtime image | `debian:trixie-20261123-slim` (owner decision, replaces distroless; runs as non-root UID 10001) |
 | Backup image | `postgres:19.0-alpine3.24` plus bash (same as `db`; runs as non-root UID 70) |
 | pgx | v5.13.0 |
-| golang.org/x/crypto | v0.59.0 (added when first used) |
+| golang.org/x/crypto | v0.59.0 |
 
 ## Development
 
@@ -19,6 +19,21 @@ Go + PostgreSQL backend. Go code lives in `api/`.
 - `make test` starts the shared test database (`bank-test` compose project, host port 55442) and runs the Go tests.
 - `make up` / `make down` run the main stack; `GET http://localhost:8080/api/v1/health`.
 - Never run `make test-db-down` while other worktrees are testing.
+
+## Environment variables
+
+`POSTGRES_*`, `COOKIE_SECURE` and `BACKUP_KEEP_DAYS` are set in `.env` (see `.env.example`) and passed on by `compose.yaml`. `LISTEN_ADDR` and `TIMEZONE` are read by the api only; compose does not set them, so the defaults apply unless you add them to the `api` service.
+
+| Variable | Read by | Default | Meaning |
+|---|---|---|---|
+| `POSTGRES_DB` | compose (`db`, `api`, `backup`) | `bank` | Database name. |
+| `POSTGRES_USER` | compose (`db`, `api`, `backup`) | `bank` | Database user. |
+| `POSTGRES_PASSWORD` | compose (`db`, `api`, `backup`) | required | Database password; embedded in `DATABASE_URL`, so keep it URL-safe. |
+| `DATABASE_URL` | api (`config.Load`) | required | PostgreSQL connection URL; compose builds it from the three `POSTGRES_*` values. |
+| `LISTEN_ADDR` | api (`config.Load`) | `:8080` | Address the api listens on inside its container. |
+| `TIMEZONE` | api (`config.Load`) | `Asia/Jerusalem` | Time zone for calendar dates and the nightly interest run. |
+| `COOKIE_SECURE` | api (`config.Load`), compose | `false` | Set `true` behind HTTPS so the session cookie is marked `Secure`. |
+| `BACKUP_KEEP_DAYS` | backup (`backup.sh`), compose | `30` | Days of dumps to keep; a whole number, 1 or more (anything else stops the container at start-up). |
 
 ## Runbook
 
@@ -61,4 +76,4 @@ The backup image is single-stage on purpose: it is the pinned PostgreSQL image p
 
 ### Hardening
 
-`db` and `backup` sit on an internal-only network (no outbound route); `db` publishes no port. `api` is on that network plus a normal one for its published port (plan 2 moves that to `web`). All services have CPU and memory limits and `restart: unless-stopped`; `api` and `backup` run with a read-only root filesystem and all capabilities dropped.
+`db` and `backup` sit on an internal-only network (no outbound route); `db` publishes no port. `api` is on that network plus a normal one for its published port: until plan 2 adds the `web` service, `api` publishes 8080 on all host interfaces, so anyone who can reach the host can reach the API. All services have CPU and memory limits and `restart: unless-stopped`; `api` and `backup` run with a read-only root filesystem and all capabilities dropped.
