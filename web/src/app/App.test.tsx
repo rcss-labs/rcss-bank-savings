@@ -4,6 +4,9 @@ import { getHome } from '@/lib/api';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_KID, TEST_PARENT } from '@/test/render';
 
+const emptyHome = { body: { total_saved: 0, total_interest_earned: 0, plans: [] } };
+const kidHomeApi = { 'GET /api/v1/home': emptyHome };
+
 const policy = {
   role: 'kid',
   min_length: 8,
@@ -47,13 +50,16 @@ describe('App', () => {
     const { user } = renderApp({
       path: '/',
       lang: 'en',
-      api: { 'GET /api/v1/auth/me': () => (reachable ? { body: TEST_KID } : 'network-error') },
+      api: {
+        'GET /api/v1/auth/me': () => (reachable ? { body: TEST_KID } : 'network-error'),
+        ...kidHomeApi,
+      },
     });
     expect(await screen.findByText('We could not load this')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument();
     reachable = true;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My savings' })).toBeInTheDocument();
   });
 
   it('a server error at start-up is retryable too', async () => {
@@ -73,13 +79,13 @@ describe('App', () => {
   });
 
   it('a kid lands on the kid home', async () => {
-    renderApp({ path: '/', me: TEST_KID, lang: 'en' });
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    renderApp({ path: '/', me: TEST_KID, lang: 'en', api: kidHomeApi });
+    expect(await screen.findByRole('heading', { name: 'My savings' })).toBeInTheDocument();
   });
 
   it('a kid sent to a parent path is redirected to the kid home', async () => {
-    renderApp({ path: '/parent/people', me: TEST_KID, lang: 'en' });
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    renderApp({ path: '/parent/people', me: TEST_KID, lang: 'en', api: kidHomeApi });
+    expect(await screen.findByRole('heading', { name: 'My savings' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'People' })).not.toBeInTheDocument();
   });
 
@@ -94,8 +100,8 @@ describe('App', () => {
   });
 
   it('a signed-in user on the sign-in path goes to their start page', async () => {
-    renderApp({ path: '/sign-in', me: TEST_KID, lang: 'en' });
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    renderApp({ path: '/sign-in', me: TEST_KID, lang: 'en', api: kidHomeApi });
+    expect(await screen.findByRole('heading', { name: 'My savings' })).toBeInTheDocument();
   });
 
   it('a flagged session can only see the change-password screen', async () => {
@@ -155,10 +161,10 @@ describe('App', () => {
     const { user } = renderApp({
       path: `/sign-in?next=${encodeURIComponent(next)}`,
       lang: 'en',
-      api: { 'POST /api/v1/auth/login': { body: me } },
+      api: { 'POST /api/v1/auth/login': { body: me }, ...kidHomeApi },
     });
     await signInForm(user);
-    const start = role === 'kid' ? 'Home' : 'Overview';
+    const start = role === 'kid' ? 'My savings' : 'Overview';
     expect(await screen.findByRole('heading', { name: start })).toBeInTheDocument();
   });
 
@@ -175,7 +181,7 @@ describe('App', () => {
         'GET /api/v1/security/password-policy': { body: policy },
       },
     });
-    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'My savings' })).toBeInTheDocument();
     current = flagged;
     await act(async () => {
       await getHome().catch(() => undefined);

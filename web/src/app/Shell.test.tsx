@@ -10,6 +10,7 @@ const roles = [
   { role: 'kid', me: TEST_KID, start: '/', other: '/account' },
   { role: 'parent', me: TEST_PARENT, start: '/parent', other: '/parent/people' },
 ] as const;
+const kidHomeApi = { 'GET /api/v1/home': { body: { total_saved: 0, total_interest_earned: 0, plans: [] } } };
 const languages: Lang[] = ['he', 'en'];
 const viewports = ['phone', 'desktop'] as const;
 
@@ -48,20 +49,20 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
   describe.each(languages)('in %s', (lang) => {
     describe.each(viewports)('on a %s', (viewport) => {
       it("renders the role's navigation items in order", async () => {
-        const { user } = renderApp({ path: start, me, lang, viewport });
+        const { user } = renderApp({ path: start, me, lang, viewport, api: kidHomeApi });
         await ready(lang);
         expect(await visibleNavigation(user, lang, viewport)).toEqual(labelsFor(role, lang));
       });
 
       it('reserved rewards items are not rendered', async () => {
-        const { user } = renderApp({ path: start, me, lang, viewport });
+        const { user } = renderApp({ path: start, me, lang, viewport, api: kidHomeApi });
         await ready(lang);
         const names = await visibleNavigation(user, lang, viewport);
         expect(names).not.toContain(translate(app, lang, 'nav_rewards'));
       });
 
       it('marks the current item', async () => {
-        const { user } = renderApp({ path: other, me, lang, viewport });
+        const { user } = renderApp({ path: other, me, lang, viewport, api: kidHomeApi });
         await ready(lang);
         await visibleNavigation(user, lang, viewport);
         const current = within(navigation(lang))
@@ -73,11 +74,11 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
     });
 
     it('the phone and desktop navigation contain the same items', async () => {
-      const first = renderApp({ path: start, me, lang, viewport: 'desktop' });
+      const first = renderApp({ path: start, me, lang, viewport: 'desktop', api: kidHomeApi });
       await ready(lang);
       const desktop = await visibleNavigation(first.user, lang, 'desktop');
       cleanup();
-      const second = renderApp({ path: start, me, lang, viewport: 'phone' });
+      const second = renderApp({ path: start, me, lang, viewport: 'phone', api: kidHomeApi });
       await ready(lang);
       const phone = await visibleNavigation(second.user, lang, 'phone');
       expect(phone).toEqual(desktop);
@@ -85,7 +86,7 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
   });
 
   it('shows the app name, the signed-in name, a skip link and the main landmark', async () => {
-    renderApp({ path: start, me, lang: 'en' });
+    renderApp({ path: start, me, lang: 'en', api: kidHomeApi });
     await ready('en');
     const main = screen.getByRole('main');
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
