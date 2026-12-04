@@ -85,6 +85,9 @@ func (h authHandlers) logout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// RequireAuth already re-sent the live cookie on this request; drop it so the
+	// clearing cookie is the only bank_session Set-Cookie in the response.
+	w.Header().Del("Set-Cookie")
 	writeSessionCookie(w, "", -1, h.cookieSecure)
 	w.WriteHeader(http.StatusNoContent)
 }

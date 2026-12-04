@@ -157,6 +157,9 @@ func TestRequireAuth_RefreshesCookie(t *testing.T) {
 		if cookie.MaxAge != tc.maxAge {
 			t.Errorf("%s: refreshed Max-Age %d, want %d", name, cookie.MaxAge, tc.maxAge)
 		}
+		if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" {
+			t.Errorf("%s: refreshed cookie attributes wrong: %+v", name, cookie)
+		}
 	}
 }
 
@@ -288,6 +291,28 @@ func TestLogin_FlagsPasswordChange_WhenExpired(t *testing.T) {
 	advance(api, 31*24*time.Hour)
 	if m := getMe(t, api.LoginAs("dad", parentPassword)); !m.PasswordChangeRequired {
 		t.Fatal("not flagged after expiry")
+	}
+}
+
+func TestLogout_ClearsCookie(t *testing.T) {
+	api := testutil.NewAPI(t)
+	c := api.SeedParent("dad", parentPassword)
+
+	res := c.Do("POST", "/api/v1/auth/logout", nil)
+	if res.Status != 204 {
+		t.Fatalf("logout: %d %s", res.Status, res.Body)
+	}
+	var sessionCookies []*http.Cookie
+	for _, ck := range (&http.Response{Header: res.Header}).Cookies() {
+		if ck.Name == httpapi.SessionCookieName {
+			sessionCookies = append(sessionCookies, ck)
+		}
+	}
+	if len(sessionCookies) != 1 {
+		t.Fatalf("logout set %d bank_session cookies, want exactly 1", len(sessionCookies))
+	}
+	if sessionCookies[0].Value != "" || sessionCookies[0].MaxAge >= 0 {
+		t.Fatalf("logout cookie not cleared: %+v", sessionCookies[0])
 	}
 }
 
