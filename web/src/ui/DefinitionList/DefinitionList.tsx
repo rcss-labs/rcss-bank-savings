@@ -1,16 +1,15 @@
-import { Fragment, type ReactNode } from 'react';
+import { type ComponentProps, Fragment, type ReactNode } from 'react';
 import { cx } from '../cx';
 import styles from './DefinitionList.module.css';
 
-export type DefinitionListProps = {
+export type DefinitionListProps = Omit<ComponentProps<'dl'>, 'children'> & {
   items: { term: string; description: ReactNode }[];
-  className?: string;
 };
 
 /** Two columns from 720 px, stacked below. */
-export function DefinitionList({ items, className }: DefinitionListProps) {
+export function DefinitionList({ items, className, ...rest }: DefinitionListProps) {
   return (
-    <dl className={cx(styles.list, className)}>
+    <dl {...rest} className={cx(styles.list, className)}>
       {items.map((item) => (
         <Fragment key={item.term}>
           <dt className={styles.term}>{item.term}</dt>

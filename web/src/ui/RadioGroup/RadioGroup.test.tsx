@@ -22,4 +22,17 @@ describe('RadioGroup', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Charge tax' }));
     expect(onChange).toHaveBeenCalledWith('charge');
   });
+
+  it('describes an option by its description without putting it in the name', () => {
+    render(
+      <RadioGroup
+        legend="Tax"
+        options={[{ value: 'a', label: 'Charge tax', description: 'New plan gets less' }]}
+        value="a"
+        onChange={() => {}}
+      />,
+    );
+    const radio = screen.getByRole('radio', { name: 'Charge tax' });
+    expect(radio).toHaveAccessibleDescription('New plan gets less');
+  });
 });

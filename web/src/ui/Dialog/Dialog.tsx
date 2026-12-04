@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useId, useRef } from 'react';
+import { cx } from '../cx';
 import { CloseIcon } from '../icons';
 import styles from './Dialog.module.css';
 
-export type DialogProps = {
+export type DialogProps = Omit<ComponentProps<'dialog'>, 'open' | 'onClose' | 'title' | 'children'> & {
   open: boolean;
   onClose: () => void;
   title: string;
@@ -14,7 +15,16 @@ export type DialogProps = {
 };
 
 /** A native modal dialog: focus is trapped by the platform, Escape closes, focus returns to the opener. */
-export function Dialog({ open, onClose, title, closeLabel, children, footer }: DialogProps) {
+export function Dialog({
+  open,
+  onClose,
+  title,
+  closeLabel,
+  children,
+  footer,
+  className,
+  ...rest
+}: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const titleId = useId();
@@ -55,9 +65,10 @@ export function Dialog({ open, onClose, title, closeLabel, children, footer }: D
 
   return (
     <dialog
+      {...rest}
       ref={dialogRef}
       aria-labelledby={titleId}
-      className={styles.dialog}
+      className={cx(styles.dialog, className)}
       onCancel={(event) => {
         // The parent owns `open`; let it decide, then the effect closes the element.
         event.preventDefault();

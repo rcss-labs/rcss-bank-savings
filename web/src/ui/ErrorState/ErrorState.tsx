@@ -1,8 +1,9 @@
+import type { ComponentProps } from 'react';
 import { Button } from '../Button/Button';
 import { Notice } from '../Notice/Notice';
 import styles from './ErrorState.module.css';
 
-export type ErrorStateProps = {
+export type ErrorStateProps = Omit<ComponentProps<'div'>, 'title' | 'children'> & {
   title: string;
   detail?: string;
   onRetry?: () => void;
@@ -10,9 +11,9 @@ export type ErrorStateProps = {
   retryLabel?: string;
 };
 
-export function ErrorState({ title, detail, onRetry, retryLabel }: ErrorStateProps) {
+export function ErrorState({ title, detail, onRetry, retryLabel, ...rest }: ErrorStateProps) {
   return (
-    <div>
+    <div {...rest}>
       <Notice tone="error" title={title}>
         {detail}
       </Notice>

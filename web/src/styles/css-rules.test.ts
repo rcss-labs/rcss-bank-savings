@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 // Read from disk: vitest blanks CSS (even with ?raw) unless css processing is switched on, which would
 // change how every other test sees styles.
-const webRoot = `${process.cwd()}/`;
+const webRoot = `${import.meta.dirname}/../../`;
 
 function stripComments(css: string): string {
   return css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -22,6 +22,16 @@ describe('stylesheets', () => {
     expect(paths).toContain('/src/styles/tokens.css');
     expect(paths).toContain('/src/styles/base.css');
     expect(paths).toContain('/src/styles/fonts.css');
+  });
+
+  it('keeps tokens.css identical to the approved design file', () => {
+    const approved = readFileSync(`${webRoot}design/tokens.css`, 'utf8');
+    expect(readFileSync(`${webRoot}src/styles/tokens.css`, 'utf8')).toBe(approved);
+  });
+
+  it('pads both inline sides of the money input so the currency sign never overlaps', () => {
+    const css = entries.find((entry) => entry.path === '/src/ui/MoneyInput/MoneyInput.module.css')?.css ?? '';
+    expect(css).toMatch(/padding-inline:\s*var\(--space-8\)\s*;/);
   });
 
   it('no stylesheet uses left or right', () => {

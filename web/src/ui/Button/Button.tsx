@@ -1,4 +1,4 @@
-import { type ComponentProps, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentProps, useLayoutEffect, useRef } from 'react';
 import { cx } from '../cx';
 import styles from './Button.module.css';
 
@@ -31,17 +31,13 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const ownRef = useRef<HTMLButtonElement | null>(null);
-  const [lockedWidth, setLockedWidth] = useState<number | null>(null);
+  const idleWidth = useRef(0);
 
-  // Measure just before the label changes ("Save" to "Saving") so the layout does not jump.
+  // Remember the width of every idle render; the pending render (spinner, new label) must not change it.
   useLayoutEffect(() => {
-    if (!pending) {
-      setLockedWidth(null);
-      return;
-    }
-    const width = ownRef.current?.getBoundingClientRect().width ?? 0;
-    setLockedWidth(width > 0 ? width : null);
-  }, [pending]);
+    if (!pending) idleWidth.current = ownRef.current?.getBoundingClientRect().width ?? 0;
+  });
+  const lockedWidth = pending && idleWidth.current > 0 ? idleWidth.current : null;
 
   return (
     <button

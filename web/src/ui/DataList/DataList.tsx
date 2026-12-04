@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import { cx } from '../cx';
 import { useMediaQuery } from '../useMediaQuery';
 import styles from './DataList.module.css';
@@ -12,18 +12,25 @@ export type Column<T> = {
   primary?: boolean;
 };
 
-export type DataListProps<T> = {
-  columns: Column<T>[];
-  rows: T[];
-  rowKey(row: T): string | number;
-  caption: string;
-  /** Shown instead of the table or list when there are no rows. */
-  empty?: ReactNode;
-  rowAction?(row: T): ReactNode;
-  /** Header text for the actions column (screen readers only); required for a labelled column. */
-  actionsHeader?: string;
-  className?: string;
-};
+type RowActions<T> =
+  | { rowAction?: undefined; actionsHeader?: undefined }
+  | {
+      rowAction(row: T): ReactNode;
+      /** Header text for the actions column (screen readers only). */
+      actionsHeader: string;
+    };
+
+export type DataListProps<T> = Omit<HTMLAttributes<HTMLElement>, 'children'> &
+  RowActions<T> & {
+    columns: Column<T>[];
+    rows: T[];
+    rowKey(row: T): string | number;
+    caption: string;
+    /** Shown instead of the table or list when there are no rows. */
+    empty?: ReactNode;
+    /** Level of the row heading in the phone layout; pick the one that follows the screen's headings. */
+    headingLevel?: 2 | 3 | 4;
+  };
 
 /** A table from 720 px up, a list of cards below. Only one of them is in the DOM. */
 export function DataList<T>({
@@ -34,7 +41,9 @@ export function DataList<T>({
   empty,
   rowAction,
   actionsHeader,
+  headingLevel = 3,
   className,
+  ...rest
 }: DataListProps<T>) {
   const wide = useMediaQuery('(min-width: 720px)');
 
@@ -42,7 +51,7 @@ export function DataList<T>({
 
   if (wide) {
     return (
-      <table className={cx(styles.table, className)}>
+      <table {...rest} className={cx(styles.table, className)}>
         <caption className={styles.caption}>{caption}</caption>
         <thead>
           <tr>
@@ -78,13 +87,15 @@ export function DataList<T>({
     );
   }
 
+  const Heading = `h${headingLevel}` as const;
   const primary = columns.find((column) => column.primary) ?? columns[0];
   const others = columns.filter((column) => column !== primary);
   return (
-    <ul aria-label={caption} className={cx(styles.list, className)}>
+    // biome-ignore lint/a11y/noRedundantRoles: list-style: none makes WebKit drop the implicit list role
+    <ul {...rest} role="list" aria-label={caption} className={cx(styles.list, className)}>
       {rows.map((row) => (
         <li key={rowKey(row)} className={styles.item}>
-          {primary ? <h3 className={styles.itemTitle}>{primary.cell(row)}</h3> : null}
+          {primary ? <Heading className={styles.itemTitle}>{primary.cell(row)}</Heading> : null}
           <dl className={styles.pairs}>
             {others.map((column) => (
               <div key={column.key} className={styles.pair}>

@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { setViewport } from '@/test/viewport';
-import { type Column, DataList } from './DataList';
+import { type Column, DataList, type DataListProps } from './DataList';
 
 type Entry = { id: number; kind: string; date: string; amount: string };
 
@@ -16,7 +16,9 @@ const columns: Column<Entry>[] = [
   { key: 'amount', header: 'Amount', cell: (row) => row.amount, align: 'end' },
 ];
 
-function renderList(overrides: Partial<Parameters<typeof DataList<Entry>>[0]> = {}) {
+function renderList(
+  overrides: Partial<Pick<DataListProps<Entry>, 'rows' | 'empty' | 'columns' | 'headingLevel'>> = {},
+) {
   return render(
     <DataList
       caption="Entries"
@@ -88,6 +90,18 @@ describe('DataList', () => {
     renderList();
     const first = screen.getAllByRole('listitem')[0] as HTMLElement;
     expect(within(first).getByRole('button', { name: 'Reverse Deposit' })).toBeInTheDocument();
+  });
+
+  it('marks the phone list with an explicit list role', () => {
+    setViewport('phone');
+    renderList();
+    expect(screen.getByRole('list', { name: 'Entries' })).toHaveAttribute('role', 'list');
+  });
+
+  it('uses the requested heading level on phones', () => {
+    setViewport('phone');
+    renderList({ headingLevel: 4 });
+    expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(rows.length);
   });
 
   it('treats the first column as the heading when none is marked primary', () => {

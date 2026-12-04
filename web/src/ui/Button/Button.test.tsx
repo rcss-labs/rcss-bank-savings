@@ -39,4 +39,14 @@ describe('Button', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(button).toHaveClass('extra');
   });
+
+  it('keeps the width it had before going pending', () => {
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+    spy.mockReturnValue({ width: 120 } as DOMRect);
+    const { rerender } = render(<Button>Save</Button>);
+    spy.mockReturnValue({ width: 150 } as DOMRect); // the pending label ("Saving") is wider
+    rerender(<Button pending>Saving</Button>);
+    expect(screen.getByRole('button', { name: 'Saving' }).style.minInlineSize).toBe('120px');
+    spy.mockRestore();
+  });
 });

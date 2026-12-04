@@ -7,8 +7,7 @@
   /* Typeface: one variable family covering Hebrew and Latin. The app bundles
      @fontsource-variable/heebo (imported from fonts.css); the mockups only name
      it and fall back to system fonts. */
-  --font-sans:
-    "Heebo Variable", "Heebo", system-ui, -apple-system, "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+  --font-sans: "Heebo Variable", "Heebo", system-ui, -apple-system, "Segoe UI", "Arial Hebrew", Arial, sans-serif;
   --font-features-figures: "tnum" 1, "lnum" 1;
 
   /* Type scale (rem; root is 16px) */
@@ -59,19 +58,19 @@
   --bar-height: 4.25rem;
 
   /* Colour: surfaces */
-  --color-surface: #f5f2eb; /* page */
+  --color-surface: #f5f2eb;        /* page */
   --color-surface-raised: #ffffff; /* cards, inputs, sheets */
   --color-surface-sunken: #ece7db; /* wells, table header, disabled fill */
 
   /* Colour: text */
   --color-text: #1c2421;
   --color-muted: #566059;
-  --color-disabled: #8e948d; /* disabled text only, exempt from 4.5:1 */
+  --color-disabled: #8e948d;       /* disabled text only, exempt from 4.5:1 */
   --color-on-accent: #ffffff;
 
   /* Colour: lines */
-  --color-border: #d8d2c4; /* decorative dividers */
-  --color-border-strong: #7d847c; /* control outlines, 3:1 on white */
+  --color-border: #d8d2c4;         /* decorative dividers */
+  --color-border-strong: #7d847c;  /* control outlines, 3:1 on white */
 
   /* Colour: accent and status */
   --color-accent: #174a63;
