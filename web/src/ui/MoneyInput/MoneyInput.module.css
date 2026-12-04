@@ -1,0 +1,43 @@
+.wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--target-min);
+  padding-inline: var(--space-8);
+  font: inherit;
+  color: inherit;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  text-align: start;
+}
+
+[dir="rtl"] .input {
+  text-align: end;
+}
+
+.input:disabled {
+  background: var(--color-surface-sunken);
+  color: var(--color-disabled);
+  border-color: var(--color-border);
+  cursor: not-allowed;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--color-negative);
+  border-width: 2px;
+}
+
+.adornment {
+  position: absolute;
+  inset-inline-end: var(--space-3);
+  color: var(--color-muted);
+  pointer-events: none;
+}

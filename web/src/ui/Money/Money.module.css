@@ -1,0 +1,10 @@
+.amount {
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.negative {
+  color: var(--color-negative);
+}
