@@ -60,13 +60,13 @@ func TestCreateKid_TemporaryPasswordForcesChange(t *testing.T) {
 	}
 }
 
-func TestCreateUser_DuplicateUsernameConflicts(t *testing.T) {
+func TestCreateUser_UsernameTakenCode(t *testing.T) {
 	api := testutil.NewAPI(t)
 	dad := api.SeedParent("dad", parentPassword)
 	createUser(t, dad, "kid", "noa", "temp-pass-1")
 	res := dad.Do("POST", "/api/v1/users", map[string]string{
 		"role": "kid", "username": "NOA", "display_name": "x", "password": "temp-pass-1"})
-	if res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+	if res.Status != http.StatusConflict || res.ErrorCode() != "username_taken" {
 		t.Fatalf("status %d body %s", res.Status, res.Body)
 	}
 }
@@ -221,7 +221,7 @@ func TestKid_CanChangeOwnLanguageAndPassword_NothingElse(t *testing.T) {
 }
 
 // Two parents deactivating each other at the same moment: exactly one wins.
-func TestDeactivate_LastParentRefused(t *testing.T) {
+func TestUpdateUser_LastParentCode(t *testing.T) {
 	api := testutil.NewAPI(t)
 	api.SeedParent("dad", parentPassword)
 	api.SeedParent("mom", parentPassword)
@@ -233,11 +233,13 @@ func TestDeactivate_LastParentRefused(t *testing.T) {
 		mom := api.LoginAs("mom", parentPassword)
 		var wg sync.WaitGroup
 		statuses := make([]int, 2)
+		codes := make([]string, 2)
 		for i, pair := range [][2]*testutil.Client{{dad, mom}, {mom, dad}} {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				statuses[i] = pair[0].Do("PATCH", fmt.Sprintf("/api/v1/users/%d", pair[1].UserID), map[string]any{"active": false}).Status
+				res := pair[0].Do("PATCH", fmt.Sprintf("/api/v1/users/%d", pair[1].UserID), map[string]any{"active": false})
+				statuses[i], codes[i] = res.Status, res.ErrorCode()
 			}()
 		}
 		wg.Wait()
@@ -253,17 +255,22 @@ func TestDeactivate_LastParentRefused(t *testing.T) {
 		if ok != 1 || conflicts != 1 {
 			t.Fatalf("round %d: statuses %v, want one 200 and one 409", round, statuses)
 		}
+		for i, st := range statuses {
+			if st == 409 && codes[i] != "last_parent" {
+				t.Fatalf("round %d: refusal code %q, want last_parent", round, codes[i])
+			}
+		}
 	}
 }
 
-func TestChangeOwnPassword_MustDifferFromTemporary(t *testing.T) {
+func TestChangePassword_UnchangedCode(t *testing.T) {
 	api := testutil.NewAPI(t)
 	dad := api.SeedParent("dad", parentPassword)
 	createUser(t, dad, "kid", "noa", "temp-pass-1")
 	c := api.NewClient()
 	login(c, "noa", "temp-pass-1")
 	res := c.Do("POST", "/api/v1/me/password", map[string]string{"current_password": "temp-pass-1", "new_password": "temp-pass-1"})
-	if res.Status != 400 || res.ErrorCode() != "invalid_input" {
+	if res.Status != 400 || res.ErrorCode() != "password_unchanged" {
 		t.Fatalf("status %d body %s", res.Status, res.Body)
 	}
 }
@@ -311,11 +318,11 @@ func TestDeactivate_RevokesSessions(t *testing.T) {
 	}
 }
 
-func TestDeactivate_SelfRefused(t *testing.T) {
+func TestUpdateUser_SelfDeactivateCode(t *testing.T) {
 	api := testutil.NewAPI(t)
 	dad := api.SeedParent("dad", parentPassword)
 	res := dad.Do("PATCH", fmt.Sprintf("/api/v1/users/%d", dad.UserID), map[string]any{"active": false})
-	if res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+	if res.Status != http.StatusConflict || res.ErrorCode() != "cannot_deactivate_self" {
 		t.Fatalf("status %d body %s", res.Status, res.Body)
 	}
 }

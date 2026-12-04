@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"reflect"
+	"strings"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
 )
@@ -34,7 +35,37 @@ func (r *routeRegistry) HandleFunc(pattern string, handler func(http.ResponseWri
 }
 
 func NewRouter(db Pinger, deps Deps) http.Handler {
-	return RequireJSONForWrites(registerRoutes(db, deps).ServeMux)
+	return RequireJSONForWrites(jsonNotFound(registerRoutes(db, deps).ServeMux))
+}
+
+// jsonNotFound turns the mux's plain-text 404 for a path no route matches into the API's JSON
+// error. Handlers' own JSON 404s and the mux's 405 (with its Allow header) pass through untouched.
+func jsonNotFound(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(&notFoundRewriter{ResponseWriter: w}, r)
+	})
+}
+
+type notFoundRewriter struct {
+	http.ResponseWriter
+	swallowBody bool
+}
+
+func (n *notFoundRewriter) WriteHeader(status int) {
+	if status == http.StatusNotFound && !strings.HasPrefix(n.Header().Get("Content-Type"), "application/json") {
+		n.Header().Del("X-Content-Type-Options")
+		WriteError(n.ResponseWriter, status, CodeNotFound, "not found")
+		n.swallowBody = true
+		return
+	}
+	n.ResponseWriter.WriteHeader(status)
+}
+
+func (n *notFoundRewriter) Write(body []byte) (int, error) {
+	if n.swallowBody {
+		return len(body), nil
+	}
+	return n.ResponseWriter.Write(body)
 }
 
 // Routes lists every "METHOD /path" pattern the full router registers, taken from the same

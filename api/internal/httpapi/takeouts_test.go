@@ -203,7 +203,7 @@ func TestWithdraw_LockedPlanRefused(t *testing.T) {
 func TestWithdraw_RejectsBadAmounts(t *testing.T) {
 	w := newTakeOutWorld(t, nil)
 	for name, amount := range map[string]any{
-		"more than balance": 100001, "zero": 0, "negative": -5, "fractional": 12.5, "string": "100", "null": nil,
+		"zero": 0, "negative": -5, "fractional": 12.5, "string": "100", "null": nil,
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := w.post(w.plan, "withdrawals", map[string]any{"amount_agorot": amount})
@@ -217,11 +217,23 @@ func TestWithdraw_RejectsBadAmounts(t *testing.T) {
 	}
 }
 
-func TestWithdraw_MoreThanBalanceRefused(t *testing.T) {
+func TestWithdraw_AmountAboveBalanceIsNegativeBalance(t *testing.T) {
 	w := newTakeOutWorld(t, nil)
 	res := w.post(w.plan, "withdrawals", map[string]any{"amount_agorot": 100001})
-	if res.Status != http.StatusBadRequest || res.ErrorCode() != httpapi.CodeInvalidInput {
+	if res.Status != http.StatusConflict || res.ErrorCode() != httpapi.CodeNegativeBalance {
 		t.Fatalf("status %d body %s", res.Status, res.Body)
+	}
+	w.setStatus(w.plan, "matured")
+	for _, route := range []string{"payouts", "rollovers"} {
+		body := map[string]any{"amount_agorot": 100001}
+		if route == "rollovers" {
+			target := openTakeOutPlan(t, w.dad, w.kid, map[string]any{"accepts_rollover": true})
+			body["target_plan_id"], body["charge_tax"] = planID(target), true
+		}
+		res := w.post(w.plan, route, body)
+		if res.Status != http.StatusConflict || res.ErrorCode() != httpapi.CodeNegativeBalance {
+			t.Fatalf("%s: status %d body %s", route, res.Status, res.Body)
+		}
 	}
 }
 
@@ -252,7 +264,7 @@ func TestWithdraw_DryRunWritesNothing(t *testing.T) {
 	}
 	// A dry run refuses what the real call would refuse.
 	over := w.dad.Do("POST", planPath(w.plan)+"/withdrawals?dry_run=true", map[string]any{"amount_agorot": 999999})
-	if over.ErrorCode() != httpapi.CodeInvalidInput {
+	if over.ErrorCode() != httpapi.CodeNegativeBalance {
 		t.Fatalf("dry run over balance: %d %s", over.Status, over.Body)
 	}
 }
@@ -483,11 +495,11 @@ func TestReverse_ZeroCashPayout_ReopensPlan(t *testing.T) {
 	}
 }
 
-func TestRollOver_ZeroCash_Refused(t *testing.T) {
+func TestRollover_NothingLeftCode(t *testing.T) {
 	w := newProfitOnlyWorld(t)
 	target := openTakeOutPlan(t, w.dad, w.kid, map[string]any{"accepts_rollover": true})
 	res := w.post(w.plan, "rollovers", map[string]any{"target_plan_id": planID(target), "amount_agorot": 10000, "charge_tax": true})
-	if res.Status != http.StatusBadRequest || res.ErrorCode() != httpapi.CodeInvalidInput {
+	if res.Status != http.StatusConflict || res.ErrorCode() != httpapi.CodeNothingToRollOver {
 		t.Fatalf("status %d body %s", res.Status, res.Body)
 	}
 	if e, _ := w.counts(w.plan); e != 1 {
@@ -603,7 +615,12 @@ func TestPayout_DryRunOnMaturityDayWritesNothing(t *testing.T) {
 // of the rollover just made, plus how many tax entries it wrote.
 func rolloverTaxWaived(t *testing.T, r rolloverWorld, chargeTax bool) (payoutFlag, auditFlag any, taxRows int) {
 	t.Helper()
-	out := r.mustTakeOut(r.plan, "rollovers", r.body(100000, chargeTax))
+	return rolloverAmountTaxWaived(t, r, 100000, chargeTax)
+}
+
+func rolloverAmountTaxWaived(t *testing.T, r rolloverWorld, amount int64, chargeTax bool) (payoutFlag, auditFlag any, taxRows int) {
+	t.Helper()
+	out := r.mustTakeOut(r.plan, "rollovers", r.body(amount, chargeTax))
 	for _, e := range out.Entries {
 		switch e["kind"] {
 		case "payout":
@@ -628,6 +645,36 @@ func TestRollover_TaxWaivedTrueWhenTaxWouldApply(t *testing.T) {
 	payout, audit, taxRows := rolloverTaxWaived(t, r, false)
 	if payout != true || audit != true || taxRows != 0 {
 		t.Fatalf("payout %v audit %v taxRows %d, want true true 0", payout, audit, taxRows)
+	}
+}
+
+// 20% of the balance is profit and tax is 25% of it. Rolling over 4 has a profit share of 0.8, which
+// rounds to 1, and 25% of 1 rounds to no tax, so there was nothing to waive.
+func TestRollover_TaxWaivedFalseWhenPartialAmountTaxRoundsToZero(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	payout, audit, taxRows := rolloverAmountTaxWaived(t, r, 4, false)
+	if payout != false || audit != false || taxRows != 0 {
+		t.Fatalf("payout %v audit %v taxRows %d, want false false 0", payout, audit, taxRows)
+	}
+}
+
+func TestRollover_TaxWaivedTrueForLargerPartialAmount(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	payout, audit, taxRows := rolloverAmountTaxWaived(t, r, 50000, false)
+	if payout != true || audit != true || taxRows != 0 {
+		t.Fatalf("payout %v audit %v taxRows %d, want true true 0", payout, audit, taxRows)
+	}
+	res := r.dad.Do("GET", planPath(r.plan)+"/entries", nil)
+	var entries []map[string]any
+	res.JSON(&entries)
+	var flag any
+	for _, e := range entries {
+		if e["kind"] == "payout" {
+			flag = e["tax_waived"]
+		}
+	}
+	if flag != true {
+		t.Fatalf("GET entries: payout tax_waived = %v, want true; body %s", flag, res.Body)
 	}
 }
 

@@ -20,6 +20,11 @@ var (
 	ErrNotFound             = store.ErrNotFound
 	ErrConflict             = errors.New("conflict")
 	ErrWrongCurrentPassword = errors.New("current password is wrong")
+
+	ErrUsernameTaken        = errors.New("that username is already taken")
+	ErrCannotDeactivateSelf = errors.New("you cannot deactivate your own account")
+	ErrLastParent           = errors.New("the last active parent cannot be deactivated")
+	ErrPasswordUnchanged    = errors.New("new password must differ from the temporary one")
 )
 
 // ErrInvalidInput carries a message safe to show the caller.
@@ -97,7 +102,7 @@ func (p *People) CreateUser(ctx context.Context, actorID int64, in NewAccount) (
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode {
-		return User{}, conflict("that username is already taken")
+		return User{}, ErrUsernameTaken
 	}
 	if err != nil {
 		return User{}, err
@@ -125,7 +130,7 @@ func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPa
 	err := p.store.InTx(ctx, func(tx *store.Store) error {
 		deactivating := patch.Active != nil && !*patch.Active
 		if deactivating && id == actorID {
-			return conflict("you cannot deactivate your own account")
+			return ErrCannotDeactivateSelf
 		}
 		// Lock {actor, target} plus, when deactivating, every active parent, all in one
 		// id-ordered statement. The audit insert below needs a key lock on the actor row, so
@@ -154,7 +159,7 @@ func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPa
 				}
 			}
 			if activeParents <= 1 {
-				return conflict("the last active parent cannot be deactivated")
+				return ErrLastParent
 			}
 		}
 		changes := map[string]any{}
@@ -275,7 +280,7 @@ func (p *People) ChangeOwnPassword(ctx context.Context, userID int64, token, cur
 			return tx.RecordFailedAttempt(ctx, userID, policy.MaxFailedAttempts, lockUntil)
 		}
 		if user.MustChangePassword && next == current {
-			outcome = ErrInvalidInput{"new password must differ from the temporary one"}
+			outcome = ErrPasswordUnchanged
 			return nil
 		}
 		if rules := password.Check(policy, user.Username, next); len(rules) > 0 {
