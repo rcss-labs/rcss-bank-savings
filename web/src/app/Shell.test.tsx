@@ -11,6 +11,11 @@ const roles = [
   { role: 'parent', me: TEST_PARENT, start: '/parent', other: '/parent/people' },
 ] as const;
 const languages: Lang[] = ['he', 'en'];
+/** The replies the People screen (parent-people) needs when a test lands on it. */
+const peopleMocks = {
+  'GET /api/v1/users': { body: [] },
+  'GET /api/v1/security/password-policies': { body: [] },
+};
 const viewports = ['phone', 'desktop'] as const;
 
 const labelsFor = (role: 'kid' | 'parent', lang: Lang) =>
@@ -61,7 +66,7 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
       });
 
       it('marks the current item', async () => {
-        const { user } = renderApp({ path: other, me, lang, viewport });
+        const { user } = renderApp({ path: other, me, lang, viewport, api: peopleMocks });
         await ready(lang);
         await visibleNavigation(user, lang, viewport);
         const current = within(navigation(lang))
@@ -113,7 +118,13 @@ describe('Shell on a phone', () => {
   });
 
   it('marks More as current when the page is inside it, and closes the sheet after navigating', async () => {
-    const { user } = renderApp({ path: '/parent/people', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
+    const { user } = renderApp({
+      path: '/parent/people',
+      me: TEST_PARENT,
+      lang: 'en',
+      viewport: 'phone',
+      api: peopleMocks,
+    });
     await ready('en');
     const more = within(navigation('en')).getByRole('button', { name: 'More' });
     expect(more).toHaveAttribute('aria-current', 'true');
