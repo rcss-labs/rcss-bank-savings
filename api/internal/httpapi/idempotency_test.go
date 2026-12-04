@@ -54,6 +54,9 @@ func TestIdempotency_ReplayReturnsStoredResponse(t *testing.T) {
 	if first.Code != http.StatusCreated || second.Code != http.StatusCreated {
 		t.Fatalf("statuses %d, %d: %s / %s", first.Code, second.Code, first.Body, second.Body)
 	}
+	if ct := second.Header().Get("Content-Type"); ct != "application/json" {
+		t.Fatalf("replayed Content-Type = %q, want application/json", ct)
+	}
 	if first.Body.String() != second.Body.String() {
 		t.Fatalf("bodies differ:\n%s\n%s", first.Body, second.Body)
 	}
@@ -201,9 +204,32 @@ func TestIdempotency_OldRowsAreCleaned(t *testing.T) {
 		t.Fatal(err)
 	}
 	var old, fresh int
-	_ = w.api.DB.QueryRow(`SELECT count(*) FROM idempotency_keys WHERE key = 'old-key-0001'`).Scan(&old)
-	_ = w.api.DB.QueryRow(`SELECT count(*) FROM idempotency_keys WHERE key = 'new-key-0001'`).Scan(&fresh)
+	if err := w.api.DB.QueryRow(`SELECT count(*) FROM idempotency_keys WHERE key = 'old-key-0001'`).Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.api.DB.QueryRow(`SELECT count(*) FROM idempotency_keys WHERE key = 'new-key-0001'`).Scan(&fresh); err != nil {
+		t.Fatal(err)
+	}
 	if old != 0 || fresh != 1 {
 		t.Fatalf("old rows left = %d (want 0), recent rows left = %d (want 1)", old, fresh)
+	}
+}
+
+func TestIdempotency_UnfinishedRowAnswersRequestInProgress(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+	if first := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(1000)); first.Code != http.StatusCreated {
+		t.Fatalf("first: %d %s", first.Code, first.Body)
+	}
+	// Make the stored row look like one whose request never finished (same hash, no answer).
+	if _, err := w.api.DB.Exec(`UPDATE idempotency_keys SET status_code = NULL, response_body = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	rec := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(1000))
+	if rec.Code != http.StatusConflict || errorCodeOf(rec) != "request_in_progress" {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	if entries, _ := w.countEntriesAndAudits(); entries != 1 {
+		t.Fatalf("ledger entries = %d, want 1", entries)
 	}
 }

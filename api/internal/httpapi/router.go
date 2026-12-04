@@ -18,7 +18,7 @@ type Deps struct {
 	Ledger    *service.Ledger
 	Reports   *service.Reports
 	// Idempotency and Clock enable Idempotency-Key support on money POSTs; without Idempotency the
-	// header is ignored.
+	// header is ignored; a nil Clock means the system clock.
 	Idempotency  IdempotencyStore
 	Clock        clock.Clock
 	CookieSecure bool
@@ -88,8 +88,12 @@ func Routes() []string {
 func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 	mux := &routeRegistry{ServeMux: http.NewServeMux()}
 	idempotent := func(next http.Handler) http.Handler { return next }
-	if deps.Idempotency != nil && deps.Clock != nil {
-		idempotent = Idempotent(deps.Idempotency, deps.Clock)
+	if deps.Idempotency != nil {
+		var clk clock.Clock = clock.Real{} // a missing Clock means the system clock
+		if deps.Clock != nil {
+			clk = deps.Clock
+		}
+		idempotent = Idempotent(deps.Idempotency, clk)
 	}
 	mux.HandleFunc("GET /api/v1/health", healthHandler(db))
 
