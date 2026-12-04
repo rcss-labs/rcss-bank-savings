@@ -40,6 +40,7 @@ web-test:
 web-build:
 	cd web && npm run build
 
-# Checks the running stack's web service; WEB_URL defaults to the published port.
+# Checks the running stack's web service on WEB_PORT (default 8080, as in compose.yaml).
+# Set WEB_COMPOSE_PROJECT to also check that web cannot reach db.
 web-image-test:
-	web/nginx.test.sh $(WEB_URL)
+	web/nginx.test.sh http://127.0.0.1:$(or $(WEB_PORT),8080)

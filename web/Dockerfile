@@ -7,7 +7,7 @@ RUN npm run build
 
 FROM nginx:1.30.8-alpine3.24
 RUN rm -f /etc/nginx/conf.d/default.conf
-COPY nginx.conf /etc/nginx/nginx.conf
+COPY nginx.conf security-headers.conf /etc/nginx/
 COPY --from=build /app/dist /usr/share/nginx/html
 USER nginx
 EXPOSE 8080

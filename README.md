@@ -43,7 +43,7 @@ Make targets (run from the repository root): `make web-install` (`npm ci`), `mak
 - `make test` starts the shared test database (`bank-test` compose project, host port 55442) and runs the Go tests.
 - `make up` / `make down` run the main stack; the app is at `http://localhost:8080` and `GET http://localhost:8080/api/v1/health` goes through nginx to the api.
 - `make dev-api` starts `db` and `api` with the api published on `127.0.0.1:8080` only (`compose.dev.yaml`), for `npm run dev` in `web/`.
-- `make web-image-test` checks a running stack's web service (routing, caching, security headers); pass `WEB_URL=http://host:port` if `WEB_PORT` is not 8080.
+- `make web-image-test` checks a running stack's web service (routing, caching, security headers); it uses `WEB_PORT` (default 8080); set `WEB_COMPOSE_PROJECT=<project>` to also check that `web` cannot resolve `db`.
 - Never run `make test-db-down` while other worktrees are testing.
 
 ## Environment variables
@@ -103,8 +103,10 @@ The backup image is single-stage on purpose: it is the pinned PostgreSQL image p
 
 ### Hardening
 
-`db`, `api` and `backup` sit on an internal-only network (no outbound route); only `web` also joins a normal network, and it is the only service that publishes a port (`WEB_PORT`, default 8080, on all host interfaces). The api is reachable from `web` only; nginx forwards `/api/` to it. All services have CPU and memory limits and `restart: unless-stopped`; `api`, `web` and `backup` run with a read-only root filesystem and all capabilities dropped; `web` runs as uid 101 with `/tmp` as tmpfs and sets a strict Content-Security-Policy plus the usual hardening headers on every response.
+Networks: `data` (db, api, backup) and `app` (api, web) are internal-only (no outbound route), so `web` cannot reach the database and `backup` cannot reach the api or `web`. Only `web` also joins the normal `public` network, and it is the only service that publishes a port (`WEB_PORT`, default 8080, on all host interfaces). The api is reachable from `web` only; nginx forwards `/api/` to it. All services have CPU and memory limits and `restart: unless-stopped`; `api`, `web` and `backup` run with a read-only root filesystem and all capabilities dropped; `web` runs as uid 101 with `/tmp` as tmpfs and sets a strict Content-Security-Policy plus the usual hardening headers on every response.
 
 ### HTTPS
 
 The app is served over plain HTTP on the home network, so nginx sends no `Strict-Transport-Security` header. When you put an HTTPS proxy in front, set `COOKIE_SECURE=true` in `.env` (so the session cookie is `Secure`) and add HSTS at that proxy.
+
+nginx sets `X-Forwarded-Proto` from its own connection, so the api always sees `http`. A future HTTPS proxy in front must terminate TLS and handle (or pass through) that header deliberately.
