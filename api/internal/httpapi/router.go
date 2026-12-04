@@ -70,6 +70,8 @@ func NewRouter(db Pinger, deps Deps) http.Handler {
 		mux.Handle("POST /api/v1/plans/{id}/withdrawals", requireAuth(RequireParent(http.HandlerFunc(takeOuts.withdraw))))
 		mux.Handle("POST /api/v1/plans/{id}/payouts", requireAuth(RequireParent(http.HandlerFunc(takeOuts.payOut))))
 		mux.Handle("POST /api/v1/plans/{id}/rollovers", requireAuth(RequireParent(http.HandlerFunc(takeOuts.rollOver))))
+		reversals := reversalHandlers{ledger: deps.Ledger}
+		mux.Handle("POST /api/v1/entries/{id}/reversal", requireAuth(RequireParent(http.HandlerFunc(reversals.reverse))))
 	}
 	return RequireJSONForWrites(mux)
 }

@@ -17,6 +17,7 @@ type ledgerHandlers struct {
 
 func writeLedgerError(w http.ResponseWriter, err error) {
 	var invalid service.ErrInvalidInput
+	var notReversible service.ErrNotReversible
 	switch {
 	case errors.As(err, &invalid):
 		WriteError(w, http.StatusBadRequest, CodeInvalidInput, invalid.Message)
@@ -32,6 +33,10 @@ func writeLedgerError(w http.ResponseWriter, err error) {
 		WriteError(w, http.StatusConflict, CodeCapExceeded, "this deposit would exceed the plan's deposit cap")
 	case errors.Is(err, service.ErrDateOutOfWindow):
 		WriteError(w, http.StatusConflict, CodeDateOutOfWindow, "the effective date is outside the allowed window")
+	case errors.As(err, &notReversible):
+		WriteError(w, http.StatusConflict, CodeNotReversible, notReversible.Message)
+	case errors.Is(err, service.ErrAlreadyReversed):
+		WriteError(w, http.StatusConflict, CodeAlreadyReversed, "this entry has already been reversed")
 	case errors.Is(err, service.ErrNegativeBalance):
 		WriteError(w, http.StatusConflict, CodeNegativeBalance, "this would make the balance negative")
 	default:
