@@ -32,6 +32,8 @@ const (
 	CodeCannotDeactivateSelf = "cannot_deactivate_self"
 	CodeLastParent           = "last_parent"
 	CodePasswordUnchanged    = "password_unchanged"
+	CodeIdempotencyKeyReused = "idempotency_key_reused"
+	CodeRequestInProgress    = "request_in_progress"
 	CodeInternal             = "internal"
 )
 

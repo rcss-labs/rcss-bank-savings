@@ -5,17 +5,22 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/clock"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
 )
 
 // Deps are the collaborators handlers need.
 type Deps struct {
-	Auth         *service.Auth
-	People       *service.People
-	PlanTypes    *service.PlanTypes
-	Plans        *service.Plans
-	Ledger       *service.Ledger
-	Reports      *service.Reports
+	Auth      *service.Auth
+	People    *service.People
+	PlanTypes *service.PlanTypes
+	Plans     *service.Plans
+	Ledger    *service.Ledger
+	Reports   *service.Reports
+	// Idempotency and Clock enable Idempotency-Key support on money POSTs; without Idempotency the
+	// header is ignored; a nil Clock means the system clock.
+	Idempotency  IdempotencyStore
+	Clock        clock.Clock
 	CookieSecure bool
 }
 
@@ -82,6 +87,14 @@ func Routes() []string {
 
 func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 	mux := &routeRegistry{ServeMux: http.NewServeMux()}
+	idempotent := func(next http.Handler) http.Handler { return next }
+	if deps.Idempotency != nil {
+		var clk clock.Clock = clock.Real{} // a missing Clock means the system clock
+		if deps.Clock != nil {
+			clk = deps.Clock
+		}
+		idempotent = Idempotent(deps.Idempotency, clk)
+	}
 	mux.HandleFunc("GET /api/v1/health", healthHandler(db))
 
 	if deps.Auth != nil {
@@ -121,21 +134,22 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
 		parentOnly := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) }
 		mux.Handle("GET /api/v1/plans", requireAuth(http.HandlerFunc(plans.list)))
-		mux.Handle("POST /api/v1/plans", parentOnly(plans.open))
+		mux.Handle("POST /api/v1/plans", requireAuth(RequireParent(idempotent(http.HandlerFunc(plans.open)))))
 		mux.Handle("GET /api/v1/plans/{id}", requireAuth(http.HandlerFunc(plans.get)))
 		mux.Handle("PATCH /api/v1/plans/{id}", parentOnly(plans.update))
 	}
 	if deps.Auth != nil && deps.Ledger != nil {
 		ledger := ledgerHandlers{ledger: deps.Ledger}
 		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
+		parentMoney := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(idempotent(h))) }
 		mux.Handle("GET /api/v1/plans/{id}/entries", requireAuth(http.HandlerFunc(ledger.entries)))
-		mux.Handle("POST /api/v1/plans/{id}/deposits", requireAuth(RequireParent(http.HandlerFunc(ledger.deposit))))
+		mux.Handle("POST /api/v1/plans/{id}/deposits", parentMoney(ledger.deposit))
 		takeOuts := takeOutHandlers{ledger: deps.Ledger}
-		mux.Handle("POST /api/v1/plans/{id}/withdrawals", requireAuth(RequireParent(http.HandlerFunc(takeOuts.withdraw))))
-		mux.Handle("POST /api/v1/plans/{id}/payouts", requireAuth(RequireParent(http.HandlerFunc(takeOuts.payOut))))
-		mux.Handle("POST /api/v1/plans/{id}/rollovers", requireAuth(RequireParent(http.HandlerFunc(takeOuts.rollOver))))
+		mux.Handle("POST /api/v1/plans/{id}/withdrawals", parentMoney(takeOuts.withdraw))
+		mux.Handle("POST /api/v1/plans/{id}/payouts", parentMoney(takeOuts.payOut))
+		mux.Handle("POST /api/v1/plans/{id}/rollovers", parentMoney(takeOuts.rollOver))
 		reversals := reversalHandlers{ledger: deps.Ledger}
-		mux.Handle("POST /api/v1/entries/{id}/reversal", requireAuth(RequireParent(http.HandlerFunc(reversals.reverse))))
+		mux.Handle("POST /api/v1/entries/{id}/reversal", parentMoney(reversals.reverse))
 	}
 	if deps.Auth != nil && deps.Reports != nil {
 		reports := reportHandlers{reports: deps.Reports}
