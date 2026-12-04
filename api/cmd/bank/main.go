@@ -85,6 +85,7 @@ func serve(cfg config.Config) {
 	}
 	plans := service.NewPlans(store.New(database), clk, loc)
 	ledger := service.NewLedger(store.New(database), plans, clk, loc)
+	go service.NewInterestJob(store.New(database), clk, loc).Start(ctx)
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
 		Handler:           httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, Ledger: ledger, CookieSecure: cfg.CookieSecure}),
