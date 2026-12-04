@@ -1,6 +1,6 @@
 TEST_DATABASE_URL ?= postgres://bank:bank-test-only@127.0.0.1:55442/bank_test?sslmode=disable
 
-.PHONY: test-db-up test test-db-down fmt vet up down
+.PHONY: test-db-up test test-db-down fmt vet up down web-install web-lint web-test web-build
 
 # Idempotent; waits until the shared test database is healthy.
 test-db-up:
@@ -23,3 +23,15 @@ up:
 
 down:
 	docker compose down
+
+web-install:
+	cd web && npm ci
+
+web-lint:
+	cd web && npm run lint
+
+web-test:
+	cd web && npm test
+
+web-build:
+	cd web && npm run build
