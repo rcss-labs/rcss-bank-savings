@@ -1,0 +1,172 @@
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-block-end: var(--space-4);
+}
+
+.notice {
+  margin-block-end: var(--space-4);
+}
+
+.section {
+  margin-block-end: var(--space-6);
+}
+
+.section > h2 {
+  margin-block-end: var(--space-3);
+}
+
+.stats {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-end: var(--space-6);
+}
+
+.stat {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.label {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.figure {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+  line-height: 1.2;
+}
+
+.plans {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.planCard {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.planHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.planHead h3 {
+  min-inline-size: 8ch;
+  overflow-wrap: anywhere;
+}
+
+/* The plan name is the card's action: keep it a full-size target. */
+.planLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+}
+
+.balance {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-bold);
+}
+
+.of {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular, 400);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--text-sm);
+}
+
+.muted {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.closedName {
+  min-inline-size: 12ch;
+}
+
+.columns {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+.form,
+.stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.cardTitle {
+  margin-block-end: var(--space-3);
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.rules {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-2);
+}
+
+.rules li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.failed {
+  color: var(--color-negative);
+}
+
+.ok {
+  color: var(--color-muted);
+}
+
+.rules li > span:last-child {
+  color: var(--color-text);
+}
+
+.rulesTitle {
+  font-size: var(--text-base);
+}
+
+.temporary {
+  direction: ltr;
+  text-align: start;
+}
+
+@media (min-width: 720px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
