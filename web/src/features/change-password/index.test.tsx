@@ -192,6 +192,7 @@ describe('change-password', () => {
           changed = true;
           return { status: 204 };
         },
+        'GET /api/v1/overview': { body: { kids: [] } },
       },
     });
     await fillPasswords(user, { current: 'temporary-1', next: 'kayak2026x', repeat: 'kayak2026x' });
