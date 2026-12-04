@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
@@ -596,4 +597,135 @@ func TestPayout_DryRunOnMaturityDayWritesNothing(t *testing.T) {
 	if got := w.storedStatus(); got != "active" {
 		t.Errorf("stored status = %q, want active unchanged", got)
 	}
+}
+
+// rolloverTaxWaived returns the payout entry's tax_waived flag and the audit detail's tax_waived flag
+// of the rollover just made, plus how many tax entries it wrote.
+func rolloverTaxWaived(t *testing.T, r rolloverWorld, chargeTax bool) (payoutFlag, auditFlag any, taxRows int) {
+	t.Helper()
+	out := r.mustTakeOut(r.plan, "rollovers", r.body(100000, chargeTax))
+	for _, e := range out.Entries {
+		switch e["kind"] {
+		case "payout":
+			payoutFlag = e["tax_waived"]
+		case "tax":
+			taxRows++
+		}
+	}
+	var detail map[string]any
+	var raw []byte
+	if err := r.api.DB.QueryRow(`SELECT detail FROM audit_log WHERE action = 'ledger.rollover'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &detail); err != nil {
+		t.Fatal(err)
+	}
+	return payoutFlag, detail["tax_waived"], taxRows
+}
+
+func TestRollover_TaxWaivedTrueWhenTaxWouldApply(t *testing.T) {
+	r := newRolloverWorld(t, nil) // 2500 bp, 20000 profit
+	payout, audit, taxRows := rolloverTaxWaived(t, r, false)
+	if payout != true || audit != true || taxRows != 0 {
+		t.Fatalf("payout %v audit %v taxRows %d, want true true 0", payout, audit, taxRows)
+	}
+}
+
+func TestRollover_TaxWaivedFalseOnTaxFreePlan(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	if _, err := r.api.DB.Exec(`UPDATE plans SET tax_rate_bp = 0 WHERE id = $1`, planID(r.plan)); err != nil {
+		t.Fatal(err)
+	}
+	payout, audit, _ := rolloverTaxWaived(t, r, false)
+	if payout != false || audit != false {
+		t.Fatalf("payout %v audit %v, want false false", payout, audit)
+	}
+}
+
+func TestRollover_TaxWaivedFalseWhenNoProfit(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	// Deposits only: a fresh matured plan with no interest, so no profit.
+	r.plan = openTakeOutPlan(t, r.dad, r.kid, nil)
+	if _, err := r.api.DB.Exec(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date) VALUES ($1, 'deposit', 100000, 'external', '2026-06-15')`, planID(r.plan)); err != nil {
+		t.Fatal(err)
+	}
+	r.setStatus(r.plan, "matured")
+	payout, audit, _ := rolloverTaxWaived(t, r, false)
+	if payout != false || audit != false {
+		t.Fatalf("payout %v audit %v, want false false", payout, audit)
+	}
+}
+
+func TestRollover_TaxWaivedFalseWhenCharged(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	payout, audit, taxRows := rolloverTaxWaived(t, r, true)
+	if payout != false || audit != false || taxRows != 1 {
+		t.Fatalf("payout %v audit %v taxRows %d, want false false 1", payout, audit, taxRows)
+	}
+}
+
+// A deposit or reversal dry run on a day when the previous month is still unsettled settles it
+// inside the transaction and must roll that back.
+func TestDryRun_OnSettlingDayLeavesLedgerAndPlanUnchanged(t *testing.T) {
+	setup := func(t *testing.T) takeOutWorld {
+		w := newTakeOutWorld(t, map[string]any{"withdrawal_rule": "free", "tax_rate_bp": 0})
+		if _, err := w.api.DB.Exec(`UPDATE plans SET opened_on = '2026-04-15', bonus_until = '2026-05-15', matures_on = '2027-04-15' WHERE id = $1`, planID(w.plan)); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	// toSettlingDay moves the clock to 1 July, when June has no interest entry yet.
+	toSettlingDay := func(w *takeOutWorld) {
+		setToday(t, w.api, 2026, 7, 1)
+		w.dad = w.api.LoginAs("dad", parentPassword)
+	}
+	ledgerRows := func(w takeOutWorld) (n int) {
+		if err := w.api.DB.QueryRow(`SELECT count(*) FROM ledger_entries`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	juneInterest := func(w takeOutWorld) (n int) {
+		if err := w.api.DB.QueryRow(`SELECT count(*) FROM ledger_entries WHERE kind = 'interest' AND interest_month = '2026-06-01'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	check := func(t *testing.T, w takeOutWorld, rows int, res *testutil.Response) {
+		t.Helper()
+		if res.Status != http.StatusOK {
+			t.Fatalf("dry run: %d %s", res.Status, res.Body)
+		}
+		if got := ledgerRows(w); got != rows {
+			t.Errorf("ledger rows = %d, want %d", got, rows)
+		}
+		if got := w.status(w.plan); got != "active" {
+			t.Errorf("plan status = %q, want active", got)
+		}
+		if juneInterest(w) != 0 {
+			t.Errorf("dry run left June interest behind")
+		}
+	}
+
+	t.Run("deposit", func(t *testing.T) {
+		w := setup(t)
+		toSettlingDay(&w)
+		rows := ledgerRows(w)
+		check(t, w, rows, w.dad.Do("POST", planPath(w.plan)+"/deposits?dry_run=true", map[string]any{"amount_agorot": 100, "source": "external"}))
+		// Control: the real call does settle June, so the dry run had something to roll back.
+		if res := w.dad.Do("POST", planPath(w.plan)+"/deposits", map[string]any{"amount_agorot": 100, "source": "external"}); res.Status != http.StatusCreated {
+			t.Fatalf("real deposit: %d %s", res.Status, res.Body)
+		}
+		if juneInterest(w) != 1 {
+			t.Fatalf("control: June interest not settled by the real deposit")
+		}
+	})
+	t.Run("reversal", func(t *testing.T) {
+		w := setup(t)
+		if res := w.dad.Do("POST", planPath(w.plan)+"/deposits", map[string]any{"amount_agorot": 100, "source": "external"}); res.Status != http.StatusCreated {
+			t.Fatalf("deposit: %d %s", res.Status, res.Body)
+		}
+		toSettlingDay(&w)
+		check(t, w, ledgerRows(w), w.reverse(w.entryID(w.plan, "deposit"), "?dry_run=true"))
+	})
 }

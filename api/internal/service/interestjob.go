@@ -41,7 +41,9 @@ type InterestJob struct {
 	loc   *time.Location
 
 	// AfterMonthClosed, when set, runs inside the month's transaction right after the
-	// interest entry is written. An error rolls the month back. Unused in plan 1.
+	// interest entry is written. An error rolls the month back. It also runs inside
+	// money-operation transactions (deposits, take-outs, reversals) that settle a plan,
+	// dry runs included, which are rolled back; it must use only the given tx.
 	AfterMonthClosed func(ctx context.Context, tx *sql.Tx, plan Plan, month calendar.Date) error
 }
 
