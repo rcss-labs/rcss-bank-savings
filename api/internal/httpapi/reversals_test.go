@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/httpapi"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
 )
 
@@ -307,4 +309,69 @@ func TestReverse_AlreadyReversedRolloverDeposit_ReportsAlreadyReversed(t *testin
 	r.mustTakeOut(r.plan, "rollovers", r.body(100000, true))
 	r.mustReverse(r.entryID(r.plan, "payout"))
 	r.expectReverseError(r.entryID(r.target, "deposit"), http.StatusConflict, httpapi.CodeAlreadyReversed)
+}
+
+// matureViaJob matures the world's plan the way production does: the interest job runs after the
+// plan's maturity date, which falls mid-month, so the plan's open month then starts in the future.
+func (w *takeOutWorld) matureViaJob(maturesOn string, runYear int, runMonth time.Month, runDay int) {
+	w.api.T.Helper()
+	if _, err := w.api.DB.Exec(`UPDATE plans SET opened_on = '2026-04-01', bonus_until = '2026-04-01', matures_on = $2 WHERE id = $1`,
+		planID(w.plan), maturesOn); err != nil {
+		w.api.T.Fatal(err)
+	}
+	setToday(w.api.T, w.api, runYear, runMonth, runDay)
+	loc, err := time.LoadLocation("Asia/Jerusalem")
+	if err != nil {
+		w.api.T.Fatal(err)
+	}
+	summary, err := service.NewInterestJob(w.api.Store, w.api.Clock, loc).Run(context.Background())
+	if err != nil || len(summary.Errors) > 0 {
+		w.api.T.Fatalf("interest job: %v %v", err, summary.Errors)
+	}
+	if w.status(w.plan) != "matured" {
+		w.api.T.Fatalf("plan status %s after the job, want matured", w.status(w.plan))
+	}
+	w.dad = w.api.LoginAs("dad", parentPassword)
+}
+
+func TestReverse_PayoutOnJobMaturedPlan_CanPayOutAgain(t *testing.T) {
+	w := newTakeOutWorld(t, nil)
+	w.matureViaJob("2026-09-15", 2026, time.September, 16)
+	balance, _ := w.state(w.plan)
+	w.mustTakeOut(w.plan, "payouts", map[string]any{"amount_agorot": balance})
+	w.mustReverse(w.entryID(w.plan, "payout"))
+
+	var future int
+	if err := w.api.DB.QueryRow(`SELECT count(*) FROM ledger_entries WHERE plan_id = $1 AND kind = 'reversal' AND effective_date <> '2026-09-16'`,
+		planID(w.plan)).Scan(&future); err != nil || future != 0 {
+		t.Fatalf("%d reversal rows not dated today (%v)", future, err)
+	}
+	if w.status(w.plan) != "matured" {
+		t.Fatalf("status %s, want matured", w.status(w.plan))
+	}
+	balance, _ = w.state(w.plan)
+	out := w.mustTakeOut(w.plan, "payouts", map[string]any{"amount_agorot": balance})
+	if out.PlanStatusAfter != "closed" {
+		t.Fatalf("second payout %+v", out)
+	}
+}
+
+func TestReverse_OnlyDepositOfMaturedPlan_ClosesPlan(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	plan := openTakeOutPlan(t, dad, kid, map[string]any{"bonus_rate_bp": 0, "base_rate_bp": 0})
+	w := takeOutWorld{api: api, dad: dad, kid: kid, plan: plan}
+	res := dad.Do("POST", planPath(plan)+"/deposits", map[string]any{"amount_agorot": 5000, "source": "external"})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("deposit: %d %s", res.Status, res.Body)
+	}
+	w.matureViaJob("2026-07-15", 2026, time.July, 16)
+	w.mustReverse(w.entryID(plan, "deposit"))
+	if b, _ := w.state(plan); b != 0 {
+		t.Fatalf("balance %d", b)
+	}
+	if w.status(plan) != "closed" {
+		t.Fatalf("status %s, want closed", w.status(plan))
+	}
 }

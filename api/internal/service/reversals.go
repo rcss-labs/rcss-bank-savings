@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/audit"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/calendar"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/store"
 )
@@ -82,6 +83,10 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 			if open := stateOf(plans[original.PlanID], planEntries).OpenMonthStart; effective.Before(open) {
 				effective = open
 			}
+			// A plan that matured mid-month has its open month in the future; never date a reversal ahead of today.
+			if today := calendar.Today(l.clock, l.loc); effective.After(today) {
+				effective = today
+			}
 			originalID, group := original.ID, groupID
 			reversal := Entry{
 				PlanID: original.PlanID, Kind: KindReversal, AmountAgorot: -original.AmountAgorot,
@@ -103,11 +108,19 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 					return err
 				}
 			}
-			// A closed plan that gets money back can be paid out again: it is matured once more.
+			// A closed plan that gets money back is matured once more; a matured plan left empty is closed.
 			for _, id := range planIDs {
 				balance := sumAmounts(entriesByPlan[id]) + sumAmounts(reversals[id])
-				if plans[id].Status == StatusClosed && balance > 0 {
-					if err := tx.SetPlanStatus(ctx, id, StatusMatured); err != nil {
+				newStatus := plans[id].Status
+				switch {
+				case newStatus == StatusClosed && balance > 0:
+					newStatus = StatusMatured
+				case newStatus == StatusMatured && balance == 0:
+					// Nothing is left to pay out, so the plan is finished.
+					newStatus = StatusClosed
+				}
+				if newStatus != plans[id].Status {
+					if err := tx.SetPlanStatus(ctx, id, newStatus); err != nil {
 						return err
 					}
 				}
