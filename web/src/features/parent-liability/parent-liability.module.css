@@ -15,6 +15,33 @@
   margin-block-end: var(--space-4);
 }
 
+/* The after-tax figure sits under the before-tax one, in the same cell. */
+.afterTax {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+}
+
+.kidLink {
+  min-inline-size: 6rem;
+}
+
+.planLink {
+  min-inline-size: 10rem;
+}
+
+/* A plan with no note leaves its "Note" pair empty; on phones the label goes with it. */
+.plans dt:has(+ dd:empty),
+.plans dd:empty {
+  display: none;
+}
+
 @media (min-width: 720px) {
   .totals {
     grid-template-columns: repeat(3, minmax(0, 1fr));

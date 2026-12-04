@@ -106,6 +106,24 @@ describe('parent liability', () => {
     },
   );
 
+  it('labels every figure in each phone card', async () => {
+    renderLiability(liability, 'phone');
+    await screen.findByText('₪971.60');
+    const tripCard = screen.getAllByRole('listitem')[1] as HTMLElement;
+    expect(within(tripCard).getByRole('heading', { name: 'Trip' })).toBeInTheDocument();
+    const labelledFigures: [string, RegExp][] = [
+      ['Today', /₪659\.00\s*After tax\s*₪645\.10/],
+      ['End without deposits', /₪752\.33\s*After tax\s*₪740\.01/],
+      ['End with deposits', /₪17,549\.82\s*After tax\s*₪17,000\.00/],
+    ];
+    for (const [label, figures] of labelledFigures) {
+      const term = within(tripCard).getByText(label);
+      expect(term.tagName).toBe('DT');
+      expect(term.nextElementSibling).toHaveTextContent(figures);
+    }
+    expect(within(tripCard).getByText('Kid').nextElementSibling).toHaveTextContent('Amit');
+  });
+
   it('marks plans with no monthly cap and shows the warning', async () => {
     renderLiability(liability);
     const uncappedRow = await screen.findByRole('row', { name: /Trip/ });

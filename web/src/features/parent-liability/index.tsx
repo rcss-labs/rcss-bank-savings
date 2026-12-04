@@ -31,15 +31,7 @@ export default function ParentLiability() {
   const tErrors = useT(errors);
   const { status, data, error, reload } = useLoad((signal) => getLiability(signal), []);
 
-  if (status === 'loading' || (status === 'ready' && !data)) {
-    return (
-      <Page title={t('title')}>
-        <LoadingState label={tCommon('loading')} />
-      </Page>
-    );
-  }
-
-  if (status === 'error' || !data) {
+  if (status === 'error') {
     return (
       <Page title={t('title')}>
         <ErrorState
@@ -47,6 +39,14 @@ export default function ParentLiability() {
           onRetry={reload}
           retryLabel={tCommon('retry')}
         />
+      </Page>
+    );
+  }
+
+  if (!data) {
+    return (
+      <Page title={t('title')}>
+        <LoadingState label={tCommon('loading')} />
       </Page>
     );
   }
@@ -61,12 +61,22 @@ function LiabilityContent({ liability }: { liability: Liability }) {
 
   const money = (agorot: number) => <Money agorot={agorot} format={fmt.money} />;
 
+  // Each projection cell stacks the before-tax figure over the after-tax one, so the table keeps six columns.
+  const figures = (beforeTax: number, afterTax: number) => (
+    <>
+      {money(beforeTax)}
+      <span className={styles.afterTax}>
+        {t('after_tax')} {money(afterTax)}
+      </span>
+    </>
+  );
+
   const columns: Column<PlanRow>[] = [
     {
       key: 'kid',
       header: t('kid'),
       cell: (plan) => (
-        <AppLink to={paths.parentKid(plan.kid_id)}>
+        <AppLink to={paths.parentKid(plan.kid_id)} className={`${styles.link} ${styles.kidLink}`}>
           <UserText>{plan.kid_name}</UserText>
         </AppLink>
       ),
@@ -76,40 +86,27 @@ function LiabilityContent({ liability }: { liability: Liability }) {
       header: t('plan'),
       primary: true,
       cell: (plan) => (
-        <AppLink to={paths.parentPlan(plan.plan_id)}>
+        <AppLink to={paths.parentPlan(plan.plan_id)} className={`${styles.link} ${styles.planLink}`}>
           <UserText>{plan.name}</UserText>
         </AppLink>
       ),
     },
-    { key: 'owed_now', header: t('owed_today_col'), cell: (plan) => money(plan.owed_now), align: 'end' },
     {
-      key: 'owed_now_after_tax',
-      header: t('owed_today_after_tax_col'),
-      cell: (plan) => money(plan.owed_now_after_tax),
+      key: 'owed_now',
+      header: t('owed_today_col'),
+      cell: (plan) => figures(plan.owed_now, plan.owed_now_after_tax),
       align: 'end',
     },
     {
       key: 'at_maturity_no_deposits',
       header: t('end_no_deposits_col'),
-      cell: (plan) => money(plan.at_maturity_no_deposits),
-      align: 'end',
-    },
-    {
-      key: 'at_maturity_no_deposits_after_tax',
-      header: t('end_no_deposits_after_tax_col'),
-      cell: (plan) => money(plan.at_maturity_no_deposits_after_tax),
+      cell: (plan) => figures(plan.at_maturity_no_deposits, plan.at_maturity_no_deposits_after_tax),
       align: 'end',
     },
     {
       key: 'at_maturity_with_deposits',
       header: t('end_with_deposits_col'),
-      cell: (plan) => money(plan.at_maturity_with_deposits),
-      align: 'end',
-    },
-    {
-      key: 'at_maturity_with_deposits_after_tax',
-      header: t('end_with_deposits_after_tax_col'),
-      cell: (plan) => money(plan.at_maturity_with_deposits_after_tax),
+      cell: (plan) => figures(plan.at_maturity_with_deposits, plan.at_maturity_with_deposits_after_tax),
       align: 'end',
     },
     {
@@ -165,13 +162,15 @@ function LiabilityContent({ liability }: { liability: Liability }) {
       ) : null}
       <Slot name="parent-liability-extras" props={{ liability }} />
       <h2>{t('by_plan')}</h2>
-      <DataList
-        caption={t('by_plan')}
-        columns={columns}
-        rows={plans}
-        rowKey={(plan) => plan.plan_id}
-        empty={<EmptyState title={t('empty_title')}>{t('empty_hint')}</EmptyState>}
-      />
+      <div className={styles.plans}>
+        <DataList
+          caption={t('by_plan')}
+          columns={columns}
+          rows={plans}
+          rowKey={(plan) => plan.plan_id}
+          empty={<EmptyState title={t('empty_title')}>{t('empty_hint')}</EmptyState>}
+        />
+      </div>
     </Page>
   );
 }
