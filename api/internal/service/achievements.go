@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/audit"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/calendar"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/clock"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/rewards"
@@ -18,6 +19,12 @@ type Achievement = store.Achievement
 
 // ErrAchievementLocked means a kid has already earned the achievement, so its condition can no longer change.
 var ErrAchievementLocked = errors.New("this achievement has already been earned, so its condition cannot change")
+
+// ErrAchievementNotParentAwarded means only a parent_awarded achievement can be given by a parent.
+var ErrAchievementNotParentAwarded = errors.New("only an achievement of the parent_awarded kind can be granted by a parent")
+
+// ErrAchievementAlreadyAwarded means the kid has already earned the achievement.
+var ErrAchievementAlreadyAwarded = errors.New("this kid already has this achievement")
 
 const (
 	minMultiplePercent = 101
@@ -216,4 +223,59 @@ func (s *Achievements) Delete(ctx context.Context, actorID, id int64) error {
 		}
 		return audit.Record(ctx, tx.Tx(), actorID, "achievement.delete", "achievement", id, current)
 	})
+}
+
+// Grant gives a parent_awarded achievement to a kid, earned today. It writes the award only; the caller
+// pays what is due afterwards. Lock order: the kid, then the achievement row.
+func (s *Achievements) Grant(ctx context.Context, actor Principal, achievementID, kidID int64) (Award, error) {
+	var granted Award
+	err := s.store.InTx(ctx, func(tx *store.Store) error {
+		q := tx.DB()
+		kid, err := store.UserByIDQ(ctx, q, kidID)
+		if err != nil {
+			return err
+		}
+		if kid.Role != store.RoleKid {
+			return ErrNotFound
+		}
+		if err := store.LockKid(ctx, q, kidID); err != nil {
+			return err
+		}
+		achievement, err := store.AchievementForShare(ctx, q, achievementID)
+		if err != nil {
+			return err
+		}
+		if achievement.Kind != rewards.KindParentAwarded {
+			return ErrAchievementNotParentAwarded
+		}
+		today := calendar.Today(s.clock, s.loc)
+		from, to := calendar.AddMonthsClamped(calendar.MonthStart(today), -2), today
+		award := Award{
+			KidID: kidID, SourceKind: "achievement", AchievementID: &achievementID, Title: achievement.Name,
+			RecapMonth: calendar.MonthStart(today), EarnedOn: today, Bonus: achievement.Bonus, Status: store.AwardDue,
+			PlacementFrom: &from, PlacementTo: &to, CreatedBy: &actor.UserID,
+		}
+		if achievement.Bonus == 0 {
+			award.Status = store.AwardNoBonus
+		}
+		inserted, created, err := store.InsertAward(ctx, q, award)
+		if err != nil {
+			return err
+		}
+		if !created {
+			return ErrAchievementAlreadyAwarded
+		}
+		granted = inserted
+		return audit.Record(ctx, tx.Tx(), actor.UserID, "achievement.grant", "achievement", achievementID,
+			map[string]any{"kid_id": kidID, "award_id": inserted.ID, "bonus_agorot": achievement.Bonus})
+	})
+	if err != nil {
+		return Award{}, err
+	}
+	return granted, nil
+}
+
+// Award returns one award as it stands, for a caller that has just paid what was due.
+func (s *Achievements) Award(ctx context.Context, awardID int64) (Award, error) {
+	return store.AwardByID(ctx, s.store.DB(), awardID)
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/rewards"
@@ -12,6 +13,7 @@ import (
 
 type achievementHandlers struct {
 	achievements *service.Achievements
+	awards       *service.Awards
 }
 
 func writeAchievementError(w http.ResponseWriter, r *http.Request, err error) {
@@ -21,6 +23,10 @@ func writeAchievementError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteError(w, http.StatusBadRequest, CodeInvalidInput, invalid.Message)
 	case errors.Is(err, service.ErrNotFound):
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
+	case errors.Is(err, service.ErrAchievementAlreadyAwarded):
+		WriteError(w, http.StatusConflict, CodeAlreadyAwarded, service.ErrAchievementAlreadyAwarded.Error())
+	case errors.Is(err, service.ErrAchievementNotParentAwarded):
+		WriteError(w, http.StatusConflict, CodeConflict, service.ErrAchievementNotParentAwarded.Error())
 	case errors.Is(err, service.ErrAchievementLocked):
 		WriteError(w, http.StatusConflict, CodeConflict, service.ErrAchievementLocked.Error())
 	default:
@@ -30,11 +36,12 @@ func writeAchievementError(w http.ResponseWriter, r *http.Request, err error) {
 
 // registerAchievementsRoutes adds the parent-only achievement definition routes.
 func registerAchievementsRoutes(mux *routeRegistry, deps Deps, scope routeScope) {
-	h := achievementHandlers{achievements: deps.Achievements}
+	h := achievementHandlers{achievements: deps.Achievements, awards: deps.Awards}
 	mux.Handle("GET /api/v1/rewards/achievements", scope.parentOnly(h.list))
 	mux.Handle("POST /api/v1/rewards/achievements", scope.requireAuth(RequireParent(scope.idempotent(http.HandlerFunc(h.create)))))
 	mux.Handle("PATCH /api/v1/rewards/achievements/{id}", scope.parentOnly(h.update))
 	mux.Handle("DELETE /api/v1/rewards/achievements/{id}", scope.parentOnly(h.delete))
+	mux.Handle("POST /api/v1/rewards/achievements/{id}/grants", scope.requireAuth(RequireParent(scope.idempotent(http.HandlerFunc(h.grant)))))
 	mux.Handle("GET /api/v1/rewards/icons", scope.parentOnly(h.icons))
 }
 
@@ -110,6 +117,38 @@ func (h achievementHandlers) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusOK, updated)
+}
+
+// grant gives a parent_awarded achievement to a kid and pays its bonus when it can be paid now.
+func (h achievementHandlers) grant(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		KidID int64 `json:"kid_id"`
+	}
+	if !DecodeJSON(w, r, &body) {
+		return
+	}
+	if body.KidID <= 0 {
+		WriteError(w, http.StatusBadRequest, CodeInvalidInput, "kid_id is required")
+		return
+	}
+	award, err := h.achievements.Grant(r.Context(), PrincipalFrom(r.Context()), id, body.KidID)
+	if err != nil {
+		writeAchievementError(w, r, err)
+		return
+	}
+	// The grant is committed; a payment problem is retried by the next interest run and must not
+	// turn a granted achievement into an error.
+	if _, err := h.awards.PayDue(r.Context(), &body.KidID); err != nil {
+		log.Printf("achievement grant: pay due awards for kid %d: %v", body.KidID, err)
+	}
+	if paid, err := h.achievements.Award(r.Context(), award.ID); err == nil {
+		award = paid
+	}
+	WriteJSON(w, http.StatusCreated, award)
 }
 
 func (h achievementHandlers) delete(w http.ResponseWriter, r *http.Request) {

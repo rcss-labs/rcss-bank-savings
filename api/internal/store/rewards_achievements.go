@@ -71,8 +71,8 @@ func achievementNullInt64(v *int64) sql.NullInt64 {
 	return sql.NullInt64{Int64: *v, Valid: true}
 }
 
-func selectAchievements(ctx context.Context, q Querier, where string) ([]Achievement, error) {
-	rows, err := q.QueryContext(ctx, `SELECT `+achievementColumns+` FROM achievements WHERE deleted_at IS NULL`+where+` ORDER BY id`)
+func selectAchievements(ctx context.Context, q Querier, where, lock string) ([]Achievement, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+achievementColumns+` FROM achievements WHERE deleted_at IS NULL`+where+` ORDER BY id`+lock)
 	if err != nil {
 		return nil, err
 	}
@@ -89,13 +89,66 @@ func selectAchievements(ctx context.Context, q Querier, where string) ([]Achieve
 }
 
 // ActiveAchievements returns the achievements the reward engine evaluates: not deleted and switched on.
+// The rows are locked FOR SHARE until the transaction ends, so an edit or a delete cannot slip in
+// between reading the condition and writing the award.
 func ActiveAchievements(ctx context.Context, q Querier) ([]Achievement, error) {
-	return selectAchievements(ctx, q, ` AND active`)
+	return selectAchievements(ctx, q, ` AND active`, ` FOR SHARE`)
+}
+
+// AchievementForShare returns a not-deleted achievement and locks it FOR SHARE for the rest of the transaction.
+func AchievementForShare(ctx context.Context, q Querier, id int64) (Achievement, error) {
+	return scanAchievement(q.QueryRowContext(ctx,
+		`SELECT `+achievementColumns+` FROM achievements WHERE id = $1 AND deleted_at IS NULL FOR SHARE`, id))
+}
+
+// EarnedAchievementIDs returns the achievements the kid has an award for (an award of any status).
+func EarnedAchievementIDs(ctx context.Context, q Querier, kidID int64) (map[int64]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT achievement_id FROM awards WHERE kid_id = $1 AND source_kind = 'achievement'`, kidID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	earned := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		earned[id] = true
+	}
+	return earned, rows.Err()
+}
+
+// StreakCompletionsByRule counts the kid's streak awards per rule.
+func StreakCompletionsByRule(ctx context.Context, q Querier, kidID int64) (map[int64]int, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT streak_rule_id, count(*) FROM awards WHERE kid_id = $1 AND source_kind = 'streak' GROUP BY streak_rule_id`, kidID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	counts := map[int64]int{}
+	for rows.Next() {
+		var ruleID int64
+		var n int
+		if err := rows.Scan(&ruleID, &n); err != nil {
+			return nil, err
+		}
+		counts[ruleID] = n
+	}
+	return counts, rows.Err()
+}
+
+// ChallengeAwardCount counts the kid's challenge awards.
+func ChallengeAwardCount(ctx context.Context, q Querier, kidID int64) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM awards WHERE kid_id = $1 AND source_kind = 'challenge'`, kidID).Scan(&n)
+	return n, err
 }
 
 // ListAchievements returns every achievement that is not deleted, including switched-off ones.
 func (s *Store) ListAchievements(ctx context.Context) ([]Achievement, error) {
-	return selectAchievements(ctx, s.db, ``)
+	return selectAchievements(ctx, s.db, ``, ``)
 }
 
 // AchievementForUpdate locks a not-deleted achievement for the rest of the transaction.

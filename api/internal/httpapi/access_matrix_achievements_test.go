@@ -18,6 +18,9 @@ func achievementsMatrixRows() []matrixRow {
 			body: func(matrixIDs) any {
 				return map[string]any{"name": "Matrix", "description": "d", "icon": "star", "kind": "parent_awarded"}
 			}, parentStatus: 201},
+		{pattern: "POST /api/v1/rewards/achievements/{id}/grants", access: accessParent,
+			path: func(ids matrixIDs, _ bool) string { return achievementRoute(ids, false) + "/grants" },
+			body: func(ids matrixIDs) any { return map[string]any{"kid_id": ids.kidA} }, parentStatus: 201},
 		{pattern: "PATCH /api/v1/rewards/achievements/{id}", access: accessParent, path: achievementRoute,
 			body: func(matrixIDs) any { return map[string]any{"name": "Renamed"} }, parentStatus: 200},
 		{pattern: "DELETE /api/v1/rewards/achievements/{id}", access: accessParent, path: achievementRoute, parentStatus: 204},
