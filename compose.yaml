@@ -37,6 +37,12 @@ services:
       - "8080:8080" # plan 2 moves the published port to the web service
     networks:
       - internal
+      - public
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     cpus: 1.0
     mem_limit: 256m
     labels:
@@ -44,8 +50,43 @@ services:
       env: prod
       owner: family
 
+  backup:
+    build: ./backup
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Jerusalem
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-bank}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-bank}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ./backups:/backups
+    networks:
+      - internal
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: 0.5
+    mem_limit: 256m
+    labels:
+      app: bank
+      env: prod
+      owner: family
+
 networks:
+  # No outbound route: db and backup can only talk to other services on this network.
   internal:
+    internal: true
+  # Normal bridge so api's published port works; plan 2 moves that to the web service.
+  public:
 
 volumes:
   db-data:
