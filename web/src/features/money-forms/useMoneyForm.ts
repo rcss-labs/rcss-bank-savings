@@ -21,6 +21,8 @@ export type MoneyForm<R> = {
   preview: PreviewState<R>;
   canConfirm: boolean;
   confirm(): Promise<R | undefined>;
+  /** Runs the dry run again for the same input, for a preview that failed to arrive. */
+  retryPreview(): void;
   confirming: boolean;
   confirmError?: ApiError;
 };
@@ -30,7 +32,7 @@ type InternalPreview<R> = PreviewState<R> & { forKey: string | null };
 const DEFAULT_DEBOUNCE_MS = 300;
 
 /** Failures where the server says nothing about the rules, so the same attempt may simply be retried. */
-const RETRYABLE_CODES = new Set<string>(['network', 'request_in_progress', 'internal', 'unknown']);
+export const RETRYABLE_CODES = new Set<string>(['network', 'request_in_progress', 'internal', 'unknown']);
 
 /**
  * The preview-then-confirm flow of every money form: a dry run follows the typed input after a pause,
@@ -54,6 +56,7 @@ export function useMoneyForm<I, R>(options: MoneyFormOptions<I, R>): MoneyForm<R
   useEffect(() => {
     const current = latest.current;
     if (current.input === null || current.inputKey === null) {
+      skipPause.current = false;
       setState({ status: 'idle', forKey: null });
       setConfirmError(undefined);
       return;
@@ -101,21 +104,21 @@ export function useMoneyForm<I, R>(options: MoneyFormOptions<I, R>): MoneyForm<R
     if (inFlight.current || current.input === null || current.inputKey === null) return undefined;
     if (!(state.status === 'ready' && state.forKey === current.inputKey)) return undefined;
 
-    // One key per distinct input: a retry of the same submit must not record twice.
-    if (attempt.current?.inputKey !== current.inputKey) {
-      attempt.current = { inputKey: current.inputKey, key: newIdempotencyKey() };
-    }
-    const { key } = attempt.current;
-
     inFlight.current = true;
     setConfirming(true);
     setConfirmError(undefined);
     try {
-      return await current.commit(current.input, key);
+      // One key per distinct input: a retry of the same submit must not record twice.
+      if (attempt.current?.inputKey !== current.inputKey) {
+        attempt.current = { inputKey: current.inputKey, key: newIdempotencyKey() };
+      }
+      return await current.commit(current.input, attempt.current.key);
     } catch (caught) {
       const error = caught instanceof ApiError ? caught : unexpected(caught);
-      setConfirmError(error);
       if (error.code === 'idempotency_key_reused') attempt.current = null;
+      // The parent has already moved on to other figures: this verdict is about the old ones.
+      if (latest.current.inputKey !== current.inputKey) return undefined;
+      setConfirmError(error);
       if (!RETRYABLE_CODES.has(error.code)) {
         skipPause.current = true;
         setRefreshTick((tick) => tick + 1);
@@ -127,11 +130,16 @@ export function useMoneyForm<I, R>(options: MoneyFormOptions<I, R>): MoneyForm<R
     }
   }, [state.status, state.forKey]);
 
+  const retryPreview = useCallback(() => {
+    skipPause.current = true;
+    setRefreshTick((tick) => tick + 1);
+  }, []);
+
   const preview: PreviewState<R> = { status: state.status };
   if (state.result !== undefined) preview.result = state.result;
   if (state.error !== undefined && state.status === 'error') preview.error = state.error;
 
   return confirmError
-    ? { preview, canConfirm, confirm, confirming, confirmError }
-    : { preview, canConfirm, confirm, confirming };
+    ? { preview, canConfirm, confirm, retryPreview, confirming, confirmError }
+    : { preview, canConfirm, confirm, retryPreview, confirming };
 }

@@ -192,4 +192,56 @@ describe('useMoneyForm', () => {
     });
     expect(result.current.confirming).toBe(false);
   });
+
+  it('a failure while making the key is shown, not swallowed', async () => {
+    const { result, commit } = setup({ amount: 100 });
+    await settle();
+    vi.stubGlobal('crypto', {
+      getRandomValues: () => {
+        throw new Error('no entropy');
+      },
+    });
+    try {
+      await act(async () => {
+        await result.current.confirm();
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(commit).not.toHaveBeenCalled();
+    expect(result.current.confirmError?.code).toBe('unknown');
+    expect(result.current.confirming).toBe(false);
+  });
+
+  it('a late confirm failure is not attached to a newer input', async () => {
+    const pending = deferred<{ recorded: number }>();
+    const commit = vi.fn<CommitFn>(() => pending.promise);
+    const { result, rerender } = setup({ amount: 100 }, { commit });
+    await settle();
+    let first!: Promise<unknown>;
+    act(() => {
+      first = result.current.confirm();
+    });
+    rerender({ input: { amount: 200 } });
+    await act(async () => {
+      pending.reject(new ApiError(409, 'cap_exceeded', 'cap_exceeded'));
+      await first;
+    });
+    expect(result.current.confirmError).toBeUndefined();
+  });
+
+  it('retryPreview runs the dry run again for the same input', async () => {
+    const preview = vi
+      .fn<PreviewFn>()
+      .mockRejectedValueOnce(new ApiError(0, 'network', 'down'))
+      .mockResolvedValueOnce({ echoed: 100 });
+    const { result } = setup({ amount: 100 }, { preview });
+    await settle();
+    expect(result.current.preview.status).toBe('error');
+    act(() => result.current.retryPreview());
+    expect(result.current.preview.status).toBe('loading');
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.preview.status).toBe('ready');
+    expect(result.current.canConfirm).toBe(true);
+  });
 });
