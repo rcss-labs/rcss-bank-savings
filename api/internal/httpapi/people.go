@@ -45,7 +45,7 @@ func writePeopleError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": map[string]any{
 			"code": CodePasswordPolicyFailed, "message": "the password does not meet the password policy", "rules": rules}})
 	case errors.Is(err, service.ErrWrongCurrentPassword):
-		WriteError(w, http.StatusBadRequest, CodeInvalidInput, "the current password is wrong")
+		WriteError(w, http.StatusBadRequest, CodeInvalidCredentials, "the current password is wrong")
 	case errors.Is(err, service.ErrAccountLocked):
 		WriteError(w, http.StatusLocked, CodeAccountLocked, "account is temporarily locked")
 	case errors.Is(err, service.ErrConflict):

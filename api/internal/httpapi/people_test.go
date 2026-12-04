@@ -130,7 +130,7 @@ func TestChangeOwnPassword_WrongCurrentRejected(t *testing.T) {
 	api := testutil.NewAPI(t)
 	kid := api.SeedKid("noa", kidPassword)
 	res := kid.Do("POST", "/api/v1/me/password", map[string]string{"current_password": "nope-nope-1", "new_password": "another-pass-9"})
-	if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" {
+	if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_credentials" {
 		t.Fatalf("status %d body %s", res.Status, res.Body)
 	}
 	if login(api.NewClient(), "noa", kidPassword).Status != 200 {
@@ -400,6 +400,59 @@ func TestAudit_RecordsActorAndNeverPasswords(t *testing.T) {
 	} {
 		if got, ok := actions[action]; !ok || got != actor {
 			t.Errorf("action %s: actor %d (present %v), want %d", action, got, ok, actor)
+		}
+	}
+}
+
+// With the account one failure short of the lock, a wrong current password races the right one.
+// Serially there are two outcomes: the right one runs first (password changed, so the wrong guess
+// then fails against the new password and the counter ends at 1, no lock) or the wrong one runs
+// first (locked, counter 0, the right one refused). A change together with a cleared lock and
+// counter 0 means the right guess got in after the lock was set.
+func TestChangeOwnPassword_RaceBetweenWrongAndRightGuessCannotBypassLock(t *testing.T) {
+	api := testutil.NewAPI(t)
+	api.SeedKid("noa", kidPassword)
+	var originalHash string
+	if err := api.DB.QueryRow(`SELECT password_hash FROM users WHERE username = 'noa'`).Scan(&originalHash); err != nil {
+		t.Fatal(err)
+	}
+	for round := 0; round < 6; round++ {
+		if _, err := api.DB.Exec(`UPDATE users SET password_hash = $1, failed_attempts = 4, locked_until = NULL WHERE username = 'noa'`, originalHash); err != nil {
+			t.Fatal(err)
+		}
+		wrongClient := api.LoginAs("noa", kidPassword)
+		rightClient := api.LoginAs("noa", kidPassword)
+		if _, err := api.DB.Exec(`UPDATE users SET failed_attempts = 4 WHERE username = 'noa'`); err != nil {
+			t.Fatal(err)
+		}
+		statuses := make(chan int, 2)
+		var wg sync.WaitGroup
+		for _, guess := range []struct {
+			client  *testutil.Client
+			current string
+		}{{wrongClient, "Wrong-pass-123!"}, {rightClient, kidPassword}} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				res := guess.client.Do("POST", "/api/v1/me/password", map[string]string{"current_password": guess.current, "new_password": "brand-new-pass-77"})
+				statuses <- res.Status
+			}()
+		}
+		wg.Wait()
+		close(statuses)
+		changed := false
+		for status := range statuses {
+			changed = changed || status == http.StatusNoContent || status == http.StatusOK
+		}
+		var locked bool
+		var failed int
+		if err := api.DB.QueryRow(`SELECT locked_until IS NOT NULL, failed_attempts FROM users WHERE username = 'noa'`).Scan(&locked, &failed); err != nil {
+			t.Fatal(err)
+		}
+		rightFirst := changed && !locked && failed == 1
+		wrongFirst := !changed && locked && failed == 0
+		if !rightFirst && !wrongFirst {
+			t.Fatalf("round %d: changed=%v locked=%v failed_attempts=%d is not a serial outcome", round, changed, locked, failed)
 		}
 	}
 }

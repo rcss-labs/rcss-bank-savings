@@ -58,9 +58,9 @@ func TestUpdateUser_DeactivationWaitsForParentLocksThenRefuses(t *testing.T) {
 	}
 }
 
-// A password change verified against an old hash must not overwrite a reset that
-// committed in between.
-func TestChangeOwnPassword_ConflictsWithConcurrentReset(t *testing.T) {
+// A password change waits for the user row, so a reset that commits first wins: the change then
+// sees the new hash, refuses the old current password and leaves the reset password in place.
+func TestChangeOwnPassword_WaitsForConcurrentResetAndDoesNotOverwriteIt(t *testing.T) {
 	api := testutil.NewAPI(t)
 	api.SeedParent("dad", parentPassword)
 	kid := api.SeedKid("noa", "kidpass123")
@@ -85,7 +85,14 @@ func TestChangeOwnPassword_ConflictsWithConcurrentReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; !errors.Is(err, service.ErrConflict) {
-		t.Fatalf("err = %v, want ErrConflict", err)
+	if err := <-done; !errors.Is(err, service.ErrWrongCurrentPassword) {
+		t.Fatalf("err = %v, want ErrWrongCurrentPassword", err)
+	}
+	user, err := api.Store.UserByID(ctx, kid.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !password.Verify(user.PasswordHash, "reset-pass-777") {
+		t.Fatal("the reset password was overwritten")
 	}
 }

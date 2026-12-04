@@ -232,44 +232,41 @@ func (p *People) ResetPassword(ctx context.Context, actorID, id int64, plain str
 // A wrong current password counts as a failed sign-in attempt so a stolen
 // session cannot be used to guess the password without limit.
 func (p *People) ChangeOwnPassword(ctx context.Context, userID int64, token, current, next string) error {
-	user, err := p.store.UserByID(ctx, userID)
-	if err != nil {
-		return err
-	}
-	policy, err := p.store.PolicyForRole(ctx, user.Role)
-	if err != nil {
-		return err
-	}
-	now := p.clock.Now()
-	if user.LockedUntil != nil && now.Before(*user.LockedUntil) {
-		return ErrAccountLocked
-	}
-	if !password.Verify(user.PasswordHash, current) {
-		lockUntil := now.Add(time.Duration(policy.LockMinutes) * time.Minute)
-		if err := p.store.RecordFailedAttempt(ctx, userID, policy.MaxFailedAttempts, lockUntil); err != nil {
-			return err
-		}
-		return ErrWrongCurrentPassword
-	}
-	if user.MustChangePassword && next == current {
-		return ErrInvalidInput{"new password must differ from the temporary one"}
-	}
-	if rules := password.Check(policy, user.Username, next); len(rules) > 0 {
-		return ErrPolicy{Rules: rules}
-	}
-	hash, err := password.Hash(next)
-	if err != nil {
-		return err
-	}
 	currentHash := hashToken(token)
-	return p.store.InTx(ctx, func(tx *store.Store) error {
-		locked, err := tx.UserForUpdate(ctx, userID)
+	// The user row stays locked from the lockout check to the commit, so parallel guesses are
+	// checked, counted and locked strictly one after another (as in Auth.Login).
+	var outcome error
+	err := p.store.InTx(ctx, func(tx *store.Store) error {
+		user, err := tx.UserForUpdate(ctx, userID)
 		if err != nil {
 			return err
 		}
-		// A reset or change that committed after we verified the current password wins.
-		if locked.PasswordHash != user.PasswordHash {
-			return conflict("the password was changed meanwhile; try again")
+		policy, err := tx.PolicyForRole(ctx, user.Role)
+		if err != nil {
+			return err
+		}
+		now := p.clock.Now()
+		if user.LockedUntil != nil && now.Before(*user.LockedUntil) {
+			outcome = ErrAccountLocked
+			return nil
+		}
+		if !password.Verify(user.PasswordHash, current) {
+			lockUntil := now.Add(time.Duration(policy.LockMinutes) * time.Minute)
+			outcome = ErrWrongCurrentPassword
+			// Commit the failure count even though the change was refused.
+			return tx.RecordFailedAttempt(ctx, userID, policy.MaxFailedAttempts, lockUntil)
+		}
+		if user.MustChangePassword && next == current {
+			outcome = ErrInvalidInput{"new password must differ from the temporary one"}
+			return nil
+		}
+		if rules := password.Check(policy, user.Username, next); len(rules) > 0 {
+			outcome = ErrPolicy{Rules: rules}
+			return nil
+		}
+		hash, err := password.Hash(next)
+		if err != nil {
+			return err
 		}
 		if err := tx.SetPassword(ctx, userID, hash, now, false); err != nil {
 			return err
@@ -282,6 +279,10 @@ func (p *People) ChangeOwnPassword(ctx context.Context, userID int64, token, cur
 		}
 		return audit.Record(ctx, tx.Tx(), userID, "user.password_change", "user", userID, nil)
 	})
+	if err != nil {
+		return err
+	}
+	return outcome
 }
 
 // SetOwnLanguage changes the caller's display language.
