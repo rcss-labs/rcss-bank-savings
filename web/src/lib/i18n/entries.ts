@@ -25,7 +25,7 @@ export const entries = defineMessages({
     source_external: 'מקור אחר (מתנה, כסף שהרווחת)',
     source_rollover: 'העברה מתוכנית אחרת',
     reversed: 'בוטל',
-    tax_waived: 'ללא מס',
+    tax_waived: 'המס בוטל',
   },
   en: {
     kind_deposit: 'Deposit',

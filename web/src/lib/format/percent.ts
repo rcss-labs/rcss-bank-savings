@@ -1,7 +1,7 @@
 import type { Lang } from '@/lib/i18n/messages';
+import { BIDI_MARKS } from './bidi';
 
-const BIDI_MARKS = /[‎‏‪-‮⁦-⁩]/g;
-const PERCENT = /^(\d{1,7})(?:\.(\d{1,2}))?$/;
+const PERCENT = /^(\d{1,7})(?:[.,](\d{1,2}))?$/;
 
 /** Basis points as text, up to two decimals with trailing zeros dropped. Both languages use a dot. */
 export function formatPercentBP(bp: number, _lang: Lang): string {

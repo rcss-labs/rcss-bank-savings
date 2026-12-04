@@ -16,11 +16,15 @@ describe('parsePercentToBP', () => {
     expect(parsePercentToBP('4%')).toBe(400);
     expect(parsePercentToBP(' 4.5 % ')).toBe(450);
     expect(parsePercentToBP('0')).toBe(0);
+    expect(parsePercentToBP('4,5')).toBe(450);
+    expect(parsePercentToBP('\u061C4%')).toBe(400);
   });
   it('refuses anything else', () => {
     expect(parsePercentToBP('4.123')).toBeNull();
     expect(parsePercentToBP('-1')).toBeNull();
     expect(parsePercentToBP('')).toBeNull();
     expect(parsePercentToBP('abc')).toBeNull();
+    expect(parsePercentToBP('4,5,6')).toBeNull();
+    expect(parsePercentToBP('4,123')).toBeNull();
   });
 });

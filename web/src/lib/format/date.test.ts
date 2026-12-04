@@ -39,11 +39,21 @@ describe('formatDate', () => {
   });
 });
 
+describe('malformed dates', () => {
+  it.each(['2026-13-45', '2026-02-30', 'soon', ''])('returns %j unchanged', (raw) => {
+    expect(formatDate(raw, 'en')).toBe(raw);
+  });
+});
+
 describe('formatDateTime', () => {
   it('shows an instant in Jerusalem time', () => {
     // 22:30 UTC in winter is 00:30 the next day in Jerusalem (UTC+2).
     const text = normalize(formatDateTime('2026-12-04T22:30:00Z', 'en'));
     expect(numbersIn(text).slice(0, 3)).toEqual([5, 12, 2026]);
     expect(text).toContain('00:30');
+  });
+
+  it('shows midnight as 00:xx, never 24:xx', () => {
+    expect(normalize(formatDateTime('2026-12-04T22:05:00Z', 'en'))).not.toContain('24:');
   });
 });

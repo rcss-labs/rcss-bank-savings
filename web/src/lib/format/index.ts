@@ -3,11 +3,11 @@ import { common } from '@/lib/i18n/common';
 import { useLanguage } from '@/lib/i18n/LanguageProvider';
 import { translate } from '@/lib/i18n/messages';
 import { type DateStyle, formatDate, formatDateTime } from './date';
-import { formatMoney } from './money';
+import { formatMoney, formatSignedMoney } from './money';
 import { formatPercentBP } from './percent';
 
 export { type DateStyle, formatDate, formatDateTime } from './date';
-export { formatMoney, parseMoney } from './money';
+export { formatMoney, formatSignedMoney, parseMoney } from './money';
 export { formatPercentBP, parsePercentToBP } from './percent';
 
 export type Formatter = {
@@ -25,7 +25,7 @@ export function useFormat(): Formatter {
   return useMemo(
     () => ({
       money: (agorot) => formatMoney(agorot, lang),
-      signedMoney: (agorot) => (agorot > 0 ? `+${formatMoney(agorot, lang)}` : formatMoney(agorot, lang)),
+      signedMoney: (agorot) => formatSignedMoney(agorot, lang),
       percent: (bp) => formatPercentBP(bp, lang),
       date: (iso, style) => formatDate(iso, lang, style),
       dateTime: (instant) => formatDateTime(instant, lang),

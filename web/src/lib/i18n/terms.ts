@@ -18,7 +18,7 @@ export type TermsField =
 
 /**
  * Labels and plain-words sentences for plan terms. Sentence parameters are already formatted text:
- * `rate` from formatPercentBP, `months` from the months formatter, `date` from formatDate.
+ * `rate` and `base` from formatPercentBP, `date` from formatDate; month counts are plural messages on `count`.
  */
 export const terms = defineMessages({
   he: {
@@ -45,7 +45,7 @@ export const terms = defineMessages({
     hint_monthly_cap_agorot: 'הסכום המרבי שאפשר להפקיד בכל חודש. ריק פירושו בלי הגבלה.',
     hint_total_cap_agorot: 'הסכום המרבי שאפשר להפקיד בתוכנית בסך הכול. ריק פירושו בלי הגבלה.',
     hint_withdrawal_rule: 'מה קורה אם רוצים להוציא כסף לפני שהתוכנית נגמרת.',
-    hint_penalty_months: 'בכמה חודשי ריבית אחרונים מאבדים אם מושכים מוקדם.',
+    hint_penalty_months: 'כמה חודשי ריבית אחרונים מפסידים במשיכה מוקדמת.',
     hint_tax_rate_bp: 'החלק מהרווח שנגבה כמס כשמוציאים כסף.',
     hint_is_goal: 'תוכנית שחוסכים בה למטרה מסוימת, עם סכום יעד.',
     rule_locked: 'נעולה',
@@ -54,10 +54,18 @@ export const terms = defineMessages({
     sentence_rule_locked: 'אי אפשר למשוך כסף עד שהתוכנית מסתיימת.',
     sentence_rule_penalty: 'אפשר למשוך כסף לפני הזמן, אבל משלמים קנס.',
     sentence_rule_free: 'אפשר למשוך כסף בכל רגע.',
-    sentence_bonus: '{rate} בשנה לאורך {months}, ואחר כך {base} בשנה',
+    sentence_bonus: {
+      one: '{rate} בשנה לאורך החודש הראשון, ואחר כך {base} בשנה',
+      two: '{rate} בשנה לאורך החודשיים הראשונים, ואחר כך {base} בשנה',
+      other: '{rate} בשנה לאורך {count} החודשים הראשונים, ואחר כך {base} בשנה',
+    },
     sentence_flat_rate: '{rate} בשנה',
     sentence_locked_until: 'נעולה עד {date}',
-    sentence_penalty: 'משיכה מוקדמת עולה בריבית שנצברה בתקופה האחרונה: {months}',
+    sentence_penalty: {
+      one: 'משיכה מוקדמת עולה בריבית של החודש האחרון',
+      two: 'משיכה מוקדמת עולה בריבית של החודשיים האחרונים',
+      other: 'משיכה מוקדמת עולה בריבית של {count} החודשים האחרונים',
+    },
     sentence_tax: 'מס של {rate} על הרווח',
     sentence_no_tax: 'בלי מס',
   },
@@ -94,10 +102,16 @@ export const terms = defineMessages({
     sentence_rule_locked: 'Money cannot be taken out until the plan ends.',
     sentence_rule_penalty: 'Money can be taken out early, but a penalty applies.',
     sentence_rule_free: 'Money can be taken out at any time.',
-    sentence_bonus: '{rate} a year for the first {months}, then {base} a year',
+    sentence_bonus: {
+      one: '{rate} a year for the first month, then {base} a year',
+      other: '{rate} a year for the first {count} months, then {base} a year',
+    },
     sentence_flat_rate: '{rate} a year',
     sentence_locked_until: 'Locked until {date}',
-    sentence_penalty: 'Leaving early costs the last {months} of interest',
+    sentence_penalty: {
+      one: 'Leaving early costs the last month of interest',
+      other: 'Leaving early costs the last {count} months of interest',
+    },
     sentence_tax: 'Tax of {rate} on profit',
     sentence_no_tax: 'No tax',
   },

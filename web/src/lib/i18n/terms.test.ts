@@ -5,14 +5,23 @@ import { terms } from './terms';
 
 describe('terms sentences', () => {
   it('fills the rate, months and date placeholders', () => {
-    expect(translate(terms, 'en', 'sentence_bonus', { rate: '6%', months: '3 months', base: '4%' })).toBe(
+    expect(translate(terms, 'en', 'sentence_bonus', { rate: '6%', count: 3, base: '4%' })).toBe(
       '6% a year for the first 3 months, then 4% a year',
+    );
+    expect(translate(terms, 'en', 'sentence_bonus', { rate: '6%', count: 1, base: '4%' })).toBe(
+      '6% a year for the first month, then 4% a year',
+    );
+    expect(translate(terms, 'he', 'sentence_bonus', { rate: '6%', count: 2, base: '4%' })).toContain(
+      'החודשיים',
     );
     expect(translate(terms, 'en', 'sentence_locked_until', { date: '04/12/2026' })).toBe(
       'Locked until 04/12/2026',
     );
-    expect(translate(terms, 'en', 'sentence_penalty', { months: '2 months' })).toBe(
+    expect(translate(terms, 'en', 'sentence_penalty', { count: 2 })).toBe(
       'Leaving early costs the last 2 months of interest',
+    );
+    expect(translate(terms, 'en', 'sentence_penalty', { count: 1 })).toBe(
+      'Leaving early costs the last month of interest',
     );
     expect(translate(terms, 'en', 'sentence_tax', { rate: '15%' })).toBe('Tax of 15% on profit');
     expect(translate(terms, 'en', 'sentence_no_tax')).toBe('No tax');

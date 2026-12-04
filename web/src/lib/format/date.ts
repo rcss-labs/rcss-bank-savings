@@ -2,7 +2,7 @@ import { type Lang, LOCALE } from '@/lib/i18n/messages';
 
 export type DateStyle = 'short' | 'long' | 'month';
 
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const STYLE_OPTIONS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   short: { day: 'numeric', month: 'numeric', year: 'numeric' },
@@ -16,6 +16,15 @@ export function formatDate(iso: string, lang: Lang, style: DateStyle = 'short'):
   if (!match) return iso;
   const [, year, month, day] = match;
   const instant = Date.UTC(Number(year), Number(month) - 1, Number(day));
+  // Round-trip so an impossible date (2026-13-45, 2026-02-30) is not silently rolled over.
+  const check = new Date(instant);
+  if (
+    check.getUTCFullYear() !== Number(year) ||
+    check.getUTCMonth() !== Number(month) - 1 ||
+    check.getUTCDate() !== Number(day)
+  ) {
+    return iso;
+  }
   return new Intl.DateTimeFormat(LOCALE[lang], { ...STYLE_OPTIONS[style], timeZone: 'UTC' }).format(instant);
 }
 
@@ -29,7 +38,7 @@ export function formatDateTime(instant: string, lang: Lang): string {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
     timeZone: 'Asia/Jerusalem',
   }).format(time);
 }

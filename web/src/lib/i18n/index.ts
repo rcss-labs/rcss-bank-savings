@@ -1,6 +1,21 @@
 export { common } from './common';
-export { entries } from './entries';
-export { API_ERROR_CODES, errorMessage, errors, policyRuleMessage } from './errors';
+export {
+  type EntryKey,
+  type EntryKind,
+  entries,
+  entryKindKey,
+  type Source,
+  sourceKey,
+} from './entries';
+export {
+  API_ERROR_CODES,
+  type ApiErrorCode,
+  type ErrorKey,
+  errorMessage,
+  errors,
+  type PolicyRule,
+  policyRuleMessage,
+} from './errors';
 export { LanguageProvider, useLanguage, useT } from './LanguageProvider';
 export {
   type Catalog,
@@ -14,4 +29,13 @@ export {
   type Translator,
   translate,
 } from './messages';
-export { terms } from './terms';
+export {
+  type TermsField,
+  type TermsKey,
+  terms,
+  termsHintKey,
+  termsLabelKey,
+  type WithdrawalRule,
+  withdrawalRuleKey,
+  withdrawalRuleSentenceKey,
+} from './terms';

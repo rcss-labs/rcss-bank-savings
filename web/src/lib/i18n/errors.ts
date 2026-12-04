@@ -48,7 +48,7 @@ export const errors = defineMessages({
     not_found: 'לא מצאנו את מה שחיפשת.',
     conflict: 'משהו השתנה בינתיים. כדאי לרענן ולנסות שוב.',
     username_taken: 'שם המשתמש הזה כבר תפוס.',
-    cannot_deactivate_self: 'אי אפשר להשבית את החשבון שאתה מחובר אליו.',
+    cannot_deactivate_self: 'אי אפשר להשבית את החשבון שמחובר כרגע.',
     last_parent: 'חייב להישאר לפחות הורה פעיל אחד.',
     plan_not_active: 'התוכנית כבר לא פעילה.',
     plan_locked: 'התוכנית נעולה ועדיין אי אפשר למשוך ממנה.',

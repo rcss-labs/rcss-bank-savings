@@ -45,12 +45,18 @@ describe('parseMoney', () => {
     ['0', 0],
     ['100000000', 10000000000],
     ['1,234', 123400],
+    ['1 234', 123400],
+    ['\u061C20', 2000],
+    ['₪ 20', 2000],
   ];
   it.each(valid)('parses %j as %i agorot', (raw, agorot) => {
     expect(parseMoney(raw)).toBe(agorot);
   });
 
   const invalid = [
+    '2₪0',
+    '₪ 2₪',
+    '2 ₪ 0',
     '12.345',
     '-5',
     '+5',
