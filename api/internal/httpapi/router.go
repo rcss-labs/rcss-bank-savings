@@ -10,6 +10,7 @@ import (
 type Deps struct {
 	Auth         *service.Auth
 	People       *service.People
+	PlanTypes    *service.PlanTypes
 	CookieSecure bool
 }
 
@@ -38,6 +39,16 @@ func NewRouter(db Pinger, deps Deps) http.Handler {
 		mux.Handle("POST /api/v1/me/password", requireAuth(http.HandlerFunc(people.changeOwnPassword)))
 		mux.Handle("PATCH /api/v1/me", requireAuth(http.HandlerFunc(people.updateMe)))
 		mux.Handle("GET /api/v1/security/password-policy", requireAuth(http.HandlerFunc(people.ownPolicy)))
+	}
+
+	if deps.Auth != nil && deps.PlanTypes != nil {
+		planTypes := planTypeHandlers{planTypes: deps.PlanTypes}
+		requireAuth := RequireAuth(deps.Auth)
+		parentOnly := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) }
+		mux.Handle("GET /api/v1/plan-types", parentOnly(planTypes.list))
+		mux.Handle("POST /api/v1/plan-types", parentOnly(planTypes.create))
+		mux.Handle("GET /api/v1/plan-types/{id}", parentOnly(planTypes.get))
+		mux.Handle("PATCH /api/v1/plan-types/{id}", parentOnly(planTypes.update))
 	}
 	return RequireJSONForWrites(mux)
 }
