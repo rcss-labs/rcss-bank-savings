@@ -151,9 +151,36 @@ describe('ReversalForm', () => {
         'POST /api/v1/entries/9/reversal': { body: [reversalOf(payout), reversalOf(arrived)] },
       },
     });
-    const row = await screen.findByText('Deposit in Summer cancelled', undefined, SLOW);
+    const row = await screen.findByText('Deposit in \u2068Summer\u2069 cancelled', undefined, SLOW);
     expect(row.closest('div')).toHaveTextContent(/[-−]\s*₪?391\.56/);
     expect(screen.getByText('Payout cancelled').closest('div')).toHaveTextContent(/\+\s*₪?391\.56/);
+  });
+
+  it('falls back to a generic label when the other plan’s name is unknown', async () => {
+    const payout = entryOf({ id: 9, kind: 'payout', amount_agorot: -39156, source: null, group_id: 'g' });
+    const arrived = entryOf({ id: 12, plan_id: 8, amount_agorot: 39156, source: 'rollover', group_id: 'g' });
+    renderForm({
+      plan: maturedPlanFixture,
+      entries: [payout],
+      api: {
+        'GET /api/v1/plans/8': apiError(404, 'not_found'),
+        'POST /api/v1/entries/9/reversal': { body: [reversalOf(payout), reversalOf(arrived)] },
+      },
+    });
+    expect(
+      await screen.findByText('Deposit in the other plan cancelled', undefined, SLOW),
+    ).toBeInTheDocument();
+  });
+
+  it('says to reverse the payout when a rollover deposit is not reversible on its own', async () => {
+    const arrived = entryOf({ id: 9, amount_agorot: 39156, source: 'rollover' });
+    renderForm({
+      entries: [arrived],
+      api: { 'POST /api/v1/entries/9/reversal': apiError(409, 'not_reversible') },
+    });
+    expect(await screen.findByRole('alert', undefined, SLOW)).toHaveTextContent(
+      'Reverse the payout it came from',
+    );
   });
 
   it.each([

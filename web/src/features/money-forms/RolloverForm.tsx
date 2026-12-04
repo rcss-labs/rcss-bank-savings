@@ -16,6 +16,7 @@ import { unexpected } from '@/lib/async/unexpected';
 import { useFormat } from '@/lib/format';
 import { errorMessage, errors, useT } from '@/lib/i18n';
 import { common } from '@/lib/i18n/common';
+import { isolate } from '@/lib/i18n/isolate';
 import { useNavigate } from '@/lib/router';
 import { ErrorState, Field, LinkButton, LoadingState, Money, Notice, Page, RadioGroup, Select } from '@/ui';
 import { AmountField, type AmountState, NoteField, useAmountError } from './fields';
@@ -23,12 +24,10 @@ import { MoneyFormLayout, PlanLoader } from './MoneyFormLayout';
 import { moneyFormMessages } from './messages';
 import type { PreviewRow } from './PreviewPanel';
 import styles from './RolloverForm.module.css';
-import { useMoneyForm } from './useMoneyForm';
+import { DEFAULT_DEBOUNCE_MS, useMoneyForm } from './useMoneyForm';
 
 type TaxChoice = 'charge' | 'waive' | '';
 type OutcomeState = { result?: TakeOutResult; error?: ApiError; loading: boolean };
-
-const DRY_RUN_PAUSE_MS = 300;
 
 export function RolloverForm() {
   const planId = Number(useParams().planId);
@@ -99,32 +98,39 @@ function useDryRun(
   input: RollOverInput | null,
   run: (input: RollOverInput) => Promise<TakeOutResult>,
 ): OutcomeState {
-  const [state, setState] = useState<OutcomeState>({ loading: false });
+  const [state, setState] = useState<OutcomeState & { forKey: string | null }>({
+    loading: false,
+    forKey: null,
+  });
   const key = input === null ? null : JSON.stringify(input);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key stands for the input
   useEffect(() => {
-    if (input === null) {
-      setState({ loading: false });
-      return;
-    }
-    setState({ loading: true });
+    if (input === null) return;
+    setState({ loading: true, forKey: key });
     let cancelled = false;
     const timer = setTimeout(() => {
       run(input).then(
         (result) => {
-          if (!cancelled) setState({ loading: false, result });
+          if (!cancelled) setState({ loading: false, result, forKey: key });
         },
         (caught: unknown) => {
           if (!cancelled)
-            setState({ loading: false, error: caught instanceof ApiError ? caught : unexpected(caught) });
+            setState({
+              loading: false,
+              error: caught instanceof ApiError ? caught : unexpected(caught),
+              forKey: key,
+            });
         },
       );
-    }, DRY_RUN_PAUSE_MS);
+    }, DEFAULT_DEBOUNCE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
   }, [key]);
+  // An answer for an earlier input is never shown for this one, not even for a render.
+  if (key === null) return { loading: false };
+  if (state.forKey !== key) return { loading: true };
   return state;
 }
 
@@ -145,11 +151,17 @@ function RolloverFormBody({
   const { show } = useFlash();
   const navigate = useNavigate();
 
-  const errorTexts = { plan_not_active: t('rollover_not_active') };
-  const textOf = (error: ApiError) =>
-    errorTexts[error.code as 'plan_not_active'] ?? errorMessage(tErrors, error);
+  // The refusals of the target's rules say which plan they are about.
   const hasTax = plan.tax_rate_bp > 0;
   const [targetId, setTargetId] = useState('');
+  const targetName = isolate(targets.find((target) => String(target.id) === targetId)?.name ?? '');
+  const errorTexts = {
+    plan_not_active: t('rollover_not_active'),
+    cap_exceeded: t('rollover_cap_exceeded', { name: targetName }),
+    source_not_accepted: t('rollover_source_not_accepted', { name: targetName }),
+  };
+  const textOf = (error: ApiError) =>
+    errorTexts[error.code as keyof typeof errorTexts] ?? errorMessage(tErrors, error);
   const [amount, setAmount] = useState<AmountState>({
     value: summary.balance_agorot,
     raw: (summary.balance_agorot / 100).toFixed(2),
@@ -188,10 +200,12 @@ function RolloverFormBody({
     hasTax && base && chosen !== wanted ? { ...base, charge_tax: wanted === 'charge' } : null;
   const otherCharge = useDryRun(dryRunFor('charge'), (body) => rollOver(plan.id, body, { dryRun: true }));
   const otherWaive = useDryRun(dryRunFor('waive'), (body) => rollOver(plan.id, body, { dryRun: true }));
+  // The form's own figures count only once they answer the current input.
+  const ownReady = form.preview.status === 'ready' && form.preview.isCurrent === true;
   const own: OutcomeState = {
-    ...(form.preview.result ? { result: form.preview.result } : {}),
-    ...(form.preview.error ? { error: form.preview.error } : {}),
-    loading: form.preview.status === 'loading',
+    ...(ownReady && form.preview.result ? { result: form.preview.result } : {}),
+    ...(form.preview.status === 'error' && form.preview.error ? { error: form.preview.error } : {}),
+    loading: !ownReady && form.preview.status !== 'error',
   };
   const outcome = (which: 'charge' | 'waive'): OutcomeState =>
     chosen === which ? own : which === 'charge' ? otherCharge : otherWaive;
@@ -202,7 +216,7 @@ function RolloverFormBody({
     const result = await form.confirm();
     if (!result || !chosenInput) return;
     const target = targets.find((candidate) => candidate.id === chosenInput.target_plan_id);
-    show(t('rollover_done', { cash: format.money(result.cash_agorot), name: target?.name ?? '' }));
+    show(t('rollover_done', { cash: format.money(result.cash_agorot), name: isolate(target?.name ?? '') }));
     navigate(paths.parentPlan(plan.id));
   };
 
@@ -234,7 +248,10 @@ function RolloverFormBody({
     if (hasTax) {
       rows.push(
         taxWasWaived(result)
-          ? { label: t('rollover_tax_waived'), value: money(charge.result?.tax_agorot ?? 0) }
+          ? {
+              label: t('rollover_tax_waived'),
+              value: charge.result ? money(charge.result.tax_agorot) : t('rollover_outcome_loading'),
+            }
           : {
               label: t('withdraw_tax'),
               hint: t('withdraw_tax_hint', { profit: format.money(result.profit_part_agorot) }),

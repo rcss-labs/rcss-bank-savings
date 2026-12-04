@@ -199,6 +199,47 @@ describe('RolloverForm', () => {
     expect(real?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
+  it('never shows a waived-tax amount of 0.00 next to a live Confirm while the charge dry run is pending', async () => {
+    const { user } = renderForm({
+      api: {
+        'POST /api/v1/plans/7/rollovers': (request: MockRequest) => {
+          const body = request.body as { charge_tax: boolean };
+          return body.charge_tax ? { body: chargeResult, delayMs: 1200 } : { body: waiveResult };
+        },
+      },
+    });
+    await fillTargetAndAmount(user);
+    await user.click(await screen.findByRole('radio', { name: 'Waive the tax' }));
+    const confirm = screen.getByRole('button', { name: 'Confirm rollover' });
+    await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
+    const row = screen.getByText('Tax waived for good').closest('div') as HTMLElement;
+    expect(row).toHaveTextContent('Calculating…');
+    expect(row).not.toHaveTextContent('0.00');
+    await waitFor(() => expect(row).toHaveTextContent('8.44'), SLOW);
+  });
+
+  it('switching from charge to waive never shows the charge figures on the waive card', async () => {
+    const { user } = renderForm();
+    await fillTargetAndAmount(user);
+    await user.click(await screen.findByRole('radio', { name: 'Charge tax' }));
+    const waive = screen.getByRole('radio', { name: 'Waive the tax' });
+    await waitFor(() => expect(waive).toHaveAccessibleDescription(/400\.00/), SLOW);
+    const seen: string[] = [];
+    const record = () =>
+      seen.push(
+        waive.getAttribute('aria-describedby')
+          ? (document.getElementById(waive.getAttribute('aria-describedby') ?? '')?.textContent ?? '')
+          : '',
+      );
+    const observer = new MutationObserver(record);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    await user.click(waive);
+    await waitFor(() => expect(waive).toHaveAccessibleDescription(/400\.00/), SLOW);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    observer.disconnect();
+    expect(seen.some((text) => text.includes('391.56'))).toBe(false);
+  });
+
   it('a tax-free plan hides the choice and shows one outcome', async () => {
     const { user, api } = renderForm({ plan: { tax_rate_bp: 0 } });
     await fillTargetAndAmount(user);
@@ -217,7 +258,7 @@ describe('RolloverForm', () => {
     const { user } = renderForm({ api: { 'POST /api/v1/plans/7/rollovers': apiError(409, 'cap_exceeded') } });
     await fillTargetAndAmount(user);
     const alert = await screen.findByRole('alert', undefined, SLOW);
-    expect(alert).toHaveTextContent('The deposit is more than this plan allows.');
+    expect(alert).toHaveTextContent('The plan \u2068Summer\u2069 cannot take this amount');
     expect(screen.getByRole('button', { name: 'Confirm rollover' })).toBeDisabled();
   });
 
@@ -228,7 +269,9 @@ describe('RolloverForm', () => {
     await fillTargetAndAmount(user);
     await user.click(await screen.findByRole('radio', { name: 'Charge tax' }));
     const alert = await screen.findByRole('alert', undefined, SLOW);
-    expect(alert).toHaveTextContent('This plan does not accept deposits from the chosen source.');
+    expect(alert).toHaveTextContent(
+      'The plan \u2068Summer\u2069 does not accept money moved from another plan.',
+    );
   });
 
   it('nothing_to_roll_over suggests a payout', async () => {
@@ -279,6 +322,8 @@ describe('RolloverForm', () => {
     const confirm = screen.getByRole('button', { name: 'Confirm rollover' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
-    expect(await screen.findByText(/Moved .*391\.56.* into Summer/, undefined, SLOW)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Moved .*391\.56.* into \u2068Summer\u2069/, undefined, SLOW),
+    ).toBeInTheDocument();
   });
 });

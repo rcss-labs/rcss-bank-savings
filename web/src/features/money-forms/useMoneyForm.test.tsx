@@ -44,7 +44,7 @@ describe('useMoneyForm', () => {
     expect(preview).not.toHaveBeenCalled();
     await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(preview).toHaveBeenCalledWith({ amount: 100 });
-    expect(result.current.preview).toEqual({ status: 'ready', result: { echoed: 100 } });
+    expect(result.current.preview).toEqual({ status: 'ready', result: { echoed: 100 }, isCurrent: true });
   });
 
   it('does not preview an invalid input', async () => {
@@ -91,7 +91,7 @@ describe('useMoneyForm', () => {
       { preview: vi.fn<PreviewFn>(async () => Promise.reject(error)) },
     );
     await settle();
-    expect(result.current.preview).toEqual({ status: 'error', error });
+    expect(result.current.preview).toEqual({ status: 'error', error, isCurrent: true });
     expect(result.current.canConfirm).toBe(false);
   });
 

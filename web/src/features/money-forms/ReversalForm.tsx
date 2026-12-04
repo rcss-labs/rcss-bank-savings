@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useFlash } from '@/app/flash';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
@@ -7,6 +7,7 @@ import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { entries, entryKindKey, errorMessage, errors, sourceKey, useT } from '@/lib/i18n';
 import { common } from '@/lib/i18n/common';
+import { isolate } from '@/lib/i18n/isolate';
 import { useNavigate } from '@/lib/router';
 import { ErrorState, LoadingState, Money, Page, UserText } from '@/ui';
 import { NoteField } from './fields';
@@ -102,6 +103,7 @@ function ReversalFormBody({
   const { show } = useFlash();
   const navigate = useNavigate();
   const [note, setNote] = useState('');
+  const headingId = useId();
 
   const input = useMemo(() => ({ note }), [note]);
   const form = useMoneyForm<{ note: string }, Entry[]>({
@@ -128,7 +130,9 @@ function ReversalFormBody({
       const original = planEntries.find((entry) => entry.id === reversal.reverses_entry_id);
       const label =
         reversal.plan_id !== plan.id
-          ? t('reverse_row_other_plan', { plan: otherPlanNames[reversal.plan_id] ?? '' })
+          ? otherPlanNames[reversal.plan_id]
+            ? t('reverse_row_other_plan', { plan: isolate(otherPlanNames[reversal.plan_id] ?? '') })
+            : t('reverse_row_other_plan_unknown')
           : original
             ? t('reverse_row', { kind: tEntries(entryKindKey(original.kind)) })
             : t('reverse_row_unknown');
@@ -148,7 +152,6 @@ function ReversalFormBody({
     });
   }
 
-  const headingId = 'reverse-entry-heading';
   return (
     <MoneyFormLayout
       title={t('reverse_title')}
@@ -162,7 +165,12 @@ function ReversalFormBody({
       rows={rows}
       emptyText={t('reverse_preview_empty')}
       previewNote={t('reverse_not_recalculated')}
-      errorTexts={{ negative_balance: t('reverse_negative_balance') }}
+      errorTexts={{
+        negative_balance: t('reverse_negative_balance'),
+        ...(target.kind === 'deposit' && target.source === 'rollover'
+          ? { not_reversible: t('reverse_rollover_deposit') }
+          : {}),
+      }}
     >
       <section className={styles.entry} aria-labelledby={headingId}>
         <h2 id={headingId}>{t('reverse_entry_heading')}</h2>
