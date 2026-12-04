@@ -2,52 +2,141 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/clock"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/config"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/db"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/httpapi"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/store"
 )
 
+const usage = `usage: bank [serve]
+       bank healthcheck
+       bank create-parent --username NAME --display-name NAME   (password is read from standard input)`
+
 func main() {
-	cfg, err := config.Load(os.Getenv)
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		os.Exit(healthcheck(cfg.ListenAddr, err))
+	command := "serve"
+	if len(os.Args) > 1 {
+		command = os.Args[1]
 	}
-	if err != nil {
-		log.Fatalf("config: %v", err)
+	cfg, cfgErr := config.Load(os.Getenv)
+	switch command {
+	case "healthcheck":
+		os.Exit(healthcheck(cfg.ListenAddr, cfgErr))
+	case "serve":
+		if cfgErr != nil {
+			log.Fatalf("config: %v", cfgErr)
+		}
+		serve(cfg)
+	case "create-parent":
+		if cfgErr != nil {
+			log.Fatalf("config: %v", cfgErr)
+		}
+		os.Exit(createParent(cfg, os.Args[2:], os.Stdin, os.Stderr))
+	case "-h", "--help", "help":
+		fmt.Println(usage)
+	default:
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2)
 	}
+}
 
-	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
+func serve(cfg config.Config) {
+	ctx := context.Background()
+	migrationDB, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
-	defer pool.Close()
-
 	log.Print("running database migrations")
-	migrationDB, err := db.Open(context.Background(), cfg.DatabaseURL)
-	if err != nil {
-		log.Fatalf("database: %v", err)
-	}
-	if err := db.Migrate(context.Background(), migrationDB); err != nil {
+	if err := db.Migrate(ctx, migrationDB); err != nil {
 		log.Fatalf("migrations: %v", err)
 	}
 	migrationDB.Close()
 
+	database, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	defer database.Close()
+
+	auth, err := service.NewAuth(store.New(database), clock.Real{})
+	if err != nil {
+		log.Fatalf("auth: %v", err)
+	}
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           httpapi.NewRouter(pool),
+		Handler:           httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, CookieSecure: cfg.CookieSecure}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("listening on %s", cfg.ListenAddr)
 	log.Fatal(srv.ListenAndServe())
+}
+
+// createParent creates the first parent account and returns the process exit code.
+// The password comes from stdin so it never appears in the process list or shell history.
+func createParent(cfg config.Config, args []string, stdin io.Reader, stderr io.Writer) int {
+	fs := flag.NewFlagSet("create-parent", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	username := fs.String("username", "", "username for the new parent (required)")
+	displayName := fs.String("display-name", "", "display name for the new parent (required)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *username == "" || *displayName == "" {
+		fmt.Fprintln(stderr, "create-parent: --username and --display-name are required")
+		fs.Usage()
+		return 2
+	}
+	plain, err := bufio.NewReader(stdin).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		fmt.Fprintf(stderr, "create-parent: reading password: %v\n", err)
+		return 1
+	}
+	plain = strings.TrimRight(plain, "\r\n")
+
+	ctx := context.Background()
+	database, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		fmt.Fprintf(stderr, "create-parent: database: %v\n", err)
+		return 1
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		fmt.Fprintf(stderr, "create-parent: migrations: %v\n", err)
+		return 1
+	}
+	auth, err := service.NewAuth(store.New(database), clock.Real{})
+	if err != nil {
+		fmt.Fprintf(stderr, "create-parent: %v\n", err)
+		return 1
+	}
+	err = auth.CreateFirstParent(ctx, *username, *displayName, plain)
+	var policyErr service.ErrPolicy
+	switch {
+	case errors.As(err, &policyErr):
+		fmt.Fprintf(stderr, "create-parent: %v\n", err)
+		return 3
+	case errors.Is(err, service.ErrParentExists):
+		fmt.Fprintf(stderr, "create-parent: %v\n", err)
+		return 4
+	case err != nil:
+		fmt.Fprintf(stderr, "create-parent: %v\n", err)
+		return 1
+	}
+	fmt.Fprintf(stderr, "created parent %q\n", *username)
+	return 0
 }
 
 // healthcheck returns the process exit code: 0 when the local health endpoint answers 200.
