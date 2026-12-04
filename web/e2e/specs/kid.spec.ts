@@ -24,7 +24,6 @@ const TEXT = {
     planInterest: 'ריבית שהרווחתי',
     ending: 'אם התוכנית הייתה מסתיימת היום',
     receive: 'הסכום שיגיע אליך',
-    taxOnProfit: 'מס על הרווח',
     termsTitle: 'התנאים בקצרה',
     taxSentence: 'מס של 25% על הרווח',
     penaltySentence: 'משיכה מוקדמת עולה בריבית של 3 החודשים האחרונים',
@@ -52,7 +51,6 @@ const TEXT = {
     planInterest: 'Interest earned',
     ending: 'If the plan ended today',
     receive: 'You would receive',
-    taxOnProfit: 'Tax on the profit',
     termsTitle: 'The terms in plain words',
     taxSentence: 'Tax of 25% on profit',
     penaltySentence: 'Leaving early costs the last 3 months of interest',
@@ -212,6 +210,7 @@ test('@smoke the chart can be inspected by tap', async ({ page, accounts, parent
   else await plot.locator('svg').click({ position: target });
 
   await expectSelectedPointMatchesSeries(page, lang, series);
+  await expectPageBasics(page, lang, phone);
 });
 
 test('the chart can be inspected by keyboard', async ({ page, accounts, parentApi, phone }) => {
@@ -238,6 +237,7 @@ test('the chart can be inspected by keyboard', async ({ page, accounts, parentAp
   expect(normalize((await page.getByTestId('chart-readout').textContent()) ?? '')).not.toBe(
     normalize(earlier ?? ''),
   );
+  await expectPageBasics(page, lang, phone);
 });
 
 /** The read-out names a date and a balance, and the pair is one of the API's own points. */
@@ -290,6 +290,8 @@ test('the entries list shows date, kind, amount and note for every entry', async
     for (const caption of [t.colDate, t.colAmount, t.colNote]) {
       await expect(row.getByText(caption, { exact: true })).toBeVisible();
     }
+    // The kind is the card's own heading rather than a captioned pair.
+    await expect(row.getByRole('heading')).toContainText(t.kindDeposit);
   } else {
     await expect(section.getByRole('columnheader')).toHaveCount(4);
   }

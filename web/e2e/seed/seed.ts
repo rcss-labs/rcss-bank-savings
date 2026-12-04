@@ -11,7 +11,6 @@ export const TEMPORARY_PASSWORD_KID = 'tempkid123';
 const TEMPORARY_PASSWORD_PARENT = 'Temp-parent-123!';
 const TEMPORARY_PASSWORD_PROJECT_KID = 'tempstart123';
 const BOOTSTRAP_PARENT = 'admin-e2e';
-const DB_PASSWORD = 'e2e-throwaway-password'; // the same value compose.e2e.yaml gives the db
 
 export type Lang = 'he' | 'en';
 export type ProjectName = 'phone-he' | 'phone-en' | 'desktop-he' | 'desktop-en';
@@ -47,13 +46,20 @@ export const baseUrl = () => `http://127.0.0.1:${e2ePort()}`;
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../../..');
 
+/** The throw-away database password is written once, in the Makefile, and passed down in the environment. */
+function dbPassword(): string {
+  const value = process.env.POSTGRES_PASSWORD;
+  if (!value) throw new Error('POSTGRES_PASSWORD is not set; run through `make e2e` (it exports it)');
+  return value;
+}
+
 function compose(args: string[], input?: string): string {
   return execFileSync(
     'docker',
     ['compose', '-p', e2eProject(), '-f', 'compose.yaml', '-f', 'compose.e2e.yaml', ...args],
     {
       cwd: repoRoot,
-      env: { ...process.env, POSTGRES_PASSWORD: DB_PASSWORD, E2E_PORT: e2ePort() },
+      env: { ...process.env, POSTGRES_PASSWORD: dbPassword(), E2E_PORT: e2ePort() },
       encoding: 'utf8',
       ...(input === undefined ? {} : { input }),
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -206,30 +212,47 @@ async function waitForHealthy(): Promise<void> {
 
 type PlanRow = { id: number; name: string; status: string; goal_amount_agorot: number | null };
 
-/** The restart must have credited interest and matured the old plan; otherwise every test would be wrong. */
+async function readOk<T>(api: APIRequestContext, url: string): Promise<T> {
+  const response = await api.get(url);
+  if (!response.ok()) throw new Error(`seed check: GET ${url} answered ${response.status()}`);
+  return (await response.json()) as T;
+}
+
+/**
+ * The restart must have credited interest and matured the old plan; otherwise every test would be wrong.
+ * Health only means the database answers, and the interest job starts alongside the server, so the check
+ * polls for up to 30 s before it gives up with the reason.
+ */
 async function assertInterestWasCredited(parent: APIRequestContext): Promise<void> {
-  const plans = (await (await parent.get('/api/v1/plans')).json()) as PlanRow[];
+  const deadline = Date.now() + 30_000;
+  let problem = '';
+  do {
+    problem = await interestProblem(parent);
+    if (!problem) return;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 500));
+  } while (Date.now() < deadline);
+  throw new Error(problem);
+}
+
+/** An empty string when the history is settled, otherwise what is still wrong. */
+async function interestProblem(parent: APIRequestContext): Promise<string> {
+  const plans = await readOk<PlanRow[]>(parent, '/api/v1/plans');
   const old = plans.filter(
     (plan) => plan.name === 'החיסכון מהשנה שעברה' || plan.name === "Last year's savings",
   );
   const goals = plans.filter((plan) => plan.goal_amount_agorot === 90000);
   if (old.length !== 4 || goals.length !== 4) {
-    throw new Error(
-      `seed check: expected 4 old plans and 4 goal plans, found ${old.length} and ${goals.length}`,
-    );
+    return `seed check: expected 4 old plans and 4 goal plans, found ${old.length} and ${goals.length}`;
   }
   const notMatured = old.filter((plan) => plan.status !== 'matured');
   if (notMatured.length > 0) {
-    throw new Error(
-      `seed check: the interest job did not mature the 14-month plan(s) ${notMatured.map((plan) => plan.id).join(', ')}`,
-    );
+    return `seed check: the interest job did not mature the 14-month plan(s) ${notMatured.map((plan) => plan.id).join(', ')}`;
   }
   for (const plan of goals) {
-    const entries = (await (await parent.get(`/api/v1/plans/${plan.id}/entries`)).json()) as {
-      kind: string;
-    }[];
+    const entries = await readOk<{ kind: string }[]>(parent, `/api/v1/plans/${plan.id}/entries`);
     if (!entries.some((entry) => entry.kind === 'interest')) {
-      throw new Error(`seed check: the interest job wrote no interest on the 5-month plan ${plan.id}`);
+      return `seed check: the interest job wrote no interest on the 5-month plan ${plan.id}`;
     }
   }
+  return '';
 }

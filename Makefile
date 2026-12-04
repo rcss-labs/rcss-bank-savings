@@ -55,7 +55,7 @@ e2e:
 	@[ -d web/node_modules ] || (cd web && npm ci)
 	@cd web && npx playwright install chromium webkit
 	@export POSTGRES_PASSWORD=e2e-throwaway-password E2E_PORT=$(E2E_PORT) E2E_PROJECT=$(E2E_PROJECT); \
-	trap '$(E2E_COMPOSE) down --volumes --remove-orphans' EXIT; \
+	trap '$(E2E_COMPOSE) down --volumes --remove-orphans' EXIT INT TERM; \
 	$(E2E_COMPOSE) down --volumes --remove-orphans; \
 	$(E2E_COMPOSE) up -d --build --wait db api web && \
 	(cd web && npx playwright test -c e2e/playwright.config.ts)

@@ -1,4 +1,4 @@
-import { expectNormalizedText, expectPageBasics, signIn, signOut } from '../helpers/app';
+import { expectNormalizedText, expectPageBasics, fillSignIn, signIn, signOut } from '../helpers/app';
 import { allowFailedRequest, expectDirection } from '../helpers/checks';
 import { expect, test } from '../helpers/fixtures';
 
@@ -52,10 +52,10 @@ test('@smoke sign-in is Hebrew and right-to-left by default, and the switch turn
 
 test('a wrong password is refused with a translated message', async ({ page, accounts, phone }) => {
   const lang = accounts.kid.lang;
-  allowFailedRequest(page, 401);
+  allowFailedRequest(page, 401, '/api/v1/auth/login');
   await page.goto('/sign-in');
   await page.getByRole('button', { name: lang === 'he' ? 'עברית' : 'English' }).click();
-  await signInWithoutNavigating(page, accounts.kid.username, 'definitely-wrong-1');
+  await fillSignIn(page, accounts.kid.username, 'definitely-wrong-1');
 
   await expect(page.getByRole('alert')).toContainText(TEXT[lang].wrongPassword);
   await expect(page).toHaveURL(/\/sign-in/);
@@ -69,7 +69,7 @@ test('a new kid must choose a password before seeing anything, sees the rules, a
 }) => {
   const { fresh } = accounts;
   const t = TEXT[fresh.lang];
-  allowFailedRequest(page, 422); // the server refusing the first, weak password is the point of this test
+  allowFailedRequest(page, 422, '/api/v1/me/password'); // the server refusing the first, weak password is the point of this test
   await signIn(page, fresh.username, fresh.password);
   await expect(page).toHaveURL(/\/change-password$/);
   await expect(page.locator('h1')).toHaveText(t.forcedTitle);
@@ -82,7 +82,9 @@ test('a new kid must choose a password before seeing anything, sees the rules, a
   const lowerRule = page.getByRole('listitem').filter({ hasText: t.ruleLower });
   await expect(lowerRule).toBeVisible();
 
-  const [newPassword, repeat] = await page.locator('input[autocomplete="new-password"]').all();
+  const newPasswordFields = page.locator('input[autocomplete="new-password"]');
+  await expect(newPasswordFields).toHaveCount(2);
+  const [newPassword, repeat] = await newPasswordFields.all();
   await page.locator('input[autocomplete="current-password"]').fill(fresh.password);
   // Digits only: it fails the lowercase-letter rule.
   await newPassword?.fill('12345678');
@@ -105,6 +107,7 @@ test('a new kid must choose a password before seeing anything, sees the rules, a
 test("signing in applies the user's saved language whatever the sign-in screen showed", async ({
   page,
   accounts,
+  phone,
 }) => {
   const lang = accounts.kid.lang;
   const wrong = otherLanguage[lang];
@@ -112,9 +115,9 @@ test("signing in applies the user's saved language whatever the sign-in screen s
   await page.getByRole('button', { name: wrong === 'he' ? 'עברית' : 'English' }).click();
   await expectDirection(page, wrong);
 
-  await signInWithoutNavigating(page, accounts.kid.username, accounts.kid.password);
+  await fillSignIn(page, accounts.kid.username, accounts.kid.password);
   await expect(page.locator('h1')).toHaveText(TEXT[lang].homeTitle);
-  await expectDirection(page, lang);
+  await expectPageBasics(page, lang, phone);
 });
 
 test('signing out returns to sign-in, and the back button does not show the bank again', async ({
@@ -122,7 +125,7 @@ test('signing out returns to sign-in, and the back button does not show the bank
   accounts,
 }) => {
   const lang = accounts.kid.lang;
-  allowFailedRequest(page, 401);
+  allowFailedRequest(page, 401, '/api/v1/');
   await signIn(page, accounts.kid.username, accounts.kid.password);
   await expect(page.locator('h1')).toHaveText(TEXT[lang].homeTitle);
 
@@ -164,14 +167,3 @@ test('changing the language on the account screen flips the direction and is kep
     expect(restored.ok(), 'restoring the kid language').toBe(true);
   }
 });
-
-/** Fills the sign-in form on the page that is already open, and submits. */
-async function signInWithoutNavigating(
-  page: import('@playwright/test').Page,
-  username: string,
-  password: string,
-) {
-  await page.locator('input[autocomplete="username"]').fill(username);
-  await page.locator('input[autocomplete="current-password"]').fill(password);
-  await page.locator('form button[type="submit"]').click();
-}

@@ -8,6 +8,11 @@ export { apiAs };
 /** Signs in through the sign-in screen, the way a person does. */
 export async function signIn(page: Page, username: string, password: string): Promise<void> {
   await page.goto('/sign-in');
+  await fillSignIn(page, username, password);
+}
+
+/** Fills the sign-in form on the page that is already open, and submits. */
+export async function fillSignIn(page: Page, username: string, password: string): Promise<void> {
   await page.locator('input[autocomplete="username"]').fill(username);
   await page.locator('input[autocomplete="current-password"]').fill(password);
   await page.locator('form button[type="submit"]').click();

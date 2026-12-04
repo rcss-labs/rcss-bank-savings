@@ -35,7 +35,7 @@ Node 26.14.0 (`web/.nvmrc`). Every package is the newest stable release on the l
 | @biomejs/biome | 2.6.10 |
 | @types/react / @types/react-dom / @types/node | 19.3.3 / 19.3.0 / 26.6.11 |
 
-Make targets (run from the repository root): `make web-install` (`npm ci`), `make web-lint`, `make web-test`, `make web-build`, `make e2e`. Inside `web/`: `npm run dev` (proxies `/api` to `VITE_API_TARGET`, default `http://127.0.0.1:8080`), `typecheck`, `format`, `test:watch`.
+Make targets (run from the repository root): `make web-install` (`npm ci`), `make web-lint`, `make web-test`, `make web-build`, `make e2e`. Inside `web/`: `npm run dev` (proxies `/api` to `VITE_API_TARGET`, default `http://127.0.0.1:8080`), `typecheck`, `format`, `test:watch`, `e2e` (needs a running stack; use `make e2e`).
 
 ## End-to-end tests
 

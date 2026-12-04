@@ -78,12 +78,12 @@ export async function expectTouchTargets(page: Page): Promise<void> {
   expect(tooSmall, 'controls smaller than 44 x 44 px').toEqual([]);
 }
 
-type Watch = { problems: string[]; allowedStatuses: Set<number> };
+type Watch = { problems: string[]; allowed: { status: number; urlPart: string }[] };
 const watching = new WeakMap<Page, Watch>();
 
 /** Starts collecting console errors and Content-Security-Policy violations on a page. */
 export async function watchConsole(page: Page): Promise<void> {
-  const watch: Watch = { problems: [], allowedStatuses: new Set() };
+  const watch: Watch = { problems: [], allowed: [] };
   watching.set(page, watch);
   await page.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (event) => {
@@ -99,7 +99,7 @@ export async function watchConsole(page: Page): Promise<void> {
       const status = Number(failedRequest[1]);
       const url = message.location().url;
       if (url.includes('/api/v1/auth/me') && status === 401) return;
-      if (watch.allowedStatuses.has(status)) return;
+      if (watch.allowed.some((rule) => rule.status === status && url.includes(rule.urlPart))) return;
     }
     watch.problems.push(text);
   });
@@ -107,8 +107,8 @@ export async function watchConsole(page: Page): Promise<void> {
 }
 
 /** A test that deliberately makes the API refuse something (a wrong password, a plan that is not theirs). */
-export function allowFailedRequest(page: Page, status: number): void {
-  watching.get(page)?.allowedStatuses.add(status);
+export function allowFailedRequest(page: Page, status: number, urlPart: string): void {
+  watching.get(page)?.allowed.push({ status, urlPart });
 }
 
 export function expectNoConsoleErrors(page: Page): void {

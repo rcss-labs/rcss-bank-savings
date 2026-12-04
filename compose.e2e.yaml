@@ -1,15 +1,23 @@
 # End-to-end overlay: the real images and the real nginx, with a throw-away database.
 # Used as `docker compose -p ${E2E_PROJECT:-bank-e2e} -f compose.yaml -f compose.e2e.yaml` (see `make e2e`).
-# compose.yaml requires POSTGRES_PASSWORD in the environment for api and backup; `make e2e` and
-# web/e2e/seed/seed.ts export the same throw-away value that is set for db below.
+# compose.yaml requires POSTGRES_PASSWORD in the environment; `make e2e` exports the one throw-away value
+# (written only in the Makefile) and seed.ts reads it from there.
+# User and database names are pinned here so a developer's .env cannot change them.
 services:
   db:
     environment:
-      POSTGRES_PASSWORD: e2e-throwaway-password
+      POSTGRES_USER: bank
+      POSTGRES_DB: bank
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?exported by make e2e and seed.ts}
     # In memory instead of the named volume: every run starts from an empty database.
     volumes: !reset []
     tmpfs:
       - /var/lib/postgresql
+
+  api:
+    environment:
+      DATABASE_URL: postgres://bank:${POSTGRES_PASSWORD}@db:5432/bank?sslmode=disable
+      COOKIE_SECURE: "false"
 
   web:
     # Loopback only, on a port that does not clash with the main stack; E2E_PORT lets two worktrees run at once.
