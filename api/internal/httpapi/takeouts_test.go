@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/httpapi"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
@@ -490,5 +491,109 @@ func TestRollOver_ZeroCash_Refused(t *testing.T) {
 	}
 	if e, _ := w.counts(w.plan); e != 1 {
 		t.Fatalf("entries %d, want only the seeded interest", e)
+	}
+}
+
+// maturityDayWorld is a free-withdrawal plan opened 2026-01-15 with a 3-month term and one deposit
+// of 10000 that day. The clock stands at 00:05 on the maturity day (2026-04-15) and the interest job
+// has never run, so the stored status is still active.
+type maturityDayWorld struct {
+	api  *testutil.API
+	dad  *testutil.Client
+	plan map[string]any
+}
+
+func newMaturityDayWorld(t *testing.T) maturityDayWorld {
+	t.Helper()
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	body := validPlanType()
+	body["monthly_cap_agorot"], body["total_cap_agorot"] = nil, nil
+	body["withdrawal_rule"], body["penalty_months"], body["tax_rate_bp"] = "free", 0, 0
+	pt := createPlanType(t, dad, body)
+	plan := openPlan(t, dad, map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Bike"})
+	id := planID(plan)
+	for _, q := range []string{
+		`UPDATE plans SET opened_on = '2026-01-15', bonus_until = '2026-02-15', matures_on = '2026-04-15' WHERE id = $1`,
+		`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date) VALUES ($1, 'deposit', 10000, 'external', '2026-01-15')`,
+	} {
+		if _, err := api.DB.Exec(q, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loc, err := time.LoadLocation("Asia/Jerusalem")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.Clock.Set(time.Date(2026, 4, 15, 0, 5, 0, 0, loc))
+	return maturityDayWorld{api: api, dad: api.LoginAs("dad", parentPassword), plan: plan}
+}
+
+func (w maturityDayWorld) storedStatus() (status string) {
+	w.api.T.Helper()
+	if err := w.api.DB.QueryRow(`SELECT status FROM plans WHERE id = $1`, planID(w.plan)).Scan(&status); err != nil {
+		w.api.T.Fatal(err)
+	}
+	return
+}
+
+func (w maturityDayWorld) rowCount() (n int) {
+	w.api.T.Helper()
+	if err := w.api.DB.QueryRow(`SELECT count(*) FROM ledger_entries`).Scan(&n); err != nil {
+		w.api.T.Fatal(err)
+	}
+	return
+}
+
+func TestPayout_OnMaturityDayBeforeJob(t *testing.T) {
+	w := newMaturityDayWorld(t)
+	// Paying out the deposit alone leaves exactly the interest that settling credits.
+	var preview takeOutOut
+	res := w.dad.Do("POST", planPath(w.plan)+"/payouts?dry_run=true", map[string]any{"amount_agorot": 10000})
+	if res.Status != http.StatusOK {
+		t.Fatalf("preview: %d %s", res.Status, res.Body)
+	}
+	res.JSON(&preview)
+	if preview.BalanceAfter <= 0 {
+		t.Fatalf("balance after preview = %d, want the final interest left over", preview.BalanceAfter)
+	}
+
+	res = w.dad.Do("POST", planPath(w.plan)+"/payouts", map[string]any{"amount_agorot": 10000 + preview.BalanceAfter})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("payout: %d %s", res.Status, res.Body)
+	}
+	var out takeOutOut
+	res.JSON(&out)
+	if out.BalanceAfter != 0 || out.PlanStatusAfter != "closed" || w.storedStatus() != "closed" {
+		t.Fatalf("payout result %+v, stored status %q; want balance 0 and closed", out, w.storedStatus())
+	}
+}
+
+func TestWithdrawal_RefusedOnMaturityDayBeforeJob(t *testing.T) {
+	w := newMaturityDayWorld(t)
+	res := w.dad.Do("POST", planPath(w.plan)+"/withdrawals", map[string]any{"amount_agorot": 100})
+	if res.Status != http.StatusConflict || res.ErrorCode() != "plan_not_active" {
+		t.Fatalf("withdrawal: %d %s", res.Status, res.Body)
+	}
+}
+
+func TestPayout_DryRunOnMaturityDayWritesNothing(t *testing.T) {
+	w := newMaturityDayWorld(t)
+	rows := w.rowCount()
+	res := w.dad.Do("POST", planPath(w.plan)+"/payouts?dry_run=true", map[string]any{"amount_agorot": 10000})
+	if res.Status != http.StatusOK {
+		t.Fatalf("dry run: %d %s", res.Status, res.Body)
+	}
+	var out takeOutOut
+	res.JSON(&out)
+	if out.BalanceAfter <= 0 {
+		t.Errorf("balance after = %d, want the settled interest left over", out.BalanceAfter)
+	}
+	if got := w.rowCount(); got != rows {
+		t.Errorf("ledger rows = %d, want %d unchanged", got, rows)
+	}
+	if got := w.storedStatus(); got != "active" {
+		t.Errorf("stored status = %q, want active unchanged", got)
 	}
 }

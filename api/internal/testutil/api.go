@@ -26,6 +26,7 @@ type API struct {
 	Auth   *service.Auth
 	Clock  *clock.FixedClock
 	Ledger *service.Ledger
+	Job    *service.InterestJob
 	// Handler serves requests; tests may wrap it or mount extra routes before creating clients.
 	Handler http.Handler
 }
@@ -47,7 +48,9 @@ func NewAPI(t *testing.T) *API {
 	people := service.NewPeople(st, clk)
 	plans := service.NewPlans(st, clk, loc)
 	ledger := service.NewLedger(st, plans, clk, loc)
-	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk, Ledger: ledger,
+	job := service.NewInterestJob(st, clk, loc)
+	ledger.Settler = job
+	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk, Ledger: ledger, Job: job,
 		Handler: httpapi.NewRouter(httpapi.SQLPinger(d), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(st), Plans: plans, Ledger: ledger,
 			Reports: service.NewReports(st, plans, clk, loc)})}
 }

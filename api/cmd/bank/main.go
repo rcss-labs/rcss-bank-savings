@@ -90,10 +90,12 @@ func serve(cfg config.Config) {
 	}
 	plans := service.NewPlans(store.New(database), clk, loc)
 	ledger := service.NewLedger(store.New(database), plans, clk, loc)
+	interestJob := service.NewInterestJob(store.New(database), clk, loc)
+	ledger.Settler = interestJob
 	interestDone := make(chan struct{})
 	go func() {
 		defer close(interestDone)
-		service.NewInterestJob(store.New(database), clk, loc).Start(ctx)
+		interestJob.Start(ctx)
 	}()
 	handler := httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, Ledger: ledger, Reports: service.NewReports(store.New(database), plans, clk, loc), CookieSecure: cfg.CookieSecure})
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
