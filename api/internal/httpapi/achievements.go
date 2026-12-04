@@ -25,6 +25,10 @@ func writeAchievementError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 	case errors.Is(err, service.ErrAchievementAlreadyAwarded):
 		WriteError(w, http.StatusConflict, CodeAlreadyAwarded, service.ErrAchievementAlreadyAwarded.Error())
+	case errors.Is(err, service.ErrFeatureDisabled):
+		WriteError(w, http.StatusConflict, CodeFeatureDisabled, "this feature is switched off")
+	case errors.Is(err, service.ErrAchievementInactive), errors.Is(err, service.ErrKidInactive):
+		WriteError(w, http.StatusConflict, CodeConflict, err.Error())
 	case errors.Is(err, service.ErrAchievementNotParentAwarded):
 		WriteError(w, http.StatusConflict, CodeConflict, service.ErrAchievementNotParentAwarded.Error())
 	case errors.Is(err, service.ErrAchievementLocked):
@@ -145,7 +149,9 @@ func (h achievementHandlers) grant(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.awards.PayDue(r.Context(), &body.KidID); err != nil {
 		log.Printf("achievement grant: pay due awards for kid %d: %v", body.KidID, err)
 	}
-	if paid, err := h.achievements.Award(r.Context(), award.ID); err == nil {
+	if paid, err := h.achievements.Award(r.Context(), award.ID); err != nil {
+		log.Printf("internal error: %s %s: re-read award %d: %v", r.Method, r.URL.Path, award.ID, err)
+	} else {
 		award = paid
 	}
 	WriteJSON(w, http.StatusCreated, award)

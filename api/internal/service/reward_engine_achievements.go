@@ -17,7 +17,7 @@ func (e *RewardEngine) evaluateAchievements(ctx context.Context, q Querier, view
 	if !view.Settings.Features.Achievements {
 		return nil
 	}
-	achievements, err := store.ActiveAchievements(ctx, q)
+	achievements, err := store.ActiveAchievementsForShare(ctx, q)
 	if err != nil {
 		return err
 	}

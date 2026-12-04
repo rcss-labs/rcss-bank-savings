@@ -23,6 +23,12 @@ var ErrAchievementLocked = errors.New("this achievement has already been earned,
 // ErrAchievementNotParentAwarded means only a parent_awarded achievement can be given by a parent.
 var ErrAchievementNotParentAwarded = errors.New("only an achievement of the parent_awarded kind can be granted by a parent")
 
+// ErrAchievementInactive means the achievement is switched off, so it cannot be granted.
+var ErrAchievementInactive = errors.New("this achievement is switched off")
+
+// ErrKidInactive means the kid is deactivated and gets no new rewards.
+var ErrKidInactive = errors.New("this kid is not active")
+
 // ErrAchievementAlreadyAwarded means the kid has already earned the achievement.
 var ErrAchievementAlreadyAwarded = errors.New("this kid already has this achievement")
 
@@ -241,6 +247,14 @@ func (s *Achievements) Grant(ctx context.Context, actor Principal, achievementID
 		if err := store.LockKid(ctx, q, kidID); err != nil {
 			return err
 		}
+		// A parent's grant honours the same gates as the engine (R-P9).
+		effective, err := (&RewardSettings{}).Effective(ctx, q, kidID)
+		if err != nil {
+			return err
+		}
+		if !effective.Features.Achievements {
+			return ErrFeatureDisabled
+		}
 		achievement, err := store.AchievementForShare(ctx, q, achievementID)
 		if err != nil {
 			return err
@@ -248,17 +262,19 @@ func (s *Achievements) Grant(ctx context.Context, actor Principal, achievementID
 		if achievement.Kind != rewards.KindParentAwarded {
 			return ErrAchievementNotParentAwarded
 		}
+		if !achievement.Active {
+			return ErrAchievementInactive
+		}
+		if !kid.Active {
+			return ErrKidInactive
+		}
 		today := calendar.Today(s.clock, s.loc)
-		from, to := calendar.AddMonthsClamped(calendar.MonthStart(today), -2), today
-		award := Award{
-			KidID: kidID, SourceKind: "achievement", AchievementID: &achievementID, Title: achievement.Name,
-			RecapMonth: calendar.MonthStart(today), EarnedOn: today, Bonus: achievement.Bonus, Status: store.AwardDue,
-			PlacementFrom: &from, PlacementTo: &to, CreatedBy: &actor.UserID,
-		}
-		if achievement.Bonus == 0 {
-			award.Status = store.AwardNoBonus
-		}
-		inserted, created, err := store.InsertAward(ctx, q, award)
+		inserted, created, err := (&Awards{}).Create(ctx, q, NewAward{
+			KidID: kidID, SourceKind: "achievement", RuleID: achievementID, Title: achievement.Name,
+			RecapMonth: calendar.MonthStart(today), EarnedOn: today, Bonus: achievement.Bonus,
+			PlacementFrom: calendar.AddMonthsClamped(calendar.MonthStart(today), -2), PlacementTo: today,
+			CreatedBy: &actor.UserID,
+		})
 		if err != nil {
 			return err
 		}

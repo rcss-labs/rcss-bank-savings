@@ -455,3 +455,48 @@ func TestGrant_KidForbidden(t *testing.T) {
 		t.Fatalf("kid grant: %d %s, want 403 forbidden", res.Status, res.Body)
 	}
 }
+
+func TestGrant_GatesAreConflicts(t *testing.T) {
+	w := newAwardsWorld(t)
+	inactive := createAchievement(t, w.dad, achievementBody("parent_awarded", map[string]any{"active": false}))
+	if res := w.dad.Do("POST", grantPath(inactive), map[string]any{"kid_id": w.ann}); res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Errorf("inactive achievement: %d %s, want 409 conflict", res.Status, res.Body)
+	}
+	created := createAchievement(t, w.dad, achievementBody("parent_awarded", nil))
+	if _, err := w.api.DB.Exec(`UPDATE users SET active = false WHERE id = $1`, w.ann); err != nil {
+		t.Fatal(err)
+	}
+	if res := w.dad.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann}); res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Errorf("inactive kid: %d %s, want 409 conflict", res.Status, res.Body)
+	}
+	if _, err := w.api.DB.Exec(`UPDATE users SET active = true WHERE id = $1`, w.ann); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.api.DB.Exec(`UPDATE reward_settings SET achievements_enabled = false WHERE kid_id IS NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if res := w.dad.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann}); res.Status != http.StatusConflict || res.ErrorCode() != "feature_disabled" {
+		t.Errorf("feature off: %d %s, want 409 feature_disabled", res.Status, res.Body)
+	}
+}
+
+func TestGrant_OverTheMonthlyLimit_AwardWaits(t *testing.T) {
+	w := newAwardsWorld(t) // limit 5000
+	if _, err := w.api.DB.Exec(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date, created_by)
+		SELECT id, 'deposit', 10000, 'pocket_money', opened_on, $2 FROM plans WHERE id = $1`, w.plan, w.dad.UserID); err != nil {
+		t.Fatal(err)
+	}
+	created := createAchievement(t, w.dad, achievementBody("parent_awarded", map[string]any{"bonus_agorot": 6000}))
+	res := w.dad.Do("POST", grantPath(created), map[string]any{"kid_id": w.ann})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("grant: %d %s", res.Status, res.Body)
+	}
+	var award map[string]any
+	res.JSON(&award)
+	if award["status"] != "waiting" || award["waiting_reason"] != "monthly_limit" {
+		t.Fatalf("award = %v, want waiting for monthly_limit", award)
+	}
+	if n := w.bonusRows(t); n != 0 {
+		t.Fatalf("bonus entries = %d, want 0", n)
+	}
+}

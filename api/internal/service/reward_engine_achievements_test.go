@@ -113,14 +113,13 @@ func TestEngineAchievement_StreakCompletedCountsOnlyTheNamedRule(t *testing.T) {
 	longRule := w.addRule(3000, 3, 0, true)  // completes once, in August
 	shortRule := w.addRule(3000, 2, 0, true) // completes once, in July
 	w.pocketMonths("2027-06-01", 3000, 3000, 3000)
-	needsTwo := w.addAchievement("streak_completed", 0, nil, nil, 2, longRule) // two awards exist in all, one for this rule
+	w.addAchievement("streak_completed", 0, nil, nil, 2, longRule) // two awards exist in all, one for this rule
 	needsOne := w.addAchievement("streak_completed", 0, nil, nil, 1, longRule)
 	w.addAchievement("streak_completed", 0, nil, nil, 2, shortRule)
 	w.runOn("2027-09-01")
 	if got := len(w.streakAwards()); got != 2 {
 		t.Fatalf("streak awards = %d, want 2 (one per rule)", got)
 	}
-	_ = needsTwo
 	wantAchievementAwards(t, w.achievementAwards(), achievementAward{needsOne, "2027-09-01", "2027-08-01", "no_bonus", 0, ""})
 }
 
@@ -128,7 +127,7 @@ func TestEngineAchievement_StreakCompletedCountsOnlyTheNamedRule(t *testing.T) {
 // challenge evaluation just before it in the same run does (evaluateChallenges runs first).
 func TestEngineAchievement_ChallengeCountIncludesOneCompletedInTheSameRun(t *testing.T) {
 	w := newAchievementWorld(t)
-	needsTwo := w.addAchievement("challenges_completed", 0, nil, nil, 2, nil)
+	w.addAchievement("challenges_completed", 0, nil, nil, 2, nil)
 	needsOne := w.addAchievement("challenges_completed", 0, nil, nil, 1, nil)
 	var challengeID int64
 	if err := w.api.DB.QueryRow(`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, bonus_agorot, active, created_by)
@@ -139,7 +138,6 @@ func TestEngineAchievement_ChallengeCountIncludesOneCompletedInTheSameRun(t *tes
 	w.exec(`INSERT INTO awards (kid_id, source_kind, challenge_id, title, recap_month, earned_on, bonus_agorot, status)
 		VALUES ($1, 'challenge', $2, 'C', '2027-06-01', '2027-06-20', 0, 'no_bonus')`, w.kidID, challengeID)
 	w.run()
-	_ = needsTwo
 	wantAchievementAwards(t, w.achievementAwards(), achievementAward{needsOne, "2027-06-20", "2027-06-01", "no_bonus", 0, ""})
 }
 
@@ -276,4 +274,63 @@ func TestGrant_Audited(t *testing.T) {
 	if err := w.api.DB.QueryRow(`SELECT created_by FROM awards WHERE id = $1`, award.ID).Scan(&createdBy); err != nil || createdBy != w.dadID {
 		t.Fatalf("award created_by = %d (%v), want the parent", createdBy, err)
 	}
+}
+
+func TestEngineAchievement_DeletedIsSkipped(t *testing.T) {
+	w := newAchievementWorld(t)
+	id := w.addAchievement("interest_total", 0, 500, nil, nil, nil)
+	w.exec(`UPDATE achievements SET deleted_at = now() WHERE id = $1`, id)
+	w.runOn("2027-07-01")
+	wantAchievementAwards(t, w.achievementAwards())
+}
+
+func TestEngineAchievement_SwitchedOffOnItsOwn_NotEvaluated(t *testing.T) {
+	w := newAchievementWorld(t) // feature on, kid active
+	id := w.addAchievement("interest_total", 0, 500, nil, nil, nil)
+	w.exec(`UPDATE achievements SET active = false WHERE id = $1`, id)
+	w.runOn("2027-07-01")
+	wantAchievementAwards(t, w.achievementAwards())
+	w.exec(`UPDATE achievements SET active = true WHERE id = $1`, id)
+	w.runOn("2027-07-02")
+	wantAchievementAwards(t, w.achievementAwards(), achievementAward{id, "2027-07-02", "2027-07-01", "no_bonus", 0, ""})
+}
+
+func TestGrant_FeatureOff_Refused(t *testing.T) {
+	for name, off := range map[string]string{
+		"bank": `UPDATE reward_settings SET achievements_enabled = false WHERE kid_id IS NULL`,
+		"kid":  `INSERT INTO reward_settings (kid_id, achievements_enabled) VALUES (%d, false)`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newAchievementWorld(t)
+			manual := w.addAchievement("parent_awarded", 0, nil, nil, nil, nil)
+			if name == "kid" {
+				off = fmt.Sprintf(off, w.kidID)
+			}
+			w.exec(off)
+			if _, err := w.grant(manual, w.kidID); !errors.Is(err, service.ErrFeatureDisabled) {
+				t.Fatalf("err = %v, want ErrFeatureDisabled", err)
+			}
+			wantAchievementAwards(t, w.achievementAwards())
+		})
+	}
+}
+
+func TestGrant_InactiveAchievement_Refused(t *testing.T) {
+	w := newAchievementWorld(t)
+	manual := w.addAchievement("parent_awarded", 0, nil, nil, nil, nil)
+	w.exec(`UPDATE achievements SET active = false WHERE id = $1`, manual)
+	if _, err := w.grant(manual, w.kidID); !errors.Is(err, service.ErrAchievementInactive) {
+		t.Fatalf("err = %v, want ErrAchievementInactive", err)
+	}
+	wantAchievementAwards(t, w.achievementAwards())
+}
+
+func TestGrant_InactiveKid_Refused(t *testing.T) {
+	w := newAchievementWorld(t)
+	manual := w.addAchievement("parent_awarded", 0, nil, nil, nil, nil)
+	w.exec(`UPDATE users SET active = false WHERE id = $1`, w.kidID)
+	if _, err := w.grant(manual, w.kidID); !errors.Is(err, service.ErrKidInactive) {
+		t.Fatalf("err = %v, want ErrKidInactive", err)
+	}
+	wantAchievementAwards(t, w.achievementAwards())
 }

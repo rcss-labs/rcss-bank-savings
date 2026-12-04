@@ -88,10 +88,14 @@ func selectAchievements(ctx context.Context, q Querier, where, lock string) ([]A
 	return out, rows.Err()
 }
 
-// ActiveAchievements returns the achievements the reward engine evaluates: not deleted and switched on.
-// The rows are locked FOR SHARE until the transaction ends, so an edit or a delete cannot slip in
-// between reading the condition and writing the award.
+// ActiveAchievements returns the achievements that are not deleted and switched on, without locking.
 func ActiveAchievements(ctx context.Context, q Querier) ([]Achievement, error) {
+	return selectAchievements(ctx, q, ` AND active`, ``)
+}
+
+// ActiveAchievementsForShare is ActiveAchievements with the rows locked FOR SHARE until the transaction
+// ends, so an edit or a delete cannot slip in between reading the condition and writing the award.
+func ActiveAchievementsForShare(ctx context.Context, q Querier) ([]Achievement, error) {
 	return selectAchievements(ctx, q, ` AND active`, ` FOR SHARE`)
 }
 
