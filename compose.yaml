@@ -26,6 +26,8 @@ services:
   api:
     build: ./api
     restart: unless-stopped
+    # The api drains in-flight requests for 20 s on SIGTERM; Docker's default 10 s would SIGKILL it first.
+    stop_grace_period: 30s
     depends_on:
       db:
         condition: service_healthy
