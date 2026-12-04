@@ -42,3 +42,6 @@ func (s *Store) InTx(ctx context.Context, fn func(tx *Store) error) error {
 
 // NewTx wraps an existing transaction in a Store (used by audit.Record).
 func NewTx(tx *sql.Tx) *Store { return &Store{db: tx, tx: tx} }
+
+// DB returns the query handle (the pool, or the transaction for a transaction-bound Store).
+func (s *Store) DB() Querier { return s.db }

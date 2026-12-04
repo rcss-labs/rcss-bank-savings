@@ -20,11 +20,12 @@ import (
 // Note: package testutil imports store/service/httpapi, so those packages' own
 // tests must be external (package x_test) to avoid an import cycle.
 type API struct {
-	T     *testing.T
-	DB    *sql.DB
-	Store *store.Store
-	Auth  *service.Auth
-	Clock *clock.FixedClock
+	T      *testing.T
+	DB     *sql.DB
+	Store  *store.Store
+	Auth   *service.Auth
+	Clock  *clock.FixedClock
+	Ledger *service.Ledger
 	// Handler serves requests; tests may wrap it or mount extra routes before creating clients.
 	Handler http.Handler
 }
@@ -44,8 +45,10 @@ func NewAPI(t *testing.T) *API {
 		t.Fatal(err)
 	}
 	people := service.NewPeople(st, clk)
-	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk,
-		Handler: httpapi.NewRouter(httpapi.SQLPinger(d), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(st), Plans: service.NewPlans(st, clk, loc)})}
+	plans := service.NewPlans(st, clk, loc)
+	ledger := service.NewLedger(st, plans, clk, loc)
+	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk, Ledger: ledger,
+		Handler: httpapi.NewRouter(httpapi.SQLPinger(d), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(st), Plans: plans, Ledger: ledger})}
 }
 
 // Client is an HTTP client with its own cookie jar.
