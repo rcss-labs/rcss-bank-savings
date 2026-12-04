@@ -92,7 +92,10 @@ describe('parent overview', () => {
   it('links each kid to their page', async () => {
     renderOverview(overview);
     expect(await screen.findByRole('link', { name: 'Noa' })).toHaveAttribute('href', '/parent/kids/1');
-    expect(screen.getByRole('link', { name: 'Amit' })).toHaveAttribute('href', '/parent/kids/2');
+    // Amit's name links from the kids table and from the ready-to-collect summary.
+    const amitLinks = screen.getAllByRole('link', { name: 'Amit' });
+    expect(amitLinks).toHaveLength(2);
+    for (const link of amitLinks) expect(link).toHaveAttribute('href', '/parent/kids/2');
   });
 
   it('links to open a plan from the page header', async () => {

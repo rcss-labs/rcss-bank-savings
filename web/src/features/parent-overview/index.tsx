@@ -19,6 +19,7 @@ import {
   WarningIcon,
 } from '@/ui';
 import { overviewMessages } from './messages';
+import styles from './parent-overview.module.css';
 
 type ReadyPlan = OverviewKid['matured'][number] & { kid: OverviewKid };
 
@@ -80,7 +81,11 @@ function OverviewBody({ overview }: { overview: Overview }) {
       header: t('col_name'),
       primary: true,
       cell: (kid) => (
-        <LinkButton to={paths.parentKid(kid.kid_id)} variant="quiet">
+        <LinkButton
+          to={paths.parentKid(kid.kid_id)}
+          variant="quiet"
+          className={`${styles.kidLink} ${styles.nameLink}`}
+        >
           <UserText>{kid.display_name}</UserText>
         </LinkButton>
       ),
@@ -123,13 +128,16 @@ function OverviewBody({ overview }: { overview: Overview }) {
         kid.matured.length === 0 ? (
           tCommon('none')
         ) : (
-          <ul>
+          <ul className={styles.readyList}>
             {kid.matured.map((plan) => (
               <li key={plan.plan_id}>
-                <LinkButton to={paths.parentPlan(plan.plan_id)} variant="quiet">
+                <LinkButton to={paths.parentPlan(plan.plan_id)} variant="quiet" className={styles.nameLink}>
                   <UserText>{plan.name}</UserText>
-                </LinkButton>{' '}
-                <Money agorot={plan.balance} format={money} />, {date(plan.matures_on)}
+                </LinkButton>
+                <span className={styles.readyLine}>
+                  <Money agorot={plan.balance} format={money} />
+                </span>
+                <span className={styles.readyLine}>{date(plan.matures_on)}</span>
               </li>
             ))}
           </ul>
@@ -142,13 +150,21 @@ function OverviewBody({ overview }: { overview: Overview }) {
       key: 'kid',
       header: t('col_name'),
       primary: true,
-      cell: (plan) => <UserText>{plan.kid.display_name}</UserText>,
+      cell: (plan) => (
+        <LinkButton
+          to={paths.parentKid(plan.kid.kid_id)}
+          variant="quiet"
+          className={`${styles.kidLink} ${styles.nameLink}`}
+        >
+          <UserText>{plan.kid.display_name}</UserText>
+        </LinkButton>
+      ),
     },
     {
       key: 'plan',
       header: t('col_plan'),
       cell: (plan) => (
-        <LinkButton to={paths.parentPlan(plan.plan_id)} variant="quiet">
+        <LinkButton to={paths.parentPlan(plan.plan_id)} variant="quiet" className={styles.nameLink}>
           <UserText>{plan.name}</UserText>
         </LinkButton>
       ),
@@ -162,9 +178,9 @@ function OverviewBody({ overview }: { overview: Overview }) {
   ];
 
   return (
-    <>
+    <div className={styles.body}>
       {readyPlans.length > 0 ? (
-        <section aria-labelledby="ready-heading">
+        <section className={styles.section} aria-labelledby="ready-heading">
           <h2 id="ready-heading">{t('ready_heading')}</h2>
           <DataList
             caption={t('ready_caption')}
@@ -174,7 +190,7 @@ function OverviewBody({ overview }: { overview: Overview }) {
           />
         </section>
       ) : null}
-      <section aria-labelledby="kids-heading">
+      <section className={styles.section} aria-labelledby="kids-heading">
         <h2 id="kids-heading">{t('kids_heading')}</h2>
         <DataList
           caption={t('kids_caption')}
@@ -184,6 +200,6 @@ function OverviewBody({ overview }: { overview: Overview }) {
         />
       </section>
       <Slot name="parent-overview-extras" props={{ overview }} />
-    </>
+    </div>
   );
 }
