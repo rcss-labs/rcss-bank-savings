@@ -61,10 +61,13 @@ describe('sign-in', () => {
     const { user, api } = renderApp({
       path: '/sign-in',
       lang: 'en',
-      api: { 'POST /api/v1/auth/login': { body: { ...TEST_KID, language: 'he' } } },
+      api: {
+        'POST /api/v1/auth/login': { body: { ...TEST_KID, language: 'he' } },
+        'GET /api/v1/home': { body: { total_saved: 0, total_interest_earned: 0, plans: [] } },
+      },
     });
     await fillAndSubmit(user, 'en', { username: 'noa', password: 'kidpass123' });
-    expect(await screen.findByRole('heading', { name: 'בית' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'החיסכון שלי' })).toBeInTheDocument();
     expect(document.documentElement).toHaveAttribute('dir', 'rtl');
     expect(localStorage.getItem('bank.lang')).toBe('he');
     expect(api.calls.find((call) => call.path === '/api/v1/auth/login')?.body).toEqual({
