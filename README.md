@@ -9,7 +9,7 @@ Go + PostgreSQL backend. Go code lives in `api/`.
 | Go | 1.27.4 (build image `golang:1.27.4-alpine3.24`) |
 | PostgreSQL | `postgres:19.0-alpine3.24` |
 | Runtime image | `debian:trixie-20261123-slim` (owner decision, replaces distroless; runs as non-root UID 10001) |
-| Backup image | `postgres:19.0-alpine3.24` plus bash and tzdata (same as `db`; runs as non-root UID 70) |
+| Backup image | `postgres:19.0-alpine3.24` plus bash (same as `db`; runs as non-root UID 70) |
 | pgx | v5.13.0 |
 | golang.org/x/crypto | v0.59.0 (added when first used) |
 
@@ -44,7 +44,7 @@ The binary is installed at `/usr/local/bin/bank` in the api image (it is also th
 ### Restore a backup into a fresh database
 
     docker compose exec -T db sh -c 'createdb -U "$POSTGRES_USER" restore_check'
-    docker compose exec -T backup sh -c 'PGDATABASE=restore_check pg_restore --no-owner /backups/bank-YYYY-MM-DD.dump'
+    docker compose exec -T backup sh -c 'pg_restore --no-owner -d restore_check /backups/bank-YYYY-MM-DD.dump'
     docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d restore_check -Atc "select count(*) from schema_migrations"'
 
 Compare that count with the same query against the live database (`-d "$POSTGRES_DB"`). Drop the scratch database with `dropdb` when done.
@@ -52,10 +52,12 @@ To replace the live data, stop the api (`docker compose stop api`), restore into
 
 ### Upgrade
 
-1. `git pull`.
-2. `docker compose up -d --build --wait` (the api applies new migrations on start).
-3. Take a backup first: `docker compose exec backup /backup.sh --once`.
+1. Take a backup first: `docker compose exec backup /backup.sh --once` (migrations run on start and are irreversible).
+2. `git pull`.
+3. `docker compose up -d --build --wait`.
 A new PostgreSQL major version needs dump and restore into a fresh volume; it is not an in-place bump of the image tag.
+
+The backup image is single-stage on purpose: it is the pinned PostgreSQL image plus bash, and a build stage would add nothing.
 
 ### Hardening
 

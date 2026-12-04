@@ -38,7 +38,7 @@ dump_once() {
   fi
   mv "$tmp" "$target"
   log "wrote $target ($(wc -c <"$target") bytes)"
-  find "$BACKUP_DIR" -maxdepth 1 -name 'bank-*.dump' -type f -mtime "+${BACKUP_KEEP_DAYS}" -print -delete \
+  find "$BACKUP_DIR" -maxdepth 1 -name 'bank-*.dump' -type f -mtime "+$((BACKUP_KEEP_DAYS - 1))" -print -delete \
     | sed 's/^/backup: pruned /'
 }
 
@@ -51,15 +51,17 @@ seconds_until_next_run() {
 }
 
 healthcheck() {
-  local newest now mtime
+  local newest now mtime marker_mtime
+  [[ -f "$STARTED_MARKER" ]] || { echo "no start marker" >&2; return 1; }
+  marker_mtime=$(stat -c %Y "$STARTED_MARKER")
+  mtime=$marker_mtime
   newest=$(find "$BACKUP_DIR" -maxdepth 1 -name 'bank-*.dump' -type f -print 2>/dev/null | sort | tail -n 1)
+  # Use the newer of the newest dump and container start, so an old dump
+  # after a long outage does not fail the first probe.
   if [[ -n "$newest" ]]; then
-    mtime=$(stat -c %Y "$newest")
-  elif [[ -f "$STARTED_MARKER" ]]; then
-    mtime=$(stat -c %Y "$STARTED_MARKER")
-  else
-    echo "no dump and no start marker" >&2
-    return 1
+    local dump_mtime
+    dump_mtime=$(stat -c %Y "$newest")
+    ((dump_mtime > mtime)) && mtime=$dump_mtime
   fi
   now=$(date +%s)
   if ((now - mtime > MAX_AGE_SECONDS)); then
@@ -78,9 +80,12 @@ esac
 
 [[ -d "$BACKUP_DIR" && -w "$BACKUP_DIR" ]] || { echo "backup: $BACKUP_DIR is not a writable directory" >&2; exit 1; }
 touch "$STARTED_MARKER"
+# bash as PID 1 ignores SIGTERM by default; exit promptly on stop.
+trap 'exit 0' TERM INT
 log "started; keeping ${BACKUP_KEEP_DAYS} days"
 while true; do
-  sleep "$(seconds_until_next_run)"
+  sleep "$(seconds_until_next_run)" &
+  wait $!
   # A failed night is logged and retried the next night; the healthcheck flags it after 26h.
   dump_once || true
 done
