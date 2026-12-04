@@ -35,7 +35,18 @@ Node 26.14.0 (`web/.nvmrc`). Every package is the newest stable release on the l
 | @biomejs/biome | 2.6.10 |
 | @types/react / @types/react-dom / @types/node | 19.3.3 / 19.3.0 / 26.6.11 |
 
-Make targets (run from the repository root): `make web-install` (`npm ci`), `make web-lint`, `make web-test`, `make web-build`. Inside `web/`: `npm run dev` (proxies `/api` to `VITE_API_TARGET`, default `http://127.0.0.1:8080`), `typecheck`, `format`, `test:watch`, `e2e`.
+Make targets (run from the repository root): `make web-install` (`npm ci`), `make web-lint`, `make web-test`, `make web-build`, `make e2e`. Inside `web/`: `npm run dev` (proxies `/api` to `VITE_API_TARGET`, default `http://127.0.0.1:8080`), `typecheck`, `format`, `test:watch`, `e2e` (needs a running stack; use `make e2e`).
+
+## End-to-end tests
+
+`make e2e` runs the real stack (the real images and nginx, nothing mocked; `compose.e2e.yaml` gives `db` an in-memory data directory, publishes `web` on `127.0.0.1:${E2E_PORT}` only and keeps `backup` off) and drives it with Playwright (`web/e2e/`). It brings the stack up and waits for health, installs the Playwright browsers if missing (`npx playwright install chromium webkit`), runs `playwright test`, always removes the stack with its volumes afterwards, and exits with Playwright's exit code. `make test-all` runs `test`, `web-lint`, `web-test`, `web-build` and `e2e`.
+
+- `E2E_PROJECT` (default `bank-e2e`) names the compose project and `E2E_PORT` (default `58080`) the host port, so two worktrees can run at once, for example `E2E_PROJECT=bank-e2e-b E2E_PORT=58081 make e2e`. Neither touches the Go test database (`bank-test`).
+- Once per run `web/e2e/global-setup.ts` seeds the bank: the first parent through `bank create-parent`, two parents and, for each of the four projects (`phone-he`, `phone-en`, `desktop-he`, `desktop-en`), a kid and an extra `fresh-...` kid whose temporary password is untouched, and the plan types Pocket and Gift, all through the API. Past history cannot be made through the API (plans open today), so `web/e2e/seed/history.sql` inserts it (a 5-month goal plan, a 14-month plan past its term, and a Gift plan with a 100-character name), with dates computed from today. The api is then restarted so its start-up interest job credits every missed month and matures the old plan; the seed fails with a clear message if that did not happen. Tests therefore compare the page with figures read from the API, never with fixed amounts.
+- The seeded accounts and passwords are throw-away values in `web/e2e/seed/seed.ts`.
+- `phone-he-webkit` runs only the tests tagged `@smoke`, in WebKit.
+- To rerun specs against a stack that is already up and seeded, set `E2E_REUSE_SEED=1` (the seed cannot run twice; the `fresh-...` test needs a new stack).
+- Wall-clock time of `make e2e` on a developer laptop with warm Docker image caches: about 1 min 37 s (1:36.6 and 1:37.4 on the last two runs, 73 tests passed and 2 skipped on phones; the first run after a fresh checkout also downloads the browsers and builds the images).
 
 ## Development
 
