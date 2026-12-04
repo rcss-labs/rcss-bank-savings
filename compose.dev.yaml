@@ -1,0 +1,10 @@
+# Development override: publishes the api on the loopback interface so the Vite
+# dev server (which proxies /api to 127.0.0.1:8080) can reach it.
+# Use with: make dev-api
+services:
+  api:
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - internal
+      - public
