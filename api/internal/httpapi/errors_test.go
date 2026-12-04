@@ -1,9 +1,9 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -32,8 +32,25 @@ func TestRouter_UnknownPathIsJSONNotFound(t *testing.T) {
 	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 		t.Fatalf("content-type %q", ct)
 	}
-	if got := rec.Body.String(); !strings.Contains(got, `"code":"not_found"`) {
-		t.Fatalf("body %q", got)
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options %q", got)
+	}
+	decoder := json.NewDecoder(rec.Body)
+	decoder.DisallowUnknownFields()
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := decoder.Decode(&body); err != nil {
+		t.Fatalf("body is not the error JSON: %v", err)
+	}
+	if body.Error.Code != "not_found" || body.Error.Message != "not found" {
+		t.Fatalf("body %+v", body)
+	}
+	if decoder.More() {
+		t.Fatalf("trailing data after the error JSON: %q", rec.Body.String())
 	}
 }
 
