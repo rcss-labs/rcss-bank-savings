@@ -6,6 +6,7 @@ import (
 	"sort"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/audit"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/store"
 )
 
@@ -102,10 +103,13 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 					return err
 				}
 			}
-			// A payout that closed its plan is undone: the money is back, so the plan is matured again.
-			if target.Kind == KindPayout && plans[target.PlanID].Status == StatusClosed {
-				if err := tx.SetPlanStatus(ctx, target.PlanID, StatusMatured); err != nil {
-					return err
+			// A closed plan that gets money back can be paid out again: it is matured once more.
+			for _, id := range planIDs {
+				balance := sumAmounts(entriesByPlan[id]) + sumAmounts(reversals[id])
+				if plans[id].Status == StatusClosed && balance > 0 {
+					if err := tx.SetPlanStatus(ctx, id, StatusMatured); err != nil {
+						return err
+					}
 				}
 			}
 			reversalIDs := make([]int64, len(ordered))
@@ -135,11 +139,11 @@ func reversible(e Entry) error {
 	default:
 		return ErrNotReversible{"only deposits, bonuses, withdrawals and payouts can be reversed"}
 	}
-	if e.Kind == KindDeposit && e.Source != nil && *e.Source == SourceRollover {
-		return ErrNotReversible{"a rollover deposit cannot be reversed on its own; reverse the payout it came from"}
-	}
 	if e.Reversed {
 		return ErrAlreadyReversed
+	}
+	if e.Kind == KindDeposit && e.Source != nil && *e.Source == SourceRollover {
+		return ErrNotReversible{"a rollover deposit cannot be reversed on its own; reverse the payout it came from"}
 	}
 	return nil
 }
@@ -155,4 +159,11 @@ func distinctPlanIDs(entries []Entry) []int64 {
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	return ids
+}
+
+func sumAmounts(entries []Entry) (total money.Agorot) {
+	for _, e := range entries {
+		total += e.AmountAgorot
+	}
+	return total
 }

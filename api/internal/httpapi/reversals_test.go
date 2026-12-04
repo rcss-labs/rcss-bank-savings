@@ -180,9 +180,12 @@ func TestReverse_Rollover_TargetWouldGoNegativeRefused(t *testing.T) {
 	r.mustTakeOut(r.plan, "rollovers", r.body(100000, true))
 	r.mustTakeOut(r.target, "withdrawals", map[string]any{"amount_agorot": 50000})
 	before, _ := r.counts(r.plan)
+	targetBefore, _ := r.counts(r.target)
 	r.expectReverseError(r.entryID(r.plan, "payout"), http.StatusConflict, httpapi.CodeNegativeBalance)
-	if after, _ := r.counts(r.plan); after != before || r.status(r.plan) != "closed" {
-		t.Fatalf("entries %d -> %d status %s", before, after, r.status(r.plan))
+	after, _ := r.counts(r.plan)
+	targetAfter, _ := r.counts(r.target)
+	if after != before || targetAfter != targetBefore || r.status(r.plan) != "closed" {
+		t.Fatalf("entries %d -> %d, target %d -> %d, status %s", before, after, targetBefore, targetAfter, r.status(r.plan))
 	}
 }
 
@@ -262,4 +265,46 @@ func TestReverse_EffectiveDateMovesToOpenMonth(t *testing.T) {
 	if err != nil || amount != 123 || eff != "2026-07-01" {
 		t.Fatalf("interest row changed: %d %s %v", amount, eff, err)
 	}
+}
+
+func TestReverse_WithdrawalOnClosedPlan_ReopensAsMatured(t *testing.T) {
+	w := newTakeOutWorld(t, nil)
+	w.mustTakeOut(w.plan, "withdrawals", map[string]any{"amount_agorot": 30000})
+	w.setStatus(w.plan, "matured")
+	w.mustTakeOut(w.plan, "payouts", map[string]any{"amount_agorot": 70000})
+	if w.status(w.plan) != "closed" {
+		t.Fatalf("setup: plan not closed")
+	}
+	w.mustReverse(w.entryID(w.plan, "withdrawal"))
+	if b, _ := w.state(w.plan); b != 30000 || w.status(w.plan) != "matured" {
+		t.Fatalf("balance %d status %s", b, w.status(w.plan))
+	}
+	out := w.mustTakeOut(w.plan, "payouts", map[string]any{"amount_agorot": 30000})
+	if out.BalanceAfter != 0 || out.PlanStatusAfter != "closed" {
+		t.Fatalf("payout %+v", out)
+	}
+}
+
+func TestReverse_PartialPayout_StaysMatured(t *testing.T) {
+	w := newTakeOutWorld(t, nil)
+	w.setStatus(w.plan, "matured")
+	w.mustTakeOut(w.plan, "payouts", map[string]any{"amount_agorot": 40000})
+	w.mustReverse(w.entryID(w.plan, "payout"))
+	if w.status(w.plan) != "matured" {
+		t.Fatalf("status %s", w.status(w.plan))
+	}
+}
+
+func TestReverse_PenaltyAndTaxDirectlyRefused(t *testing.T) {
+	w := newTakeOutWorld(t, nil)
+	w.mustTakeOut(w.plan, "withdrawals", map[string]any{"amount_agorot": 50000})
+	w.expectReverseError(w.entryID(w.plan, "penalty"), http.StatusConflict, httpapi.CodeNotReversible)
+	w.expectReverseError(w.entryID(w.plan, "tax"), http.StatusConflict, httpapi.CodeNotReversible)
+}
+
+func TestReverse_AlreadyReversedRolloverDeposit_ReportsAlreadyReversed(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	r.mustTakeOut(r.plan, "rollovers", r.body(100000, true))
+	r.mustReverse(r.entryID(r.plan, "payout"))
+	r.expectReverseError(r.entryID(r.target, "deposit"), http.StatusConflict, httpapi.CodeAlreadyReversed)
 }
