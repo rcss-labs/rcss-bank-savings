@@ -29,11 +29,11 @@
 }
 
 .kidLink {
-  min-inline-size: 6rem;
+  min-inline-size: 5rem;
 }
 
 .planLink {
-  min-inline-size: 10rem;
+  min-inline-size: 7.5rem;
 }
 
 /* A plan with no note leaves its "Note" pair empty; on phones the label goes with it. */
