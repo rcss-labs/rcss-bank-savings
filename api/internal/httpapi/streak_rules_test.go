@@ -443,10 +443,31 @@ func TestStreakRule_ChangesAreAudited(t *testing.T) {
 	}
 	// A refused change is not audited.
 	var before, after int
-	w.api.DB.QueryRow(`SELECT count(*) FROM audit_log`).Scan(&before)
+	if err := w.api.DB.QueryRow(`SELECT count(*) FROM audit_log`).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
 	w.dad.Do("POST", streakRulesPath, validStreakRule(map[string]any{"months": 0}))
-	w.api.DB.QueryRow(`SELECT count(*) FROM audit_log`).Scan(&after)
+	if err := w.api.DB.QueryRow(`SELECT count(*) FROM audit_log`).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
 	if before != after {
 		t.Errorf("a refused create wrote %d audit rows", after-before)
+	}
+}
+
+func TestStreakRule_DeactivatedKidDoesNotBlockEditingTheRule(t *testing.T) {
+	w := newStreakWorld(t)
+	rule := w.create(t, map[string]any{"applies_to_all": false, "kid_ids": []int64{w.ann, w.ben}})
+	if _, err := w.api.DB.Exec(`UPDATE users SET active = false WHERE id = $1`, w.ben); err != nil {
+		t.Fatal(err)
+	}
+	updated := w.mustPatch(t, rule.ID, map[string]any{"amount_agorot": 3500})
+	if updated.AmountAgorot != 3500 {
+		t.Fatalf("amount = %d, want 3500", updated.AmountAgorot)
+	}
+	// Adding a deactivated kid is still refused.
+	other := w.create(t, map[string]any{"applies_to_all": false, "kid_ids": []int64{w.ann}})
+	if res := w.patch(t, other.ID, map[string]any{"kid_ids": []int64{w.ann, w.ben}}); res.Status != http.StatusBadRequest {
+		t.Fatalf("adding an inactive kid: %d %s", res.Status, res.Body)
 	}
 }

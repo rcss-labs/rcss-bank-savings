@@ -70,7 +70,7 @@ func (r *StreakRules) Create(ctx context.Context, actorID int64, in StreakRuleIn
 		if err := validateStreakRule(&rule); err != nil {
 			return err
 		}
-		if err := checkStreakAmount(ctx, tx.DB(), rule); err != nil {
+		if err := checkStreakAmount(ctx, tx.DB(), rule, rule.KidIDs); err != nil {
 			return err
 		}
 		var err error
@@ -106,7 +106,8 @@ func (r *StreakRules) Update(ctx context.Context, actorID, id int64, patch Strea
 		amountChanged := merged.Amount != current.Amount
 		restart := amountChanged || merged.Months != current.Months
 		if amountChanged || kidsChanged {
-			if err := checkStreakAmount(ctx, q, merged); err != nil {
+			added := slices.DeleteFunc(slices.Clone(merged.KidIDs), func(kid int64) bool { return slices.Contains(current.KidIDs, kid) })
+			if err := checkStreakAmount(ctx, q, merged, added); err != nil {
 				return err
 			}
 		}
@@ -207,16 +208,21 @@ func validateStreakRule(rule *StreakRule) error {
 }
 
 // checkStreakAmount requires the amount to exceed the minimum monthly saving of every kid the rule
-// applies to (all active kids when it applies to all).
-func checkStreakAmount(ctx context.Context, q store.Querier, rule StreakRule) error {
+// applies to (all active kids when it applies to all). Only the kids in added must be active kids;
+// a kid deactivated since the rule was made stays on it and no longer counts.
+func checkStreakAmount(ctx context.Context, q store.Querier, rule StreakRule, added []int64) error {
 	var kids []store.StreakKid
 	var err error
 	if rule.AppliesToAll {
 		kids, err = store.AllActiveKids(ctx, q)
 	} else {
 		kids, err = store.StreakKidsByID(ctx, q, rule.KidIDs)
-		if err == nil && len(kids) != len(rule.KidIDs) {
-			return ErrInvalidInput{"kid_ids must name active kids"}
+		if err == nil {
+			for _, id := range added {
+				if !slices.ContainsFunc(kids, func(k store.StreakKid) bool { return k.ID == id }) {
+					return ErrInvalidInput{"kid_ids must name active kids"}
+				}
+			}
 		}
 	}
 	if err != nil {

@@ -68,8 +68,12 @@ func queryStreakRules(ctx context.Context, q Querier, withBelowMinimum bool, que
 	for i := range rules {
 		byID[rules[i].ID] = &rules[i]
 	}
+	ids := make([]int64, 0, len(rules))
+	for _, r := range rules {
+		ids = append(ids, r.ID)
+	}
 	collect := func(query string, add func(*StreakRule, int64)) error {
-		pairs, err := q.QueryContext(ctx, query)
+		pairs, err := q.QueryContext(ctx, query, ids)
 		if err != nil {
 			return err
 		}
@@ -85,7 +89,7 @@ func queryStreakRules(ctx context.Context, q Querier, withBelowMinimum bool, que
 		}
 		return pairs.Err()
 	}
-	if err := collect(`SELECT rule_id, kid_id FROM streak_rule_kids ORDER BY rule_id, kid_id`,
+	if err := collect(`SELECT rule_id, kid_id FROM streak_rule_kids WHERE rule_id = ANY($1) ORDER BY rule_id, kid_id`,
 		func(r *StreakRule, kid int64) { r.KidIDs = append(r.KidIDs, kid) }); err != nil {
 		return nil, err
 	}
@@ -93,7 +97,7 @@ func queryStreakRules(ctx context.Context, q Querier, withBelowMinimum bool, que
 		if err := collect(`SELECT r.id, u.id FROM streak_rules r
 			JOIN users u ON u.role = 'kid' AND u.active AND u.min_saving_agorot >= r.amount_agorot
 				AND (r.applies_to_all OR EXISTS (SELECT 1 FROM streak_rule_kids k WHERE k.rule_id = r.id AND k.kid_id = u.id))
-			WHERE r.deleted_at IS NULL ORDER BY r.id, u.id`,
+			WHERE r.id = ANY($1) ORDER BY r.id, u.id`,
 			func(r *StreakRule, kid int64) { r.BelowMinimumKidIDs = append(r.BelowMinimumKidIDs, kid) }); err != nil {
 			return nil, err
 		}
@@ -179,22 +183,23 @@ func SoftDeleteStreakRule(ctx context.Context, q Querier, id int64) error {
 	return err
 }
 
-// StreakKidsByID returns the active kids among ids; a missing id means it is not an active kid.
+// StreakKidsByID returns the active kids among ids, in id order.
 func StreakKidsByID(ctx context.Context, q Querier, ids []int64) ([]StreakKid, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, display_name, min_saving_agorot FROM users
+		WHERE id = ANY($1) AND role = 'kid' AND active ORDER BY id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	var out []StreakKid
-	for _, id := range ids {
+	for rows.Next() {
 		var k StreakKid
-		err := q.QueryRowContext(ctx, `SELECT id, display_name, min_saving_agorot FROM users WHERE id = $1 AND role = 'kid' AND active`, id).
-			Scan(&k.ID, &k.DisplayName, &k.MinSavingAgorot)
-		if errors.Is(err, sql.ErrNoRows) {
-			continue
-		}
-		if err != nil {
+		if err := rows.Scan(&k.ID, &k.DisplayName, &k.MinSavingAgorot); err != nil {
 			return nil, err
 		}
 		out = append(out, k)
 	}
-	return out, nil
+	return out, rows.Err()
 }
 
 // AllActiveKids returns every active kid with their minimum saving.
