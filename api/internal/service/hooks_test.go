@@ -26,7 +26,7 @@ func TestRun_CallsAfterRunOnceAfterAllPlans(t *testing.T) {
 	w.addPlan()
 	w.today("2027-07-02")
 	var interestRowsSeen []int
-	w.job.AfterRun = func(context.Context) error {
+	w.job.AfterRun = func(context.Context, service.RunSummary) error {
 		interestRowsSeen = append(interestRowsSeen, countInterestRows(t, w))
 		return nil
 	}
@@ -40,7 +40,7 @@ func TestRun_AfterRunErrorIsReportedNotFatal(t *testing.T) {
 	w := newJobWorld(t)
 	w.today("2027-07-02")
 	boom := errors.New("engine failed")
-	w.job.AfterRun = func(context.Context) error { return boom }
+	w.job.AfterRun = func(context.Context, service.RunSummary) error { return boom }
 	summary, err := w.job.Run(context.Background())
 	if err != nil {
 		t.Fatalf("Run returned %v, want the failure only in the summary", err)
@@ -141,6 +141,17 @@ func TestLedger_AfterChange_CalledAfterCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	cw.expectOneCall(t, "rollover (two plans, one kid)", before)
+
+	// Reversing the rollover touches both plans of the one kid and still tells the kid once.
+	var payout int64
+	if err := cw.api.DB.QueryRow(`SELECT max(id) FROM ledger_entries WHERE kind = 'payout'`).Scan(&payout); err != nil {
+		t.Fatal(err)
+	}
+	before = cw.ledgerRows()
+	if _, err := ledger.Reverse(ctx, cw.dad, service.ReverseInput{EntryID: payout}); err != nil {
+		t.Fatal(err)
+	}
+	cw.expectOneCall(t, "reversal of a rollover (two plans, one kid)", before)
 }
 
 func TestLedger_AfterChange_NotCalledOnDryRunOrFailure(t *testing.T) {
@@ -160,6 +171,18 @@ func TestLedger_AfterChange_NotCalledOnDryRunOrFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := ledger.Reverse(ctx, cw.dad, service.ReverseInput{EntryID: deposit, DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cw.api.DB.Exec(`UPDATE plans SET status = 'matured' WHERE id = $1`, cw.planID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ledger.PayOut(ctx, cw.dad, service.PayOutInput{PlanID: cw.planID, Amount: 100, DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ledger.RollOver(ctx, cw.dad, service.RollOverInput{PlanID: cw.planID, TargetPlanID: cw.target, Amount: 100, ChargeTax: true, DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cw.api.DB.Exec(`UPDATE plans SET status = 'active' WHERE id = $1`, cw.planID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ledger.Withdraw(ctx, cw.dad, service.WithdrawInput{PlanID: cw.planID, Amount: 999999}); !errors.Is(err, service.ErrNegativeBalance) {

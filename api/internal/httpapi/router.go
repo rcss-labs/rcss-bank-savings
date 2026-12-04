@@ -17,8 +17,8 @@ type Deps struct {
 	Plans     *service.Plans
 	Ledger    *service.Ledger
 	Reports   *service.Reports
-	// Reward areas (plan 3). Engine has no routes of its own; it is here so Routes() and the
-	// dependency-coverage test see every collaborator.
+	// Reward areas (plan 3). Engine is in Deps because every reward collaborator lives here;
+	// it contributes no routes.
 	RewardSettings *service.RewardSettings
 	StreakRules    *service.StreakRules
 	Challenges     *service.Challenges
