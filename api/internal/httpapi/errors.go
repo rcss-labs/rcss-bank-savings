@@ -27,6 +27,11 @@ const (
 	CodeNotReversible        = "not_reversible"
 	CodeAlreadyReversed      = "already_reversed"
 	CodePlanTypeNotOffered   = "plan_type_not_offered"
+	CodeNothingToRollOver    = "nothing_to_roll_over"
+	CodeUsernameTaken        = "username_taken"
+	CodeCannotDeactivateSelf = "cannot_deactivate_self"
+	CodeLastParent           = "last_parent"
+	CodePasswordUnchanged    = "password_unchanged"
 	CodeInternal             = "internal"
 )
 

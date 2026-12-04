@@ -51,8 +51,8 @@ func TestUpdateUser_DeactivationWaitsForParentLocksThenRefuses(t *testing.T) {
 	}
 	select {
 	case err := <-done:
-		if !errors.Is(err, service.ErrConflict) {
-			t.Fatalf("second deactivation err = %v, want ErrConflict", err)
+		if !errors.Is(err, service.ErrLastParent) {
+			t.Fatalf("second deactivation err = %v, want ErrLastParent", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("second deactivation never finished")
@@ -169,7 +169,7 @@ func TestUpdateUser_ConcurrentMutualDeactivationLeavesOneParent(t *testing.T) {
 		switch {
 		case err == nil:
 			succeeded++
-		case !errors.Is(err, service.ErrConflict):
+		case !errors.Is(err, service.ErrLastParent):
 			t.Fatalf("unexpected error %v", err)
 		}
 	}

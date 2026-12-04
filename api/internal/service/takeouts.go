@@ -30,6 +30,9 @@ const (
 // ErrPlanLocked is returned when a locked plan is asked for money before maturity.
 var ErrPlanLocked = errors.New("this plan is locked until it matures")
 
+// ErrNothingToRollOver is returned when a rollover would deposit nothing after penalty and tax.
+var ErrNothingToRollOver = errors.New("nothing left to roll over; pay out instead")
+
 // TakeOutResult describes money leaving a plan. Entries are the source plan's rows; for a
 // rollover, RolloverDeposit is the matching deposit in the target plan. On a dry run the
 // entries carry no IDs.
@@ -180,14 +183,15 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 		}
 		state := stateOf(plan, entries)
 		chargeTax := req.chargeTax || !req.rollover
-		split, err := takeout.Split(takeout.Input{
+		splitInput := takeout.Input{
 			Amount: req.amount, Balance: state.Balance, Profit: state.Profit,
 			RecentInterestNet: recentInterestNet(plan, entries),
 			ApplyPenalty:      req.kind == KindWithdrawal && plan.WithdrawalRule == WithdrawalRulePenalty,
 			TaxRateBP:         plan.TaxRateBP, ChargeTax: chargeTax,
-		})
+		}
+		split, err := takeout.Split(splitInput)
 		if errors.Is(err, takeout.ErrAmountExceedsBalance) {
-			return ErrInvalidInput{"amount_agorot exceeds the plan balance"}
+			return ErrNegativeBalance
 		}
 		if err != nil {
 			return err
@@ -195,11 +199,9 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 		// A rollover is marked tax-waived only when the parent skipped a tax that would have been above zero.
 		taxWaived := false
 		if req.rollover && !chargeTax {
-			taxed, err := takeout.Split(takeout.Input{
-				Amount: req.amount, Balance: state.Balance, Profit: state.Profit,
-				RecentInterestNet: recentInterestNet(plan, entries),
-				TaxRateBP:         plan.TaxRateBP, ChargeTax: true,
-			})
+			withTax := splitInput // a copy, so the two splits cannot drift apart
+			withTax.ChargeTax = true
+			taxed, err := takeout.Split(withTax)
 			if err != nil {
 				return err
 			}
@@ -208,7 +210,7 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 		// A withdrawal or payout may leave zero cash (penalty and tax take it all) and is still
 		// recorded; a rollover would deposit nothing, so it is refused.
 		if req.rollover && split.Cash <= 0 {
-			return ErrInvalidInput{"nothing left to roll over; pay out instead"}
+			return ErrNothingToRollOver
 		}
 
 		today := calendar.Today(l.clock, l.loc)
