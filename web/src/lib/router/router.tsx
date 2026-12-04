@@ -5,7 +5,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -33,7 +32,8 @@ function readWindowLocation(): Location {
 }
 
 function focusPageHeading() {
-  const heading = document.querySelector('h1');
+  // Screens render their page <h1> inside <main> even while loading, so it exists at this point.
+  const heading = document.querySelector<HTMLElement>('main h1');
   if (!heading) return;
   if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
   heading.focus({ preventScroll: true });
@@ -48,6 +48,8 @@ export function RouterProvider({ children, initialPath }: { children: ReactNode;
   const navigationCount = useRef(0);
   const [handledCount, setHandledCount] = useState(0);
   const scrollToTop = useRef(false);
+  const locationRef = useRef(location);
+  locationRef.current = location;
 
   useEffect(() => {
     if (inMemory) return;
@@ -64,8 +66,10 @@ export function RouterProvider({ children, initialPath }: { children: ReactNode;
   const navigate = useCallback<Navigate>(
     (to, options) => {
       const next = splitTarget(to);
+      const isCurrent =
+        next.pathname === locationRef.current.pathname && next.search === locationRef.current.search;
       if (!inMemory) {
-        if (options?.replace) window.history.replaceState(null, '', to);
+        if (options?.replace || isCurrent) window.history.replaceState(null, '', to);
         else window.history.pushState(null, '', to);
       }
       scrollToTop.current = true;
@@ -83,10 +87,9 @@ export function RouterProvider({ children, initialPath }: { children: ReactNode;
     focusPageHeading();
   }, [handledCount]);
 
-  const memoLocation = useMemo(() => location, [location]);
   return (
     <NavigateContext.Provider value={navigate}>
-      <LocationContext.Provider value={memoLocation}>{children}</LocationContext.Provider>
+      <LocationContext.Provider value={location}>{children}</LocationContext.Provider>
     </NavigateContext.Provider>
   );
 }

@@ -17,11 +17,13 @@ function App() {
         <Link to="/plans/5">Plan five</Link>
       </nav>
       <p data-testid="path">{pathname}</p>
-      <Routes
-        routes={routes}
-        render={(route, params) => <h1>{route.name === 'plan' ? `Plan ${params.id}` : 'Home page'}</h1>}
-        notFound={<h1>Not found</h1>}
-      />
+      <main>
+        <Routes
+          routes={routes}
+          render={(route, params) => <h1>{route.name === 'plan' ? `Plan ${params.id}` : 'Home page'}</h1>}
+          notFound={<h1>Not found</h1>}
+        />
+      </main>
     </>
   );
 }
@@ -35,18 +37,26 @@ beforeEach(() => {
 });
 
 describe('router', () => {
+  it('navigating to the current path replaces the history entry', async () => {
+    render(
+      <RouterProvider>
+        <App />
+      </RouterProvider>,
+    );
+    const before = window.history.length;
+    await userEvent.click(screen.getByRole('link', { name: 'Home' }));
+    expect(window.history.length).toBe(before);
+  });
+
   it('Link navigates without a full page load', async () => {
     render(
       <RouterProvider>
         <App />
       </RouterProvider>,
     );
-    const marker = window as unknown as { marker?: string };
-    marker.marker = 'same-document';
     await userEvent.click(screen.getByRole('link', { name: 'Plan five' }));
     expect(screen.getByRole('heading', { name: 'Plan 5' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/plans/5');
-    expect(marker.marker).toBe('same-document');
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
   });
 

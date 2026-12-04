@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/errors';
+import { unexpected } from './unexpected';
 
 export interface ActionState<A extends unknown[], T> {
   run(...args: A): Promise<T | undefined>;
@@ -32,8 +33,7 @@ export function useAction<A extends unknown[], T>(run: (...args: A) => Promise<T
     try {
       return await latestRun.current(...args);
     } catch (caught) {
-      if (mounted.current)
-        setError(caught instanceof ApiError ? caught : new ApiError(0, 'unknown', String(caught)));
+      if (mounted.current) setError(caught instanceof ApiError ? caught : unexpected(caught));
       return undefined;
     } finally {
       inFlight.current = false;

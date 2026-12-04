@@ -67,7 +67,7 @@ export type RollOverInput = {
 export const login = (input: { username: string; password: string }) =>
   request<Me>('POST', '/auth/login', { body: input });
 export const logout = () => request<undefined>('POST', '/auth/logout');
-export const getMe = (signal?: AbortSignal) => request<Me>('GET', '/auth/me', withSignal(signal));
+export const getMe = (signal?: AbortSignal) => request<Me>('GET', '/auth/me', signalOption(signal));
 export const changeOwnPassword = (input: { current_password: string; new_password: string }) =>
   request<undefined>('POST', '/me/password', { body: input });
 export const setOwnLanguage = (language: Lang) =>
@@ -75,14 +75,14 @@ export const setOwnLanguage = (language: Lang) =>
 
 // Password policy
 export const getOwnPolicy = (signal?: AbortSignal) =>
-  request<Policy>('GET', '/security/password-policy', withSignal(signal));
+  request<Policy>('GET', '/security/password-policy', signalOption(signal));
 export const listPolicies = (signal?: AbortSignal) =>
-  request<Policy[]>('GET', '/security/password-policies', withSignal(signal));
+  request<Policy[]>('GET', '/security/password-policies', signalOption(signal));
 export const savePolicy = (role: Role, policy: Omit<Policy, 'role'>) =>
   request<Policy>('PUT', `/security/password-policies/${role}`, { body: policy });
 
 // Users
-export const listUsers = (signal?: AbortSignal) => request<User[]>('GET', '/users', withSignal(signal));
+export const listUsers = (signal?: AbortSignal) => request<User[]>('GET', '/users', signalOption(signal));
 export const createUser = (input: UserInput) => request<User>('POST', '/users', { body: input });
 export const updateUser = (id: number, input: UserUpdate) =>
   request<User>('PATCH', `/users/${id}`, { body: input });
@@ -91,9 +91,9 @@ export const resetPassword = (id: number, password: string) =>
 
 // Plan types
 export const listPlanTypes = (signal?: AbortSignal) =>
-  request<PlanType[]>('GET', '/plan-types', withSignal(signal));
+  request<PlanType[]>('GET', '/plan-types', signalOption(signal));
 export const getPlanType = (id: number, signal?: AbortSignal) =>
-  request<PlanType>('GET', `/plan-types/${id}`, withSignal(signal));
+  request<PlanType>('GET', `/plan-types/${id}`, signalOption(signal));
 export const createPlanType = (input: PlanTypeInput) =>
   request<PlanType>('POST', '/plan-types', { body: input });
 export const updatePlanType = (id: number, input: PlanTypeUpdate) =>
@@ -103,26 +103,26 @@ export const updatePlanType = (id: number, input: PlanTypeUpdate) =>
 export const listPlans = (kidId?: number, signal?: AbortSignal) =>
   request<Plan[]>('GET', '/plans', { query: { kid_id: kidId }, ...signalOption(signal) });
 export const getPlan = (id: number, signal?: AbortSignal) =>
-  request<Plan>('GET', `/plans/${id}`, withSignal(signal));
+  request<Plan>('GET', `/plans/${id}`, signalOption(signal));
 export const openPlan = (input: PlanInput, idempotencyKey: string) =>
   request<Plan>('POST', '/plans', { body: input, idempotencyKey });
 export const updatePlan = (id: number, input: PlanUpdate) =>
   request<Plan>('PATCH', `/plans/${id}`, { body: input });
 export const getSummary = (planId: number, signal?: AbortSignal) =>
-  request<PlanSummary>('GET', `/plans/${planId}/summary`, withSignal(signal));
+  request<PlanSummary>('GET', `/plans/${planId}/summary`, signalOption(signal));
 export const listEntries = (planId: number, signal?: AbortSignal) =>
-  request<Entry[]>('GET', `/plans/${planId}/entries`, withSignal(signal));
+  request<Entry[]>('GET', `/plans/${planId}/entries`, signalOption(signal));
 export const getSeries = (planId: number, signal?: AbortSignal) =>
-  request<Series>('GET', `/plans/${planId}/series`, withSignal(signal));
+  request<Series>('GET', `/plans/${planId}/series`, signalOption(signal));
 
 // Reports
-export const getHome = (signal?: AbortSignal) => request<Home>('GET', '/home', withSignal(signal));
+export const getHome = (signal?: AbortSignal) => request<Home>('GET', '/home', signalOption(signal));
 export const getKidHome = (kidId: number, signal?: AbortSignal) =>
-  request<Home>('GET', `/kids/${kidId}/home`, withSignal(signal));
+  request<Home>('GET', `/kids/${kidId}/home`, signalOption(signal));
 export const getOverview = (signal?: AbortSignal) =>
-  request<Overview>('GET', '/overview', withSignal(signal));
+  request<Overview>('GET', '/overview', signalOption(signal));
 export const getLiability = (signal?: AbortSignal) =>
-  request<Liability>('GET', '/liability', withSignal(signal));
+  request<Liability>('GET', '/liability', signalOption(signal));
 
 // Money
 export const deposit = (planId: number, input: DepositInput, mode: MoneyMode) =>
@@ -138,7 +138,4 @@ export const reverse = (entryId: number, input: { note: string }, mode: MoneyMod
 
 function signalOption(signal: AbortSignal | undefined): Signal {
   return signal ? { signal } : {};
-}
-function withSignal(signal: AbortSignal | undefined): Signal {
-  return signalOption(signal);
 }

@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { apiError, mockApi } from '../../test/mockApi';
 import { newIdempotencyKey, onAuthFailure, request } from './client';
+import { deposit } from './endpoints';
 import { ApiError } from './errors';
 
-const nested = (status: number, code: string, extra: object = {}) => ({
-  status,
-  body: { error: { code, message: code }, ...extra },
-});
+const nested = apiError;
 
 describe('request', () => {
   it('GET parses JSON', async () => {
@@ -34,16 +32,11 @@ describe('request', () => {
     expect(error).toMatchObject({ status: 404, code: 'not_found', message: 'not_found' });
   });
 
-  it('accepts the flat error body the mock helper produces', async () => {
-    mockApi({ 'GET /api/v1/plans/1': apiError(409, 'conflict') });
-    await expect(request('GET', '/plans/1')).rejects.toMatchObject({ status: 409, code: 'conflict' });
-  });
-
   it('password_policy_failed carries its rules', async () => {
     mockApi({
       'POST /api/v1/me/password': {
         status: 422,
-        body: { error: { code: 'password_policy_failed', message: 'x' }, rules: ['min_length', 'digit'] },
+        body: { error: { code: 'password_policy_failed', message: 'x', rules: ['min_length', 'digit'] } },
       },
     });
     await expect(request('POST', '/me/password', { body: {} })).rejects.toMatchObject({
@@ -90,6 +83,34 @@ describe('request', () => {
     const a = newIdempotencyKey();
     expect(a).toMatch(/^[0-9a-f-]{36}$/);
     expect(newIdempotencyKey()).not.toBe(a);
+  });
+});
+
+describe('money calls', () => {
+  it('dry-run money calls send dry_run=true and no Idempotency-Key', async () => {
+    const api = mockApi({ 'POST /api/v1/plans/9/deposits': { body: {} } });
+    await deposit(9, { amount_agorot: 1, source: 'external', note: '' }, { dryRun: true });
+    expect(api.calls[0]?.query).toBe('dry_run=true');
+    expect(api.calls[0]?.headers['idempotency-key']).toBeUndefined();
+  });
+
+  it('real money calls send the Idempotency-Key header', async () => {
+    const api = mockApi({ 'POST /api/v1/plans/9/deposits': { body: {} } });
+    await deposit(9, { amount_agorot: 1, source: 'external', note: '' }, { idempotencyKey: 'k-1' });
+    expect(api.calls[0]?.headers['idempotency-key']).toBe('k-1');
+    expect(api.calls[0]?.query).toBe('');
+  });
+});
+
+describe('abort', () => {
+  it('an abort with a custom reason is rethrown untouched', async () => {
+    const controller = new AbortController();
+    const reason = new Error('navigated away');
+    globalThis.fetch = async () => {
+      controller.abort(reason);
+      throw reason;
+    };
+    await expect(request('GET', '/home', { signal: controller.signal })).rejects.toBe(reason);
   });
 });
 

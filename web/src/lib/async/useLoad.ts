@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/errors';
+import { unexpected } from './unexpected';
 
 export interface LoadState<T> {
   status: 'loading' | 'ready' | 'error';
@@ -38,7 +39,7 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>, deps: unkn
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbort(error)) return;
-        const apiError = error instanceof ApiError ? error : new ApiError(0, 'unknown', String(error));
+        const apiError = error instanceof ApiError ? error : unexpected(error);
         setState({ status: 'error', error: apiError });
       });
 

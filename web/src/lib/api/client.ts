@@ -36,25 +36,26 @@ function buildUrl(path: string, query: RequestOptions['query']): string {
   return `/api/v1${path}${queryString ? `?${queryString}` : ''}`;
 }
 
-function isAbort(error: unknown): boolean {
-  return error instanceof DOMException && error.name === 'AbortError';
+function isAbort(error: unknown, signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true || (error instanceof DOMException && error.name === 'AbortError');
 }
 
-async function errorFromResponse(response: Response): Promise<ApiError> {
+async function errorFromResponse(response: Response, signal: AbortSignal | undefined): Promise<ApiError> {
   let parsed: unknown;
   try {
     parsed = await response.json();
-  } catch {
+  } catch (error) {
+    if (isAbort(error, signal)) throw error;
     return new ApiError(response.status, 'unknown', `Unexpected response (${response.status})`);
   }
-  const envelope = parsed as { error?: unknown; code?: unknown; rules?: unknown } | null;
-  // The API wraps the error as {"error":{...}}; a bare {code, message} is accepted too.
-  const inner = (envelope?.error ?? envelope) as { code?: unknown; message?: unknown } | null;
+  const inner = (parsed as { error?: { code?: unknown; message?: unknown; rules?: unknown } } | null)?.error;
   if (!inner || typeof inner.code !== 'string') {
     return new ApiError(response.status, 'unknown', `Unexpected response (${response.status})`);
   }
   const message = typeof inner.message === 'string' ? inner.message : inner.code;
-  const rules = Array.isArray(envelope?.rules) ? (envelope.rules as PolicyRule[]) : undefined;
+  const rules = Array.isArray(inner.rules)
+    ? (inner.rules.filter((rule) => typeof rule === 'string') as PolicyRule[])
+    : undefined;
   return new ApiError(response.status, inner.code as ApiErrorCode, message, rules);
 }
 
@@ -81,12 +82,12 @@ export async function request<T>(method: Method, path: string, options: RequestO
   try {
     response = await fetch(buildUrl(path, options.query), init);
   } catch (error) {
-    if (isAbort(error)) throw error;
+    if (isAbort(error, options.signal)) throw error;
     throw new ApiError(0, 'network', 'The server could not be reached');
   }
 
   if (!response.ok) {
-    const error = await errorFromResponse(response);
+    const error = await errorFromResponse(response, options.signal);
     reportAuthFailure(method, path, error);
     throw error;
   }
@@ -94,7 +95,7 @@ export async function request<T>(method: Method, path: string, options: RequestO
   try {
     return (await response.json()) as T;
   } catch (error) {
-    if (isAbort(error)) throw error;
+    if (isAbort(error, options.signal)) throw error;
     throw new ApiError(response.status, 'unknown', 'The response was not valid JSON');
   }
 }
