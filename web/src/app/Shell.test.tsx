@@ -1,0 +1,149 @@
+import { cleanup, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { Lang } from '@/lib/i18n';
+import { translate } from '@/lib/i18n';
+import { renderApp, TEST_KID, TEST_PARENT } from '@/test/render';
+import { app } from './messages';
+import { navItems } from './nav';
+
+const roles = [
+  { role: 'kid', me: TEST_KID, start: '/', other: '/account' },
+  { role: 'parent', me: TEST_PARENT, start: '/parent', other: '/parent/people' },
+] as const;
+const languages: Lang[] = ['he', 'en'];
+const viewports = ['phone', 'desktop'] as const;
+
+const labelsFor = (role: 'kid' | 'parent', lang: Lang) =>
+  navItems(role)
+    .filter((item) => item.enabled)
+    .map((item) => translate(app, lang, item.labelKey));
+
+/** Waits for the signed-in shell: the loading layout has a `main` too, but no navigation. */
+const ready = (lang: Lang) =>
+  screen.findByRole('navigation', { name: translate(app, lang, 'main_navigation') });
+
+const navigation = (lang: Lang) =>
+  screen.getByRole('navigation', { name: translate(app, lang, 'main_navigation') });
+
+/** The links of the main navigation in order; on phones the More sheet is opened to reach the rest. */
+async function visibleNavigation(
+  user: ReturnType<typeof renderApp>['user'],
+  lang: Lang,
+  viewport: 'phone' | 'desktop',
+) {
+  const nav = navigation(lang);
+  const barLinks = within(nav)
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+  if (viewport === 'desktop') return barLinks;
+  const more = within(nav).queryByRole('button', { name: translate(app, lang, 'more') });
+  if (!more) return barLinks;
+  await user.click(more);
+  return within(nav)
+    .getAllByRole('link')
+    .map((link) => link.textContent);
+}
+
+describe.each(roles)('Shell for a $role', ({ role, me, start, other }) => {
+  describe.each(languages)('in %s', (lang) => {
+    describe.each(viewports)('on a %s', (viewport) => {
+      it("renders the role's navigation items in order", async () => {
+        const { user } = renderApp({ path: start, me, lang, viewport });
+        await ready(lang);
+        expect(await visibleNavigation(user, lang, viewport)).toEqual(labelsFor(role, lang));
+      });
+
+      it('reserved rewards items are not rendered', async () => {
+        const { user } = renderApp({ path: start, me, lang, viewport });
+        await ready(lang);
+        const names = await visibleNavigation(user, lang, viewport);
+        expect(names).not.toContain(translate(app, lang, 'nav_rewards'));
+      });
+
+      it('marks the current item', async () => {
+        const { user } = renderApp({ path: other, me, lang, viewport });
+        await ready(lang);
+        await visibleNavigation(user, lang, viewport);
+        const current = within(navigation(lang))
+          .getAllByRole('link')
+          .filter((link) => link.getAttribute('aria-current') === 'page');
+        const expected = role === 'kid' ? 'nav_account' : 'nav_people';
+        expect(current.map((link) => link.textContent)).toEqual([translate(app, lang, expected)]);
+      });
+    });
+
+    it('the phone and desktop navigation contain the same items', async () => {
+      const first = renderApp({ path: start, me, lang, viewport: 'desktop' });
+      await ready(lang);
+      const desktop = await visibleNavigation(first.user, lang, 'desktop');
+      cleanup();
+      const second = renderApp({ path: start, me, lang, viewport: 'phone' });
+      await ready(lang);
+      const phone = await visibleNavigation(second.user, lang, 'phone');
+      expect(phone).toEqual(desktop);
+    });
+  });
+
+  it('shows the app name, the signed-in name, a skip link and the main landmark', async () => {
+    renderApp({ path: start, me, lang: 'en' });
+    await ready('en');
+    const main = screen.getByRole('main');
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
+    expect(screen.getAllByText('Family Bank').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(new RegExp(me.display_name)).length).toBeGreaterThan(0);
+    expect(within(main).getByRole('heading', { level: 1 })).toBeInTheDocument();
+  });
+});
+
+describe('Shell on a phone', () => {
+  it('keeps three parent items in the bar and the rest behind More', async () => {
+    const { user } = renderApp({ path: '/parent', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
+    await ready('en');
+    const nav = navigation('en');
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Overview', 'Plan types', 'Liability']);
+    const more = within(nav).getByRole('button', { name: 'More' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    expect(within(nav).getByRole('link', { name: 'People' })).toBeInTheDocument();
+  });
+
+  it('marks More as current when the page is inside it, and closes the sheet after navigating', async () => {
+    const { user } = renderApp({ path: '/parent/people', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
+    await ready('en');
+    const more = within(navigation('en')).getByRole('button', { name: 'More' });
+    expect(more).toHaveAttribute('aria-current', 'true');
+    await user.click(more);
+    await user.click(within(navigation('en')).getByRole('link', { name: 'Security' }));
+    expect(await screen.findByRole('heading', { name: 'Security' })).toBeInTheDocument();
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('Escape closes the More sheet and returns focus to the More button', async () => {
+    const { user } = renderApp({ path: '/parent', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
+    await ready('en');
+    const more = within(navigation('en')).getByRole('button', { name: 'More' });
+    await user.click(more);
+    await user.tab();
+    expect(within(navigation('en')).getByRole('link', { name: 'People' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveFocus();
+  });
+
+  it('hides the bottom bar on a money form, where the confirm bar takes its place', async () => {
+    renderApp({ path: '/parent/plans/5/deposit', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
+    expect(await screen.findByRole('heading', { name: 'Deposit' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('keeps the side bar on a money form on desktop', async () => {
+    renderApp({ path: '/parent/plans/5/deposit', me: TEST_PARENT, lang: 'en', viewport: 'desktop' });
+    expect(await screen.findByRole('heading', { name: 'Deposit' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,225 @@
+.shell {
+  min-block-size: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.skip {
+  position: absolute;
+  inset-inline-start: var(--space-2);
+  inset-block-start: var(--space-2);
+  z-index: 20;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+.body {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 3.5rem;
+  padding-inline: var(--space-4);
+  background: var(--color-surface-raised);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.who {
+  margin-inline-start: auto;
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--weight-bold);
+}
+
+.brandMark {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  display: inline-grid;
+  place-items: center;
+  font-size: var(--text-sm);
+}
+
+.main {
+  flex: 1;
+  inline-size: 100%;
+  max-inline-size: var(--content-max);
+  margin-inline: auto;
+  padding: var(--space-4);
+  padding-block-end: calc(var(--bar-height) + var(--space-6));
+}
+
+/* A fixed confirm bar sits where the bottom bar would be, so the content needs room above it. */
+.mainForm {
+  padding-block-end: calc(var(--bar-height) + var(--space-8));
+}
+
+.mainBare {
+  max-inline-size: 28rem;
+  padding-block-end: var(--space-8);
+}
+
+.flash {
+  margin-block-end: var(--space-4);
+}
+
+@media (min-width: 1024px) {
+  .shell {
+    flex-direction: row;
+  }
+
+  .main {
+    padding: var(--space-8);
+    padding-block-end: var(--space-12);
+  }
+}
+
+/* Bottom bar (phones and tablets) */
+.bottomBar {
+  position: fixed;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 5;
+  background: var(--color-surface-raised);
+  border-block-start: 1px solid var(--color-border-strong);
+  block-size: var(--bar-height);
+}
+
+.bottomBar .list {
+  display: flex;
+  block-size: 100%;
+}
+
+.bottomBar .list > li {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+}
+
+.link,
+.moreButton {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: var(--target-min);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  border-block-start: 3px solid transparent;
+}
+
+.link[aria-current="page"],
+.moreButton[aria-current="true"] {
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+  border-block-start-color: var(--color-accent);
+}
+
+.sheet {
+  position: absolute;
+  inset-inline: var(--space-2);
+  inset-block-end: calc(100% + var(--space-2));
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elev-2);
+  padding: var(--space-2);
+}
+
+.sheet .link {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  border-block-start: 0;
+  color: var(--color-text);
+  font-size: var(--text-base);
+}
+
+.sheet .link[aria-current="page"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+}
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  inline-size: var(--sidebar-width);
+  flex: none;
+  padding: var(--space-5) var(--space-3);
+  background: var(--color-surface-raised);
+  border-inline-end: 1px solid var(--color-border);
+  position: sticky;
+  inset-block-start: 0;
+  block-size: 100vh;
+}
+
+.sidebar .list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.sidebar .link {
+  border-block-start: 0;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: var(--space-3);
+  min-block-size: var(--target-min);
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-size: var(--text-base);
+}
+
+.sidebar .link[aria-current="page"] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: var(--weight-bold);
+}
+
+.whoBlock {
+  margin-block-start: auto;
+  padding-inline: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+@media (hover: hover) {
+  .link:hover,
+  .moreButton:hover {
+    color: var(--color-accent);
+  }
+}
