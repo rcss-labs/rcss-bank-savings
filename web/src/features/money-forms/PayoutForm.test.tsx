@@ -125,6 +125,8 @@ describe('PayoutForm', () => {
         'GET /api/v1/plans/7': { body: maturedPlanFixture },
         'GET /api/v1/plans/7/summary': { body: summaryFixture },
         'GET /api/v1/users': { body: usersFixture },
+        'GET /api/v1/plans/7/entries': { body: [] },
+        'GET /api/v1/plans/7/series': { body: { history: [], projection: [] } },
         'POST /api/v1/plans/7/payouts': { body: payoutResultFixture },
       },
     });
@@ -133,6 +135,7 @@ describe('PayoutForm', () => {
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
     expect(await screen.findByText(/Recorded a payout of/, undefined, SLOW)).toHaveTextContent('975.00');
+    expect(screen.getByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
     const real = api.calls.find((call) => call.method === 'POST' && call.query === '');
     expect(real?.body).toEqual({ amount_agorot: 100000, note: 'Handed over' });
     expect(real?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);

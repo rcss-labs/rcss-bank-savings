@@ -214,6 +214,7 @@ describe('ReversalForm', () => {
         'GET /api/v1/plans/7': { body: planFixture },
         'GET /api/v1/plans/7/summary': { body: summaryFixture },
         'GET /api/v1/plans/7/entries': { body: [deposit] },
+        'GET /api/v1/plans/7/series': { body: { history: [], projection: [] } },
         'GET /api/v1/users': { body: usersFixture },
         'POST /api/v1/entries/9/reversal': { body: [reversalOf(deposit)] },
       },
@@ -223,6 +224,7 @@ describe('ReversalForm', () => {
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
     expect(await screen.findByText('The entry was reversed.', undefined, SLOW)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
     const real = api.calls.find((call) => call.method === 'POST' && call.query === '');
     expect(real?.body).toEqual({ note: 'Entered twice' });
     expect(real?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);

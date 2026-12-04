@@ -314,6 +314,8 @@ describe('RolloverForm', () => {
         'GET /api/v1/plans/7/summary': { body: summaryFixture },
         'GET /api/v1/users': { body: usersFixture },
         'GET /api/v1/plans': { body: plansOfTheKid },
+        'GET /api/v1/plans/7/entries': { body: [] },
+        'GET /api/v1/plans/7/series': { body: { history: [], projection: [] } },
         'POST /api/v1/plans/7/rollovers': byChoice,
       },
     });
@@ -325,5 +327,6 @@ describe('RolloverForm', () => {
     expect(
       await screen.findByText(/Moved .*391\.56.* into \u2068Summer\u2069/, undefined, SLOW),
     ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
   });
 });
