@@ -69,8 +69,11 @@ export const EMPTY_TERMS_DRAFT: TermsDraft = {
 /** Percent text without the sign, by string work on basis points. */
 const percentText = (bp: number) => formatPercentBP(bp, 'en').slice(0, -1);
 
-/** Shekel text with two decimals, by integer split of agorot (no division). */
-const amountText = (agorot: number) => `${Math.trunc(agorot / 100)}.${String(agorot % 100).padStart(2, '0')}`;
+/** Shekel text with two decimals, by string work on agorot (no division). */
+const amountText = (agorot: number) => {
+  const digits = String(agorot).padStart(3, '0');
+  return `${digits.slice(0, -2)}.${digits.slice(-2)}`;
+};
 
 export function termsToDraft(terms: Terms): TermsDraft {
   return {

@@ -42,10 +42,21 @@ function RatesCell({ type, t, f }: { type: PlanType; t: T; f: Formatter }) {
   );
 }
 
-function CapLine({ label, agorot, t, f }: { label: string; agorot: number | null; t: T; f: Formatter }) {
+function CapLine({
+  label,
+  noCap,
+  agorot,
+  f,
+}: {
+  label: string;
+  noCap: string;
+  agorot: number | null;
+  f: Formatter;
+}) {
+  if (agorot === null) return <div>{noCap}</div>;
   return (
     <div>
-      {label} {agorot === null ? t('no_cap') : <Money agorot={agorot} format={f.money} tone="plain" />}
+      {label} <Money agorot={agorot} format={f.money} tone="plain" />
     </div>
   );
 }
@@ -126,8 +137,18 @@ export function PlanTypesList() {
       header: t('col_limits'),
       cell: (type) => (
         <>
-          <CapLine label={t('limit_monthly')} agorot={type.monthly_cap_agorot} t={t} f={f} />
-          <CapLine label={t('limit_total')} agorot={type.total_cap_agorot} t={t} f={f} />
+          <CapLine
+            label={t('limit_monthly')}
+            noCap={t('no_monthly_cap_line')}
+            agorot={type.monthly_cap_agorot}
+            f={f}
+          />
+          <CapLine
+            label={t('limit_total')}
+            noCap={t('no_total_cap_line')}
+            agorot={type.total_cap_agorot}
+            f={f}
+          />
         </>
       ),
     },
@@ -153,33 +174,37 @@ export function PlanTypesList() {
   return (
     <Page title={t('title_list')} actions={newButton}>
       <p className={styles.hint}>{t('list_hint')}</p>
-      <DataList
-        caption={t('list_caption')}
-        columns={columns}
-        rows={state.data}
-        rowKey={(type) => type.id}
-        headingLevel={2}
-        actionsHeader={t('actions_header')}
-        rowAction={(type) => (
-          <>
-            <LinkButton
-              variant="secondary"
-              to={paths.parentPlanType(type.id)}
-              aria-label={t('edit_named', { name: type.name })}
-            >
-              {t('edit')}
-            </LinkButton>
-            <Button
-              variant="secondary"
-              aria-label={t(type.offered ? 'stop_offering_named' : 'offer_again_named', { name: type.name })}
-              onClick={() => setConfirming(type)}
-            >
-              {t(type.offered ? 'stop_offering' : 'offer_again')}
-            </Button>
-          </>
-        )}
-        empty={<EmptyState title={t('empty_title')}>{t('empty_hint')}</EmptyState>}
-      />
+      <div className={styles.list}>
+        <DataList
+          caption={t('list_caption')}
+          columns={columns}
+          rows={state.data}
+          rowKey={(type) => type.id}
+          headingLevel={2}
+          actionsHeader={t('actions_header')}
+          rowAction={(type) => (
+            <>
+              <LinkButton
+                variant="secondary"
+                to={paths.parentPlanType(type.id)}
+                aria-label={t('edit_named', { name: type.name })}
+              >
+                {t('edit')}
+              </LinkButton>
+              <Button
+                variant="secondary"
+                aria-label={t(type.offered ? 'stop_offering_named' : 'offer_again_named', {
+                  name: type.name,
+                })}
+                onClick={() => setConfirming(type)}
+              >
+                {t(type.offered ? 'stop_offering' : 'offer_again')}
+              </Button>
+            </>
+          )}
+          empty={<EmptyState title={t('empty_title')}>{t('empty_hint')}</EmptyState>}
+        />
+      </div>
       <Dialog
         open={confirming !== null}
         onClose={closeDialog}

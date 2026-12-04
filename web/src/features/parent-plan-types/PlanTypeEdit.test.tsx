@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PlanType } from '@/lib/api';
 import { apiError } from '@/test/mockApi';
@@ -210,6 +210,62 @@ describe('plan type editor', () => {
     );
     expect(screen.getByText('Choose at least one deposit source.')).toBeInTheDocument();
     expect(posts(api)).toHaveLength(0);
+  });
+
+  it('clears a field error when that field changes and keeps the others', async () => {
+    const { user } = renderEdit('/parent/plan-types/new');
+    await screen.findByRole('heading', { level: 1, name: 'New plan type' });
+    await replaceText(user, 'Plan length (months)', '241');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Enter a name.')).toBeInTheDocument();
+    expect(field('Plan length (months)')).toBeInvalid();
+    expect(field('Regular rate (per year)')).toBeInvalid();
+
+    await user.type(field('Regular rate (per year)'), '4');
+    expect(field('Regular rate (per year)')).not.toBeInvalid();
+    expect(field('Plan length (months)')).toBeInvalid();
+    await user.type(field('Name'), 'A');
+    expect(screen.queryByText('Enter a name.')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['name', 'Name', 100, 'The name must be 1 to 100 characters.'],
+    ['description', 'Description', 1000, 'The description can be at most 1000 characters.'],
+  ] as const)(
+    'the %s limit counts characters: the limit saves, one more is refused',
+    async (_key, label, limit, message) => {
+      const { api, user } = renderEdit('/parent/plan-types/1');
+      api.set('PATCH /api/v1/plan-types/1', { body: goalSaver });
+      await waitFor(() => expect(field('Name')).toHaveValue('Goal saver'));
+      const set = (text: string) => fireEvent.change(field(label), { target: { value: text } });
+
+      // Emoji are two UTF-16 units each; the server counts runes, so must we.
+      set('😀'.repeat(limit + 1));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(posts(api)).toHaveLength(0);
+
+      set('😀'.repeat(limit));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(posts(api)).toHaveLength(1));
+      const body = posts(api)[0]?.body as { name: string; description: string };
+      expect([...body[label === 'Name' ? 'name' : 'description']]).toHaveLength(limit);
+    },
+  );
+
+  it('trims the name before counting it', async () => {
+    const { api, user } = renderEdit('/parent/plan-types/1');
+    api.set('PATCH /api/v1/plan-types/1', { body: goalSaver });
+    await waitFor(() => expect(field('Name')).toHaveValue('Goal saver'));
+    fireEvent.change(field('Name'), { target: { value: ` ${'a'.repeat(100)} ` } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+  });
+
+  it('shows not found for an id that is not a number, without asking the server', async () => {
+    const { api } = renderEdit('/parent/plan-types/abc');
+    expect(await screen.findByRole('heading', { level: 1, name: "We can't find that" })).toBeInTheDocument();
+    expect(api.calls.filter((call) => call.path.includes('plan-types'))).toHaveLength(0);
   });
 
   it('shows the server refusal as a form-level error', async () => {

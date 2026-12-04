@@ -166,6 +166,8 @@ describe('terms form', () => {
     ).toMatchObject({ bonus_rate_bp: 100000, base_rate_bp: 100000, tax_rate_bp: 10000 });
     expect(errorsOf(draftWith({ base_rate_bp: '' }))).toEqual({ base_rate_bp: 'required' });
     expect(errorsOf(draftWith({ tax_rate_bp: '-1' }))).toEqual({ tax_rate_bp: 'not_a_number' });
+    expect(errorsOf(draftWith({ base_rate_bp: '-1' }))).toEqual({ base_rate_bp: 'not_a_number' });
+    expect(errorsOf(draftWith({ bonus_rate_bp: '-0.5' }))).toEqual({ bonus_rate_bp: 'not_a_number' });
     expect(errorsOf(draftWith({ bonus_rate_bp: '4.123' }))).toEqual({ bonus_rate_bp: 'not_a_number' });
   });
 

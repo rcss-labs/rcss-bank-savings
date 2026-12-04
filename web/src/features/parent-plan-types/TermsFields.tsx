@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { Terms, WithdrawalRule } from '@/lib/api';
 import { parseMoney, parsePercentToBP } from '@/lib/format';
 import {
@@ -22,7 +23,10 @@ export type TermsFieldsProps = {
 
 const RULES: WithdrawalRule[] = ['locked', 'penalty', 'free'];
 
-/** Every field of a plan type's terms; the caller owns the draft and validates it with draftToTerms. */
+/**
+ * Every field of a plan type's terms; the caller owns the draft and validates it with draftToTerms.
+ * The group error "at least one source" arrives under `errors.accepts_pocket_money`.
+ */
 export function TermsFields({ draft, onChange, errors, disabledFields = [] }: TermsFieldsProps) {
   const t = useT(planTypesMessages);
   const tTerms = useT(termsCatalog);
@@ -42,11 +46,13 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
     'accepts_external',
     'accepts_rollover',
   ] as const satisfies (keyof Terms)[];
+  const sourcesErrorId = useId();
+  // The "at least one source" error belongs to the group; it is carried by the first source's key.
   const sourcesError = errors.accepts_pocket_money;
 
   return (
     <div className={styles.fields}>
-      <fieldset className={styles.group} aria-describedby={sourcesError ? 'sources-error' : undefined}>
+      <fieldset className={styles.group} aria-describedby={sourcesError ? sourcesErrorId : undefined}>
         <legend className={styles.legend}>{t('sources_legend')}</legend>
         <div className={styles.checks}>
           {sources.map((source) => (
@@ -60,7 +66,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
           ))}
         </div>
         {sourcesError ? (
-          <div id="sources-error" role="alert" className={styles.error}>
+          <div id={sourcesErrorId} role="alert" className={styles.error}>
             <WarningIcon />
             <span>{t(`error_${sourcesError}`)}</span>
           </div>
@@ -109,7 +115,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
         <div className={styles.cap}>
           <Field
             label={label('monthly_cap_agorot')}
-            hint={hint('monthly_cap_agorot')}
+            hint={t('hint_monthly_cap')}
             {...errorOf('monthly_cap_agorot')}
           >
             <MoneyInput
@@ -131,7 +137,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
         <div className={styles.cap}>
           <Field
             label={label('total_cap_agorot')}
-            hint={hint('total_cap_agorot')}
+            hint={t('hint_total_cap')}
             {...errorOf('total_cap_agorot')}
           >
             <MoneyInput
@@ -152,7 +158,11 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
         </div>
       </div>
 
-      <fieldset className={styles.group} disabled={locked('withdrawal_rule')}>
+      <fieldset
+        className={styles.group}
+        disabled={locked('withdrawal_rule')}
+        aria-label={label('withdrawal_rule')}
+      >
         <RadioGroup
           legend={label('withdrawal_rule')}
           value={draft.withdrawal_rule}
@@ -185,7 +195,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
         />
       </Field>
 
-      <fieldset className={styles.group} disabled={locked('is_goal')}>
+      <fieldset className={styles.group} disabled={locked('is_goal')} aria-label={t('kind_legend')}>
         <RadioGroup
           legend={t('kind_legend')}
           value={draft.is_goal ? 'goal' : 'long_term'}

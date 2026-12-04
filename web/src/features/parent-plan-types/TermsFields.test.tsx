@@ -15,11 +15,13 @@ function Harness({
 }) {
   const [draft, setDraft] = useState(EMPTY_TERMS_DRAFT);
   latest = draft;
+  const parsed = draftToTerms(draft);
+  const errors = 'errors' in parsed ? parsed.errors : {};
   return (
     <TermsFields
       draft={draft}
       onChange={setDraft}
-      errors={'errors' in draftToTerms(draft) ? (draftToTerms(draft) as { errors: never }).errors : {}}
+      errors={errors}
       {...(disabledFields ? { disabledFields } : {})}
     />
   );
@@ -34,6 +36,17 @@ describe('TermsFields', () => {
     await user.type(screen.getByLabelText('Regular rate (per year)'), '4.5');
     expect(latest.base_rate_bp).toBe('4.5');
     expect(screen.getByLabelText('Regular rate (per year)')).not.toHaveAccessibleDescription(/Enter a value/);
+  });
+
+  it('does not promise that an empty cap means no limit', () => {
+    renderWithLang(<Harness />, 'en');
+    expect(screen.getByLabelText('Monthly deposit limit')).toHaveAccessibleDescription(
+      'The most that can be deposited each month.',
+    );
+    expect(screen.getByLabelText('Total deposit limit')).toHaveAccessibleDescription(
+      'The most that can be deposited in total.',
+    );
+    expect(document.body.textContent).not.toMatch(/empty means no limit/i);
   });
 
   it('leaves the listed fields read-only', () => {

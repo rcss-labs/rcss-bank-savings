@@ -5,7 +5,7 @@
 
 .name {
   display: inline-block;
-  min-inline-size: 8ch;
+  min-inline-size: 13ch;
 }
 
 .secondary {
@@ -17,4 +17,18 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.tags > * {
+  white-space: nowrap;
+}
+
+/* The page heading already names the table; the caption stays as its accessible name. */
+.list caption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
