@@ -13,6 +13,7 @@ type Deps struct {
 	PlanTypes    *service.PlanTypes
 	Plans        *service.Plans
 	Ledger       *service.Ledger
+	Reports      *service.Reports
 	CookieSecure bool
 }
 
@@ -70,6 +71,14 @@ func NewRouter(db Pinger, deps Deps) http.Handler {
 		mux.Handle("POST /api/v1/plans/{id}/withdrawals", requireAuth(RequireParent(http.HandlerFunc(takeOuts.withdraw))))
 		mux.Handle("POST /api/v1/plans/{id}/payouts", requireAuth(RequireParent(http.HandlerFunc(takeOuts.payOut))))
 		mux.Handle("POST /api/v1/plans/{id}/rollovers", requireAuth(RequireParent(http.HandlerFunc(takeOuts.rollOver))))
+	}
+	if deps.Auth != nil && deps.Reports != nil {
+		reports := reportHandlers{reports: deps.Reports}
+		requireAuth := RequireAuth(deps.Auth)
+		mux.Handle("GET /api/v1/home", requireAuth(http.HandlerFunc(reports.home)))
+		mux.Handle("GET /api/v1/plans/{id}/series", requireAuth(http.HandlerFunc(reports.series)))
+		mux.Handle("GET /api/v1/overview", requireAuth(RequireParent(http.HandlerFunc(reports.overview))))
+		mux.Handle("GET /api/v1/liability", requireAuth(RequireParent(http.HandlerFunc(reports.liability))))
 	}
 	return RequireJSONForWrites(mux)
 }
