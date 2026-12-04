@@ -79,9 +79,14 @@ func serve(cfg config.Config) {
 	}
 	clk := clock.Real{}
 	people := service.NewPeople(store.New(database), clk)
+	loc, err := time.LoadLocation(cfg.Timezone)
+	if err != nil {
+		log.Fatalf("timezone %q: %v", cfg.Timezone, err)
+	}
+	plans := service.NewPlans(store.New(database), clk, loc)
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), CookieSecure: cfg.CookieSecure}),
+		Handler:           httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, CookieSecure: cfg.CookieSecure}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("listening on %s", cfg.ListenAddr)

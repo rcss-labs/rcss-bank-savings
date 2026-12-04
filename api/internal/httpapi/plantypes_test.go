@@ -142,7 +142,21 @@ func TestPlanType_PatchMergesAndRevalidates(t *testing.T) {
 }
 
 func TestPlanType_PatchDoesNotAffectExistingPlans(t *testing.T) {
-	t.Skip("enabled in Task 10: plans do not exist yet")
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", "kid-pass-123")
+	pt := createPlanType(t, dad, validPlanType())
+	plan := openPlan(t, dad, map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Saver"})
+
+	typePath := fmt.Sprintf("/api/v1/plan-types/%d", int64(pt["id"].(float64)))
+	if res := dad.Do("PATCH", typePath, map[string]any{"base_rate_bp": 5000, "tax_rate_bp": 0}); res.Status != 200 {
+		t.Fatalf("patch type: %d %s", res.Status, res.Body)
+	}
+	var got map[string]any
+	dad.Do("GET", planPath(plan), nil).JSON(&got)
+	if got["base_rate_bp"] != float64(1000) || got["tax_rate_bp"] != float64(2500) {
+		t.Fatalf("plan terms changed with its type: %v", got)
+	}
 }
 
 func TestPlanType_KidForbidden(t *testing.T) {
