@@ -27,6 +27,9 @@ type User struct {
 	Active             bool
 	FailedAttempts     int
 	LockedUntil        *time.Time
+	Language           string
+	PocketMoneyAgorot  int64
+	MinSavingAgorot    int64
 }
 
 // NewUser holds the columns needed to insert a user.
@@ -40,13 +43,16 @@ type NewUser struct {
 }
 
 const userColumns = `id, role, username, display_name, password_hash, password_set_at,
-	must_change_password, active, failed_attempts, locked_until`
+	must_change_password, active, failed_attempts, locked_until, language, pocket_money_agorot, min_saving_agorot`
 
-func scanUser(row *sql.Row) (User, error) {
+type rowScanner interface{ Scan(dest ...any) error }
+
+func scanUser(row rowScanner) (User, error) {
 	var u User
 	var locked sql.NullTime
 	err := row.Scan(&u.ID, &u.Role, &u.Username, &u.DisplayName, &u.PasswordHash, &u.PasswordSetAt,
-		&u.MustChangePassword, &u.Active, &u.FailedAttempts, &locked)
+		&u.MustChangePassword, &u.Active, &u.FailedAttempts, &locked,
+		&u.Language, &u.PocketMoneyAgorot, &u.MinSavingAgorot)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}
@@ -71,8 +77,18 @@ func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 }
 
 func (s *Store) InsertUser(ctx context.Context, u NewUser) (int64, error) {
+	return insertUser(ctx, s.db, u)
+}
+
+// queryer is satisfied by both *sql.DB and *sql.Tx.
+type queryer interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func insertUser(ctx context.Context, q queryer, u NewUser) (int64, error) {
 	var id int64
-	err := s.db.QueryRowContext(ctx,
+	err := q.QueryRowContext(ctx,
 		`INSERT INTO users (role, username, display_name, password_hash, password_set_at, must_change_password)
 		 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
 		u.Role, u.Username, u.DisplayName, u.PasswordHash, u.PasswordSetAt, u.MustChangePassword).Scan(&id)
@@ -101,5 +117,87 @@ func (s *Store) RecordFailedAttempt(ctx context.Context, userID int64, maxAttemp
 func (s *Store) ClearFailedAttempts(ctx context.Context, userID int64) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = $1`, userID)
+	return err
+}
+
+// InTx runs fn in a transaction, committing when fn returns nil.
+func (s *Store) InTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// ListUsers returns every user, parents first, then by name.
+func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+userColumns+` FROM users ORDER BY role, lower(display_name), id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var users []User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+// InsertUserTx is InsertUser inside a transaction.
+func InsertUserTx(ctx context.Context, tx *sql.Tx, u NewUser) (int64, error) {
+	return insertUser(ctx, tx, u)
+}
+
+// UserForUpdateTx reads a user and locks the row until the transaction ends.
+func UserForUpdateTx(ctx context.Context, tx *sql.Tx, id int64) (User, error) {
+	return scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1 FOR UPDATE`, id))
+}
+
+// LockActiveParentsTx locks every active parent row (in id order, so concurrent
+// callers cannot deadlock) and returns how many there are.
+func LockActiveParentsTx(ctx context.Context, tx *sql.Tx) (int, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT id FROM users WHERE role = 'parent' AND active ORDER BY id FOR UPDATE`)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		n++
+	}
+	return n, rows.Err()
+}
+
+// UpdateUserSettingsTx writes the administrator-editable columns of u.
+func UpdateUserSettingsTx(ctx context.Context, tx *sql.Tx, u User) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE users SET display_name = $2, language = $3, pocket_money_agorot = $4,
+		        min_saving_agorot = $5, active = $6 WHERE id = $1`,
+		u.ID, u.DisplayName, u.Language, u.PocketMoneyAgorot, u.MinSavingAgorot, u.Active)
+	return err
+}
+
+// SetLanguageTx changes only the display language.
+func SetLanguageTx(ctx context.Context, tx *sql.Tx, id int64, language string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE users SET language = $2 WHERE id = $1`, id, language)
+	return err
+}
+
+// SetPasswordTx stores a new hash, resets lockout state and sets the must-change flag.
+func SetPasswordTx(ctx context.Context, tx *sql.Tx, id int64, hash string, setAt time.Time, mustChange bool) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE users SET password_hash = $2, password_set_at = $3, must_change_password = $4,
+		        failed_attempts = 0, locked_until = NULL WHERE id = $1`,
+		id, hash, setAt, mustChange)
 	return err
 }

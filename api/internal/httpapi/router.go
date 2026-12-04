@@ -9,6 +9,7 @@ import (
 // Deps are the collaborators handlers need.
 type Deps struct {
 	Auth         *service.Auth
+	People       *service.People
 	CookieSecure bool
 }
 
@@ -22,6 +23,21 @@ func NewRouter(db Pinger, deps Deps) http.Handler {
 		mux.HandleFunc("POST /api/v1/auth/login", auth.login)
 		mux.Handle("POST /api/v1/auth/logout", requireAuth(http.HandlerFunc(auth.logout)))
 		mux.Handle("GET /api/v1/auth/me", requireAuth(http.HandlerFunc(auth.me)))
+	}
+
+	if deps.Auth != nil && deps.People != nil {
+		people := peopleHandlers{people: deps.People}
+		requireAuth := RequireAuth(deps.Auth)
+		parentOnly := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) }
+		mux.Handle("GET /api/v1/users", parentOnly(people.list))
+		mux.Handle("POST /api/v1/users", parentOnly(people.create))
+		mux.Handle("PATCH /api/v1/users/{id}", parentOnly(people.update))
+		mux.Handle("POST /api/v1/users/{id}/password", parentOnly(people.resetPassword))
+		mux.Handle("GET /api/v1/security/password-policies", parentOnly(people.listPolicies))
+		mux.Handle("PUT /api/v1/security/password-policies/{role}", parentOnly(people.savePolicy))
+		mux.Handle("POST /api/v1/me/password", requireAuth(http.HandlerFunc(people.changeOwnPassword)))
+		mux.Handle("PATCH /api/v1/me", requireAuth(http.HandlerFunc(people.updateMe)))
+		mux.Handle("GET /api/v1/security/password-policy", requireAuth(http.HandlerFunc(people.ownPolicy)))
 	}
 	return RequireJSONForWrites(mux)
 }
