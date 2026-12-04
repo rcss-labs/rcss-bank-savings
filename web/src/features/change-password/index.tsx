@@ -1,13 +1,23 @@
 import { type FormEvent, useState } from 'react';
 import { useFlash } from '@/app/flash';
+import { app } from '@/app/messages';
 import { paths, startPath } from '@/app/paths';
 import { useMe, useSession } from '@/app/session';
 import { changeOwnPassword, getOwnPolicy, type Policy, type PolicyRule } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
 import { common, errorMessage, errors, policyRuleMessage, useT } from '@/lib/i18n';
 import { useNavigate } from '@/lib/router';
-import { Button, ErrorState, Field, LoadingState, Notice, Page, PasswordInput } from '@/ui';
-import { CheckIcon, CloseIcon } from '@/ui/icons';
+import {
+  Button,
+  CheckIcon,
+  CloseIcon,
+  ErrorState,
+  Field,
+  LoadingState,
+  Notice,
+  Page,
+  PasswordInput,
+} from '@/ui';
 import styles from './change-password.module.css';
 import { changePasswordMessages } from './messages';
 import { applicableRules, ruleIsMet } from './rules';
@@ -47,6 +57,7 @@ function RuleList({
 
 export default function ChangePassword() {
   const t = useT(changePasswordMessages);
+  const tApp = useT(app);
   const tCommon = useT(common);
   const tErrors = useT(errors);
   const me = useMe();
@@ -63,8 +74,8 @@ export default function ChangePassword() {
     await changeOwnPassword({ current_password: values.current, new_password: values.next });
     // The session now says the change is no longer required; if this lookup fails the guard recovers on the next request.
     await refresh().catch(() => undefined);
-    show('password_changed');
-    navigate(startPath(me.role));
+    show(tApp('password_changed'));
+    navigate(startPath(me.role), { replace: true });
   });
   const leave = useAction(signOut);
 
@@ -85,7 +96,11 @@ export default function ChangePassword() {
   const failedRules: PolicyRule[] = failure?.code === 'password_policy_failed' ? (failure.rules ?? []) : [];
 
   const mismatch = values.repeat !== '' && values.repeat !== values.next;
-  const repeatError = mismatch || (submitted && values.next !== values.repeat) ? t('mismatch') : undefined;
+  const repeatError = mismatch
+    ? t('mismatch')
+    : submitted && values.repeat === '' && values.next !== ''
+      ? t('repeat_required')
+      : undefined;
   const currentError =
     submitted && !values.current
       ? t('current_required')

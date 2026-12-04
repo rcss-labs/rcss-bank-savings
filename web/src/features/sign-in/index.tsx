@@ -1,4 +1,4 @@
-import { type FormEvent, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { LanguageSwitch } from '@/app/LanguageSwitch';
 import { useSession } from '@/app/session';
 import { useAction } from '@/lib/async';
@@ -20,15 +20,16 @@ export default function SignIn() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const signedIn = await action.run(username.trim(), password);
-    if (signedIn === undefined && passwordRef.current) {
-      // The session provider replaces this screen on success; on failure the password is retyped, the username stays.
-      setPassword('');
-      passwordRef.current.focus();
-    }
+    await action.run(username.trim(), password);
   };
 
+  // A failed attempt keeps the username and asks for the password again. On success this screen is replaced.
   const failure = action.error;
+  useEffect(() => {
+    if (!failure) return;
+    setPassword('');
+    passwordRef.current?.focus();
+  }, [failure]);
 
   return (
     <div className={styles.screen}>

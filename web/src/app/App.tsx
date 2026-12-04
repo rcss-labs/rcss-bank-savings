@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import NotFound from '@/features/not-found';
-import { type Lang, LanguageProvider, useT } from '@/lib/i18n';
+import { common, errorMessage, errors, type Lang, LanguageProvider, useT } from '@/lib/i18n';
 import { RouterProvider, useLocation, useNavigate } from '@/lib/router';
-import { LinkContext, LoadingState } from '@/ui';
+import { ErrorState, LinkContext, LoadingState } from '@/ui';
 import { AppLink } from './AppLink';
 import { FlashProvider } from './flash';
 import { findRoute, redirectFor } from './guard';
@@ -13,10 +13,12 @@ import { SessionProvider, useSession } from './session';
 
 /** Decides what the visitor may see at the current path, then lays the page out. */
 function Gate() {
-  const { status, me } = useSession();
+  const { status, me, error, retry } = useSession();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const t = useT(app);
+  const tCommon = useT(common);
+  const tErrors = useT(errors);
 
   const found = findRoute(pathname);
   const redirect = redirectFor({ status, me, pathname, search, route: found?.route ?? null });
@@ -24,6 +26,19 @@ function Gate() {
   useEffect(() => {
     if (redirect) navigate(redirect, { replace: true });
   }, [redirect, navigate]);
+
+  if (status === 'unavailable' && error) {
+    return (
+      <BareShell>
+        <ErrorState
+          title={t('load_failed')}
+          detail={errorMessage(tErrors, error)}
+          onRetry={retry}
+          retryLabel={tCommon('retry')}
+        />
+      </BareShell>
+    );
+  }
 
   if (status === 'loading' || redirect) {
     return (

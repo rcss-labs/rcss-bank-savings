@@ -82,6 +82,8 @@ export function renderScreen(
     status: 'signed-in',
     me: options.me ?? TEST_PARENT,
     notice: null,
+    error: null,
+    retry: () => {},
     signIn: async () => {},
     signOut: async () => {},
     refresh: async () => {},

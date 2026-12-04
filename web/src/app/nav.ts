@@ -57,6 +57,7 @@ export function navItems(role: Role): NavItem[] {
 // Pages that belong to a section without living under its own path.
 const SECTION_PREFIXES: Record<string, string[]> = {
   home: ['/plans/'],
+  account: ['/change-password'],
   overview: ['/parent/kids/', '/parent/plans/', '/parent/open-plan'],
 };
 

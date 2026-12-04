@@ -87,6 +87,20 @@ describe('change-password', () => {
     expect(api.calls.some((call) => call.path === '/api/v1/me/password')).toBe(false);
   });
 
+  it('asks to repeat the new password when the repeat field is empty', async () => {
+    const { user, api } = renderApp({
+      path: '/change-password',
+      me: TEST_PARENT,
+      lang: 'en',
+      api: policyRoute(policy),
+    });
+    await fillPasswords(user, { current: 'old-password', next: 'kayak2026x' });
+    await user.click(screen.getByRole('button', { name: 'Save password' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Repeat the new password');
+    expect(screen.queryByText('The two passwords do not match')).not.toBeInTheDocument();
+    expect(api.calls.some((call) => call.path === '/api/v1/me/password')).toBe(false);
+  });
+
   it('asks for the current password before sending', async () => {
     const { user, api } = renderApp({
       path: '/change-password',

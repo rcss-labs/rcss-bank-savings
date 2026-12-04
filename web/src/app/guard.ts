@@ -22,7 +22,7 @@ export function safeNext(search: string, role: Me['role']): string | null {
 }
 
 type GuardInput = {
-  status: 'loading' | 'signed-out' | 'signed-in';
+  status: 'loading' | 'signed-out' | 'signed-in' | 'unavailable';
   me: Me | null;
   pathname: string;
   search: string;
@@ -31,7 +31,7 @@ type GuardInput = {
 
 /** Where this visitor must go instead of the page they asked for, or null when they may stay. */
 export function redirectFor({ status, me, pathname, search, route }: GuardInput): string | null {
-  if (status === 'loading') return null;
+  if (status === 'loading' || status === 'unavailable') return null;
   if (status === 'signed-out' || !me) {
     return route?.access === 'public' ? null : paths.signIn(`${pathname}${search}`);
   }

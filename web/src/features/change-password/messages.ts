@@ -17,6 +17,7 @@ export const changePasswordMessages = defineMessages({
     kid_keyboard_note:
       'הסיסמה חייבת לכלול אות קטנה באנגלית, גם אם בדרך כלל מקלידים בעברית. כדי להקליד אותה צריך לעבור למקלדת האנגלית.',
     mismatch: 'הסיסמאות אינן זהות',
+    repeat_required: 'צריך להקליד את הסיסמה החדשה פעם נוספת',
     current_required: 'צריך להקליד את הסיסמה הנוכחית',
     new_required: 'צריך להקליד סיסמה חדשה',
     current_wrong: 'הסיסמה הנוכחית שגויה.',
@@ -39,6 +40,7 @@ export const changePasswordMessages = defineMessages({
     kid_keyboard_note:
       'The password must include a lowercase English letter, even if you usually type in Hebrew. Switch to the English keyboard to type it.',
     mismatch: 'The two passwords do not match',
+    repeat_required: 'Repeat the new password',
     current_required: 'Enter your current password',
     new_required: 'Enter a new password',
     current_wrong: 'The current password is wrong.',

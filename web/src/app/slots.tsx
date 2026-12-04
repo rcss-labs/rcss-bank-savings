@@ -1,24 +1,32 @@
 import type { ComponentType } from 'react';
+import type { Liability, Overview, Plan, PlanSummary } from '@/lib/api';
 
-export type SlotName =
-  | 'kid-home-strip'
-  | 'kid-plan-extras'
-  | 'parent-overview-extras'
-  | 'parent-liability-extras'
-  | 'parent-plan-actions';
+/** The props each reserved area passes to the component registered for it. */
+export type SlotProps = {
+  'kid-home-strip': Record<string, never>;
+  'kid-plan-extras': { plan: Plan; summary: PlanSummary };
+  'parent-overview-extras': { overview: Overview };
+  'parent-liability-extras': { liability: Liability };
+  'parent-plan-actions': { plan: Plan; summary: PlanSummary };
+};
+
+export type SlotName = keyof SlotProps;
 
 const registry = new Map<SlotName, ComponentType<never>>();
 
-/** Plan 3 fills a reserved area by registering a component under the area's name. */
-export function registerSlot<P>(name: SlotName, component: ComponentType<P>): void {
+/**
+ * Plan 3 fills a reserved area by registering a component under the area's name. Registration happens
+ * at import time, before the first render: plan 3 does it in app/rewards.ts, imported from main.tsx.
+ */
+export function registerSlot<N extends SlotName>(name: N, component: ComponentType<SlotProps[N]>): void {
   registry.set(name, component as ComponentType<never>);
 }
 
-/** Renders the component registered for `name` with `props`, or nothing. */
-export function Slot<P>({ name, props }: { name: SlotName; props: P }) {
-  const Registered = registry.get(name) as ComponentType<P> | undefined;
+/** Renders the component registered for `name` with `props`; an unregistered slot renders nothing. */
+export function Slot<N extends SlotName>({ name, props }: { name: N; props: SlotProps[N] }) {
+  const Registered = registry.get(name) as ComponentType<SlotProps[N]> | undefined;
   if (!Registered) return null;
-  return <Registered {...(props as P & React.JSX.IntrinsicAttributes)} />;
+  return <Registered {...props} />;
 }
 
 /** For tests: forget every registration. */

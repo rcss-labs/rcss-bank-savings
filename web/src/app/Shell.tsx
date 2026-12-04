@@ -43,6 +43,7 @@ function BottomBar({ items, pathname }: { items: NavItem[]; pathname: string }) 
   const [open, setOpen] = useState(false);
   const sheetId = useId();
   const navRef = useRef<HTMLElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const hasMore = items.length > BAR_CAPACITY;
   const barItems = hasMore ? items.slice(0, BAR_ITEMS_WITH_MORE) : items;
   const moreItems = hasMore ? items.slice(BAR_ITEMS_WITH_MORE) : [];
@@ -67,7 +68,10 @@ function BottomBar({ items, pathname }: { items: NavItem[]; pathname: string }) 
       className={styles.bottomBar}
       aria-label={t('main_navigation')}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') setOpen(false);
+        if (event.key === 'Escape' && open) {
+          setOpen(false);
+          moreRef.current?.focus();
+        }
       }}
     >
       <ul className={styles.list}>
@@ -75,6 +79,7 @@ function BottomBar({ items, pathname }: { items: NavItem[]; pathname: string }) 
         {hasMore ? (
           <li>
             <button
+              ref={moreRef}
               type="button"
               className={styles.moreButton}
               aria-expanded={open}
@@ -142,7 +147,7 @@ export function Shell({ children, formPage = false }: { children: ReactNode; for
         >
           {flash ? (
             <Notice tone="success" className={styles.flash}>
-              {t(flash.key)}
+              {flash.message}
             </Notice>
           ) : null}
           {children}

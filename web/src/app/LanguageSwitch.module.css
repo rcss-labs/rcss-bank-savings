@@ -1,4 +1,5 @@
 .group {
+  align-self: flex-start;
   display: inline-flex;
   margin: 0;
   padding: 0;

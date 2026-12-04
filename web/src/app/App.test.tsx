@@ -42,6 +42,26 @@ describe('App', () => {
     expect(screen.queryByRole('status', { busy: true })).not.toBeInTheDocument();
   });
 
+  it('a server that cannot be reached at start-up shows a retryable error, not sign-in', async () => {
+    let reachable = false;
+    const { user } = renderApp({
+      path: '/',
+      lang: 'en',
+      api: { 'GET /api/v1/auth/me': () => (reachable ? { body: TEST_KID } : 'network-error') },
+    });
+    expect(await screen.findByText('We could not load this')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument();
+    reachable = true;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+  });
+
+  it('a server error at start-up is retryable too', async () => {
+    renderApp({ path: '/', lang: 'en', api: { 'GET /api/v1/auth/me': apiError(503, 'internal') } });
+    expect(await screen.findByText('We could not load this')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
   it('a signed-out visit to a protected path lands on sign-in with next', async () => {
     const { user } = renderApp({
       path: '/parent/people',
@@ -52,7 +72,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'People' })).toBeInTheDocument();
   });
 
-  it('a kid lands on the kid home and cannot open /parent', async () => {
+  it('a kid lands on the kid home', async () => {
     renderApp({ path: '/', me: TEST_KID, lang: 'en' });
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
   });
@@ -63,7 +83,7 @@ describe('App', () => {
     expect(screen.queryByRole('heading', { name: 'People' })).not.toBeInTheDocument();
   });
 
-  it('a parent lands on the overview and cannot open the kid home', async () => {
+  it('a parent lands on the overview', async () => {
     renderApp({ path: '/parent', me: TEST_PARENT, lang: 'en' });
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
   });

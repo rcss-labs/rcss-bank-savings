@@ -123,6 +123,18 @@ describe('Shell on a phone', () => {
     expect(more).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('Escape closes the More sheet and returns focus to the More button', async () => {
+    const { user } = renderApp({ path: '/parent', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
+    await ready('en');
+    const more = within(navigation('en')).getByRole('button', { name: 'More' });
+    await user.click(more);
+    await user.tab();
+    expect(within(navigation('en')).getByRole('link', { name: 'People' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveFocus();
+  });
+
   it('hides the bottom bar on a money form, where the confirm bar takes its place', async () => {
     renderApp({ path: '/parent/plans/5/deposit', me: TEST_PARENT, lang: 'en', viewport: 'phone' });
     expect(await screen.findByRole('heading', { name: 'Deposit' })).toBeInTheDocument();
