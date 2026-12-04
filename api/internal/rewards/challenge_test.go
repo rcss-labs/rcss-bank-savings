@@ -83,12 +83,20 @@ func TestEvaluateChallenge(t *testing.T) {
 			[]rewards.Plan{active(1, deposit(t, "2026-05-01", "pocket_money", 4999))}, "2026-07-01", rewards.OutcomeFailed},
 		{"balance is still open on the end date", period("balance_at_least", 5000, "", 1),
 			[]rewards.Plan{active(1, deposit(t, "2026-05-01", "pocket_money", 5000))}, "2026-06-30", rewards.OutcomeOpen},
-		{"balance across active and matured plans, closed ignored", period("balance_at_least", 5000, "", 0),
+		{"balance summed across all plans", period("balance_at_least", 5000, "", 0),
 			[]rewards.Plan{
 				active(1, deposit(t, "2026-05-01", "pocket_money", 2000)),
 				{ID: 2, Status: "matured", Entries: []rewards.Entry{deposit(t, "2026-05-01", "pocket_money", 3000)}},
 				{ID: 3, Status: "closed", Entries: []rewards.Entry{deposit(t, "2026-05-01", "pocket_money", 9000)}},
 			}, "2026-07-01", rewards.OutcomeCompleted},
+		{"all-plans balance counts a plan closed after the end date", period("balance_at_least", 5000, "", 0),
+			[]rewards.Plan{{ID: 1, Status: "closed", Entries: []rewards.Entry{deposit(t, "2026-05-01", "pocket_money", 5000), {Kind: "payout", Amount: -5000, Date: day(t, "2026-07-05"), Live: true}}}}, "2026-07-10", rewards.OutcomeCompleted},
+		{"goal reached mid-period then withdrawn", period("goal_reached", 0, "", 1),
+			[]rewards.Plan{goalPlan(deposit(t, "2026-06-10", "pocket_money", 10000), withdrawal(t, "2026-06-20", 5000, true))}, "2026-06-25", rewards.OutcomeCompleted},
+		{"goal reached on the start date", period("goal_reached", 0, "", 1),
+			[]rewards.Plan{goalPlan(deposit(t, "2026-05-01", "pocket_money", 10000))}, "2026-06-01", rewards.OutcomeCompleted},
+		{"goal challenge without a plan fails after the end", period("goal_reached", 0, "", 0),
+			[]rewards.Plan{goalPlan()}, "2026-07-01", rewards.OutcomeFailed},
 		{"parent decides stays open long after the end", period("parent_decides", 0, "", 0),
 			[]rewards.Plan{active(1)}, "2027-06-30", rewards.OutcomeOpen},
 		{"deposit challenge before its start", period("deposit_total", 3000, "", 0),
@@ -139,5 +147,19 @@ func TestBalanceOn(t *testing.T) {
 	}}
 	if got := rewards.BalanceOn(p, day(t, "2026-06-10")); got != 600 {
 		t.Fatalf("got %d, want 600", got)
+	}
+}
+
+func TestEvaluateChallenge_GoalAndBalanceCurrentTarget(t *testing.T) {
+	goal := money.Agorot(10000)
+	p := rewards.Plan{ID: 1, Status: "active", IsGoal: true, GoalAmount: &goal, Entries: []rewards.Entry{deposit(t, "2026-05-01", "pocket_money", 4000)}}
+	start, end := day(t, "2026-06-01"), day(t, "2026-06-30")
+	g := rewards.EvaluateChallenge(rewards.Challenge{Kind: "goal_reached", StartsOn: start, EndsOn: end, PlanID: 1}, []rewards.Plan{p}, day(t, "2026-06-10"))
+	if g.Current != 4000 || g.Target != 10000 {
+		t.Fatalf("goal: got %d / %d, want 4000 / 10000", g.Current, g.Target)
+	}
+	b := rewards.EvaluateChallenge(rewards.Challenge{Kind: "balance_at_least", StartsOn: start, EndsOn: end, Amount: 5000, PlanID: 1}, []rewards.Plan{p}, day(t, "2026-06-10"))
+	if b.Current != 4000 || b.Target != 5000 {
+		t.Fatalf("balance: got %d / %d, want 4000 / 5000", b.Current, b.Target)
 	}
 }

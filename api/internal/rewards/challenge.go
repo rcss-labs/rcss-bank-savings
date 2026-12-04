@@ -44,7 +44,6 @@ type ChallengeStatus struct {
 const (
 	kindWithdrawal = "withdrawal"
 	statusActive   = "active"
-	statusMatured  = "matured"
 )
 
 // BalanceOn is the plan's balance after every entry dated on or before day.
@@ -91,14 +90,18 @@ func EvaluateChallenge(c Challenge, plans []Plan, today calendar.Date) Challenge
 		status.Current = DepositsNet(plans, c.StartsOn, upTo, c.Source, c.PlanID)
 		status.Outcome = decideByReaching(started, ended, status.Current >= status.Target)
 	case ChallengeGoalReached:
+		// A goal challenge names a plan with a goal; creation is validated
+		// elsewhere, so a missing one simply cannot be reached and fails at the end.
+		reached := false
 		for _, plan := range plans {
 			if plan.ID != c.PlanID || plan.GoalAmount == nil {
 				continue
 			}
 			status.Target = *plan.GoalAmount
 			status.Current = BalanceOn(plan, upTo)
-			status.Outcome = decideByReaching(started, ended, status.Current >= status.Target)
+			reached = started && goalReachedBetween(plan, c.StartsOn, upTo)
 		}
+		status.Outcome = decideByReaching(started, ended, reached)
 	case ChallengeNoWithdrawals:
 		if started && hasLiveWithdrawal(plans, c) {
 			status.Outcome = OutcomeFailed
@@ -145,15 +148,27 @@ func hasLiveWithdrawal(plans []Plan, c Challenge) bool {
 	return false
 }
 
-// heldBalance sums the named plan, or every active and matured plan.
+// goalReachedBetween reports whether the balance met the goal on any day in
+// [from, to]. The balance only changes on entry dates, so checking the first
+// day and each entry date in range is enough.
+func goalReachedBetween(plan Plan, from, to calendar.Date) bool {
+	if BalanceOn(plan, from) >= *plan.GoalAmount {
+		return true
+	}
+	for _, entry := range plan.Entries {
+		if inRange(entry.Date, from, to) && BalanceOn(plan, entry.Date) >= *plan.GoalAmount {
+			return true
+		}
+	}
+	return false
+}
+
+// heldBalance sums the named plan, or every plan. A plan's balance on the day
+// is what counts, so a plan closed after the day still holds its money then.
 func heldBalance(plans []Plan, planID int64, day calendar.Date) money.Agorot {
 	var total money.Agorot
 	for _, plan := range plans {
-		if planID != 0 {
-			if plan.ID == planID {
-				total += BalanceOn(plan, day)
-			}
-		} else if plan.Status == statusActive || plan.Status == statusMatured {
+		if planID == 0 || plan.ID == planID {
 			total += BalanceOn(plan, day)
 		}
 	}
