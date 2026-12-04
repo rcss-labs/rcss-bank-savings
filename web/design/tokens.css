@@ -1,0 +1,97 @@
+/*
+  Family Bank design tokens (light mode only).
+  Task 12 copies this file to web/src/styles/tokens.css unchanged.
+  Contrast ratios are stated in direction.md.
+*/
+:root {
+  /* Typeface: one variable family covering Hebrew and Latin. Bundled by the
+     app; the mockups name it and fall back to system fonts. */
+  --font-sans: "Heebo", system-ui, -apple-system, "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+  --font-features-figures: "tnum" 1, "lnum" 1;
+
+  /* Type scale (rem; root is 16px) */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-md: 1.125rem;
+  --text-lg: 1.375rem;
+  --text-xl: 1.75rem;
+  --text-display: 2.5rem;
+  --leading-tight: 1.2;
+  --leading-normal: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;
+
+  /* Spacing scale (4px base) */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Radii */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-full: 999px;
+
+  /* Elevation: borders first, shadow only for things that float */
+  --elev-0: none;
+  --elev-1: 0 1px 2px rgb(28 36 33 / 0.08);
+  --elev-2: 0 8px 24px rgb(28 36 33 / 0.16);
+
+  /* Touch target */
+  --target-min: 2.75rem; /* 44px */
+
+  /* Layout */
+  --bp-phone-max: 719px;
+  --bp-desktop-min: 1024px;
+  --sidebar-width: 15rem;
+  --content-max: 72rem;
+  --bar-height: 4.25rem;
+
+  /* Colour: surfaces */
+  --color-surface: #f5f2eb;        /* page */
+  --color-surface-raised: #ffffff; /* cards, inputs, sheets */
+  --color-surface-sunken: #ece7db; /* wells, table header, disabled fill */
+
+  /* Colour: text */
+  --color-text: #1c2421;
+  --color-muted: #566059;
+  --color-disabled: #8e948d;       /* disabled text only, exempt from 4.5:1 */
+  --color-on-accent: #ffffff;
+
+  /* Colour: lines */
+  --color-border: #d8d2c4;         /* decorative dividers */
+  --color-border-strong: #7d847c;  /* control outlines, 3:1 on white */
+
+  /* Colour: accent and status */
+  --color-accent: #174a63;
+  --color-accent-soft: #dde9ef;
+  --color-positive: #1b6b3a;
+  --color-positive-soft: #e1f0e5;
+  --color-negative: #a3302b;
+  --color-negative-soft: #f8e4e1;
+  --color-warning: #7a4f00;
+  --color-warning-soft: #fbefd0;
+  --color-focus: #9a5200;
+
+  /* Focus ring */
+  --focus-ring: 3px solid var(--color-focus);
+  --focus-offset: 2px;
+
+  /* Motion: short and optional */
+  --duration-fast: 120ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+  }
+}
