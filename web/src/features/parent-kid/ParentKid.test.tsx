@@ -181,6 +181,7 @@ describe('parent kid screen', () => {
     renderKid();
     await loaded();
     expect(screen.queryByRole('link', { name: 'Old camera' })).toBeNull();
+    expect(screen.getAllByRole('heading', { name: 'Closed plans' })).toHaveLength(1);
     const closed = screen.getByRole('table', { name: 'Closed plans' });
     expect(within(closed).getByText('Old camera')).toBeInTheDocument();
     expect(closed).toHaveTextContent(formatDate('2026-03-01', 'en'));
@@ -202,6 +203,30 @@ describe('parent kid screen', () => {
     expect(patches(api)[0]?.body).toEqual({ pocket_money_agorot: 15000 });
     expect(await screen.findByText('Settings saved.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+  });
+
+  it('refuses a blank or too long name and an empty amount before sending', async () => {
+    const { api, user } = renderKid();
+    await loaded();
+    const name = screen.getByLabelText('Display name');
+    const save = screen.getByRole('button', { name: 'Save settings' });
+
+    await user.clear(name);
+    await user.type(name, '   ');
+    await user.click(save);
+    expect(await screen.findByText(t('en', 'error_name'))).toBeInTheDocument();
+
+    await user.clear(name);
+    await user.type(name, 'a'.repeat(101));
+    await user.click(save);
+    expect(screen.getByText(t('en', 'error_name'))).toBeInTheDocument();
+
+    await user.clear(name);
+    await user.type(name, 'Noa');
+    await user.clear(screen.getByLabelText('Monthly pocket money'));
+    await user.click(save);
+    expect(await screen.findByText(t('en', 'error_amount'))).toBeInTheDocument();
+    expect(patches(api)).toHaveLength(0);
   });
 
   it('refuses a minimum above the pocket money before sending', async () => {

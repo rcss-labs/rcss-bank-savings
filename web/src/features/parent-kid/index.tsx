@@ -41,10 +41,10 @@ import {
   TextInput,
   UserText,
 } from '@/ui';
+import { applicableRules } from '../change-password/rules';
 import NotFound from '../not-found';
 import { parentKidMessages } from './messages';
 import styles from './ParentKid.module.css';
-import { applicableRules } from './rules';
 
 type Loaded = { kid: User; home: Home; closedPlans: Plan[]; kidPolicy: Policy };
 
@@ -109,6 +109,11 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
     setKid(await updateUser(kid.id, { active: !kid.active }));
     setConfirmingActive(false);
   });
+
+  const closeConfirm = () => {
+    setConfirmingActive(false);
+    toggleActive.reset();
+  };
 
   return (
     <Page
@@ -197,15 +202,12 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
 
       <Dialog
         open={confirmingActive}
-        onClose={() => {
-          setConfirmingActive(false);
-          toggleActive.reset();
-        }}
+        onClose={closeConfirm}
         title={t(kid.active ? 'deactivate_title' : 'reactivate_title', { name: kid.display_name })}
         closeLabel={t('close')}
         footer={
           <ConfirmBar>
-            <Button variant="quiet" onClick={() => setConfirmingActive(false)}>
+            <Button variant="quiet" onClick={closeConfirm}>
               {t('cancel')}
             </Button>
             <Button
@@ -312,6 +314,7 @@ function ClosedPlans({ plans, f }: { plans: Plan[]; f: Formatter }) {
       rowKey={(plan) => plan.id}
       caption={t('closed_caption')}
       headingLevel={3}
+      className={styles.closedTable}
     />
   );
 }
