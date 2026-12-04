@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode } from 'react';
-import { getPlan, getSummary, listUsers, type Plan, type PlanSummary } from '@/lib/api';
+import { type ApiError, getPlan, getSummary, listUsers, type Plan, type PlanSummary } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { errorMessage, errors, useT } from '@/lib/i18n';
@@ -35,6 +35,12 @@ export type MoneyFormLayoutProps = {
   confirmLabel: string;
   onConfirm(): void;
   cancelTo: string;
+  /** Replaces the preview heading, for a form whose preview is about one chosen outcome. */
+  previewTitle?: string;
+  /** A line about this preview (for example "this closes the plan"), shown above the standing note. */
+  previewNote?: string | undefined;
+  /** Words for particular error codes in place of the catalog's, where the form can say more. */
+  errorTexts?: Partial<Record<string, string>>;
 };
 
 /** Failures where it is not certain whether the request was recorded. */
@@ -53,6 +59,9 @@ export function MoneyFormLayout({
   confirmLabel,
   onConfirm,
   cancelTo,
+  previewTitle,
+  previewNote,
+  errorTexts,
 }: MoneyFormLayoutProps) {
   const t = useT(moneyFormMessages);
   const tCommon = useT(common);
@@ -68,10 +77,11 @@ export function MoneyFormLayout({
   const commitError = form.confirmError;
   // A refusal already shown inside the preview is not repeated under it.
   const showCommitError = commitError && commitError.code !== previewError?.code;
+  const textOf = (error: ApiError) => errorTexts?.[error.code] ?? errorMessage(tErrors, error);
   const commitText = commitError
     ? UNCERTAIN_CODES.has(commitError.code)
       ? t('check_entries')
-      : errorMessage(tErrors, commitError)
+      : textOf(commitError)
     : '';
 
   return (
@@ -95,10 +105,12 @@ export function MoneyFormLayout({
               rows={rows}
               status={form.preview.status}
               emptyText={emptyText}
+              {...(previewTitle ? { title: previewTitle } : {})}
+              {...(previewNote ? { extraNote: previewNote } : {})}
               {...(previewError
                 ? {
                     error: {
-                      message: errorMessage(tErrors, previewError),
+                      message: textOf(previewError),
                       ...(RETRYABLE_CODES.has(previewError.code) ? { retry: form.retryPreview } : {}),
                     },
                   }
