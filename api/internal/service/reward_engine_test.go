@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/calendar"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
@@ -519,5 +520,156 @@ func TestEngine_ReversalDatedNextMonthDoesNotReopenAClosedMonth(t *testing.T) {
 	rows := w.kidMonths()
 	if len(rows) != 2 || rows[0] != (monthRow{"2027-06-01", 3000}) || rows[1] != (monthRow{"2027-07-01", 0}) {
 		t.Fatalf("kid_months = %+v, want June kept at 3000 and July lowered to 0 by the reversal dated in July", rows)
+	}
+}
+
+func TestEngine_InactiveKid_ClosesMonthsWithoutAwardsAndResetsRuns(t *testing.T) {
+	w := newEngineWorld(t)
+	rule := w.addRule(3000, 3, 1000, true)
+	w.pocketMonths("2027-06-01", 3000, 3000, 3000, 3000)
+	w.runOn("2027-08-01")
+	wantProgress(t, w, rule, 2, 0)
+
+	w.exec(`UPDATE users SET active = false WHERE id = $1`, w.kidID)
+	w.runOn("2027-09-01") // August would complete the streak for an active kid
+	wantAwards(t, w.streakAwards())
+	wantProgress(t, w, rule, 0, 0)
+	if got := len(w.kidMonths()); got != 3 {
+		t.Fatalf("kid_months rows = %d, want the months to keep closing (3)", got)
+	}
+
+	w.exec(`UPDATE users SET active = true WHERE id = $1`, w.kidID)
+	w.runOn("2027-10-01") // September counts as the first month of a fresh run
+	wantAwards(t, w.streakAwards())
+	wantProgress(t, w, rule, 1, 0)
+	wantBonuses(t, w.bonuses())
+}
+
+func TestEngine_MonthBeforeCountsFromIsSkipped(t *testing.T) {
+	w := newEngineWorld(t)
+	rule := w.addRule(3000, 3, 1000, false)
+	w.exec(`UPDATE streak_rules SET counts_from = '2027-07-01' WHERE id = $1`, rule)
+	w.pocketMonths("2027-06-01", 3000, 3000, 3000, 3000)
+	w.runOn("2027-10-01")
+	wantAwards(t, w.streakAwards(), awardRow{rule, "2027-09-01", "paid", 1000, ""})
+}
+
+func TestEngine_DeletedRuleIsIgnored(t *testing.T) {
+	w := newEngineWorld(t)
+	rule := w.addRule(3000, 3, 1000, false)
+	w.exec(`UPDATE streak_rules SET deleted_at = now() WHERE id = $1`, rule)
+	w.pocketMonths("2027-06-01", 3000, 3000, 3000)
+	w.runOn("2027-09-01")
+	wantAwards(t, w.streakAwards())
+	if run, completions := w.progress(rule); run != 0 || completions != 0 {
+		t.Fatalf("a deleted rule has progress {%d,%d}", run, completions)
+	}
+}
+
+func TestEngine_DryRunMoneyOperationLeavesNoRewardRows(t *testing.T) {
+	w := newEngineWorld(t)
+	rule := w.addRule(3000, 3, 1000, false)
+	w.pocketMonths("2027-06-01", 3000, 3000, 3000)
+	w.runOn("2027-08-01")
+	before := tableCounts(t, w)
+	w.today("2027-09-05") // the dry run settles August, which would complete the streak
+	dad := service.Principal{UserID: w.dadID, Role: service.RoleParent}
+	if _, err := w.api.Ledger.Deposit(t.Context(), dad, service.DepositInput{PlanID: w.planID, Amount: 100, Source: service.SourceExternal, DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if after := tableCounts(t, w); after != before {
+		t.Fatalf("a dry run changed rows: before %s after %s", before, after)
+	}
+	wantProgress(t, w, rule, 2, 0)
+}
+
+func TestEngine_MonthClosesAtLocalMidnight(t *testing.T) {
+	w := newEngineWorld(t)
+	w.addRule(3000, 3, 1000, false)
+	w.pocketMonths("2027-06-01", 3000, 3000, 3000)
+	w.api.Clock.Set(time.Date(2027, 8, 31, 23, 59, 0, 0, w.loc))
+	w.run()
+	if got := len(w.kidMonths()); got != 2 {
+		t.Fatalf("kid_months a minute before local midnight = %d, want 2", got)
+	}
+	w.api.Clock.Set(time.Date(2027, 9, 1, 0, 0, 0, 0, w.loc))
+	w.run()
+	if got := len(w.kidMonths()); got != 3 {
+		t.Fatalf("kid_months at local midnight = %d, want 3", got)
+	}
+}
+
+// newRolloverWorld is a kid with a matured plan (the rollover source) and an active one (the target),
+// both holding money from June.
+func newRolloverWorld(t *testing.T) (*engineWorld, int64, service.Principal) {
+	t.Helper()
+	w := newEngineWorld(t)
+	second := w.addPlan()
+	w.exec(`UPDATE plans SET accepts_rollover = true`)
+	w.deposit(w.planID, "2027-06-01", 10000)
+	w.deposit(second, "2027-06-01", 10000)
+	w.exec(`UPDATE plans SET status = 'matured' WHERE id = $1`, w.planID)
+	return w, second, service.Principal{UserID: w.dadID, Role: service.RoleParent}
+}
+
+// raceOperations starts every function at once and returns their errors.
+func raceOperations(fns ...func() error) []error {
+	errs := make([]error, len(fns))
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i, fn := range fns {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs[i] = fn()
+		}()
+	}
+	close(start)
+	wg.Wait()
+	return errs
+}
+
+func (w *engineWorld) runJobForRace() error {
+	summary, err := w.job.Run(context.Background())
+	if err == nil && len(summary.Errors) != 0 {
+		err = fmt.Errorf("summary errors: %v", summary.Errors)
+	}
+	return err
+}
+
+func TestEngine_RolloverRacingAMonthCloseDoesNotDeadlock(t *testing.T) {
+	w, second, dad := newRolloverWorld(t)
+	w.today("2027-07-01")
+	errs := raceOperations(w.runJobForRace, func() error {
+		_, err := w.api.Ledger.RollOver(context.Background(), dad, service.RollOverInput{PlanID: w.planID, TargetPlanID: second, Amount: 1000, ChargeTax: true})
+		return err
+	})
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("operation %d: %v", i, err)
+		}
+	}
+}
+
+func TestEngine_GroupReversalRacingAMonthCloseDoesNotDeadlock(t *testing.T) {
+	w, second, dad := newRolloverWorld(t)
+	w.today("2027-06-20")
+	if _, err := w.api.Ledger.RollOver(t.Context(), dad, service.RollOverInput{PlanID: w.planID, TargetPlanID: second, Amount: 1000, ChargeTax: true}); err != nil {
+		t.Fatal(err)
+	}
+	var withdrawal int64
+	if err := w.api.DB.QueryRow(`SELECT id FROM ledger_entries WHERE kind = 'payout'`).Scan(&withdrawal); err != nil {
+		t.Fatal(err)
+	}
+	w.today("2027-07-01")
+	errs := raceOperations(w.runJobForRace, func() error {
+		_, err := w.api.Ledger.Reverse(context.Background(), dad, service.ReverseInput{EntryID: withdrawal})
+		return err
+	})
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("operation %d: %v", i, err)
+		}
 	}
 }

@@ -58,13 +58,17 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 
 		// Lock every affected plan, lower id first, before reading entries again.
 		planIDs := distinctPlanIDs(originals)
-		plans := map[int64]Plan{}
+		// All rows are locked before any is settled: settling may take the kid lock, and no plan
+		// lock may be taken while it is held.
+		locked := map[int64]Plan{}
 		for _, id := range planIDs {
-			locked, err := l.plans.LockForUpdate(ctx, tx.Tx(), id)
-			if err != nil {
+			if locked[id], err = l.plans.LockForUpdate(ctx, tx.Tx(), id); err != nil {
 				return err
 			}
-			if plans[id], err = l.settle(ctx, tx, locked); err != nil {
+		}
+		plans := map[int64]Plan{}
+		for _, id := range planIDs {
+			if plans[id], err = l.settle(ctx, tx, locked[id]); err != nil {
 				return err
 			}
 		}

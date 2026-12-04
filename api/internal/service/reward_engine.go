@@ -145,8 +145,9 @@ func toRewardPlan(plan Plan, entries []Entry) rewards.Plan {
 	return converted
 }
 
-// closableMonths lists, oldest first, the months of the kid that are over and whose interest every
-// active plan has already credited, and that have no kid_months row yet.
+// closableMonths lists, oldest first and without gaps, the months after the kid's last kid_months
+// row (from the earliest plan's opening month when there is none) that are over and that every
+// active plan has already credited interest for. It stops at the first month that is not closable.
 func (e *RewardEngine) closableMonths(ctx context.Context, q Querier, view kidView) ([]calendar.Date, error) {
 	month := calendar.MonthStart(view.Plans[0].OpenedOn)
 	for _, plan := range view.Plans {
@@ -180,7 +181,8 @@ func (e *RewardEngine) blockedByActivePlan(view kidView, month calendar.Date) bo
 }
 
 // evaluate closes the kid's finished months (streaks, challenges, achievements, recap) and runs the
-// evaluations that do not wait for a month. It always runs inside the transaction behind q, and it
+// evaluations that do not wait for a month. A deactivated kid still has months closed, but is treated
+// like a kid with streaks off (D7): runs reset, nothing is awarded, challenges and achievements wait. It always runs inside the transaction behind q, and it
 // never pays: a hook caller may be a transaction that is rolled back.
 func (e *RewardEngine) evaluate(ctx context.Context, q Querier, kidID int64) error {
 	if err := store.LockKid(ctx, q, kidID); err != nil {
@@ -190,7 +192,7 @@ func (e *RewardEngine) evaluate(ctx context.Context, q Querier, kidID int64) err
 	if err != nil {
 		return err
 	}
-	if len(view.Plans) == 0 || !view.Kid.Active {
+	if len(view.Plans) == 0 {
 		return nil
 	}
 	months, err := e.closableMonths(ctx, q, view)
@@ -207,6 +209,9 @@ func (e *RewardEngine) evaluate(ctx context.Context, q Querier, kidID int64) err
 				return err
 			}
 		}
+	}
+	if !view.Kid.Active {
+		return nil
 	}
 	if err := e.evaluateChallenges(ctx, q, view, nil); err != nil {
 		return err
@@ -225,23 +230,25 @@ func (e *RewardEngine) closeMonth(ctx context.Context, q Querier, view kidView, 
 	if err != nil {
 		return err
 	}
-	if err := e.evaluateChallenges(ctx, q, view, &month); err != nil {
-		return err
-	}
-	if err := e.evaluateAchievements(ctx, q, view, &month); err != nil {
-		return err
+	if view.Kid.Active {
+		if err := e.evaluateChallenges(ctx, q, view, &month); err != nil {
+			return err
+		}
+		if err := e.evaluateAchievements(ctx, q, view, &month); err != nil {
+			return err
+		}
 	}
 	return e.writeRecap(ctx, q, view, month, streaks)
 }
 
 // stepStreaks applies the closed month to every rule that covers the kid. With streaks off for the
-// kid the runs are reset instead (D7). A finished run creates the award; paying it is left to the caller.
+// kid, or the kid deactivated, the runs are reset instead (D7). A finished run creates the award; paying it is left to the caller.
 func (e *RewardEngine) stepStreaks(ctx context.Context, q Querier, view kidView, rules []store.StreakRule, month calendar.Date, total money.Agorot) ([]RecapStreak, error) {
 	kidID := view.Kid.ID
 	minSaving := money.Agorot(view.Kid.MinSavingAgorot)
 	var recap []RecapStreak
 	for _, rule := range rules {
-		if !view.Settings.Features.Streaks {
+		if !view.Settings.Features.Streaks || !view.Kid.Active {
 			if err := store.ResetStreakProgress(ctx, q, rule.ID, &kidID); err != nil {
 				return nil, err
 			}
@@ -264,7 +271,7 @@ func (e *RewardEngine) stepStreaks(ctx context.Context, q Querier, view kidView,
 		}
 		recap = append(recap, RecapStreak{
 			RuleID: rule.ID, Name: rule.Name, Run: next.Run, Months: rule.Months,
-			Qualified: total >= rule.Amount && total > minSaving, Completed: completed,
+			Qualified: completed || next.Run > 0, Completed: completed,
 		})
 		if !completed {
 			continue
