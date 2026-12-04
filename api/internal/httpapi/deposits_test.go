@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -363,5 +364,37 @@ func warmConnectionPool(t *testing.T, api *testutil.API, n int) {
 	}
 	for _, c := range conns {
 		c.Close()
+	}
+}
+
+// Notes are capped at 500 characters (runes, not bytes) on every route that takes one.
+func TestNotes_CappedAt500Runes(t *testing.T) {
+	w := newTakeOutWorld(t, map[string]any{"accepts_rollover": true})
+	w.setStatus(w.plan, "matured")
+	target := openTakeOutPlan(t, w.dad, w.kid, map[string]any{"accepts_rollover": true})
+	entryID := w.entryID(w.plan, "deposit")
+	tooLong := strings.Repeat("\u05e9", 501)
+	routes := []struct {
+		name, path string
+		body       map[string]any
+	}{
+		{"deposit", planPath(w.plan) + "/deposits", map[string]any{"amount_agorot": 100, "source": "external", "note": tooLong}},
+		{"withdrawal", planPath(w.plan) + "/withdrawals", map[string]any{"amount_agorot": 100, "note": tooLong}},
+		{"payout", planPath(w.plan) + "/payouts", map[string]any{"amount_agorot": 100, "note": tooLong}},
+		{"rollover", planPath(w.plan) + "/rollovers", map[string]any{"target_plan_id": planID(target), "amount_agorot": 100, "charge_tax": true, "note": tooLong}},
+		{"reversal", fmt.Sprintf("/api/v1/entries/%d/reversal", entryID), map[string]any{"note": tooLong}},
+	}
+	for _, r := range routes {
+		t.Run(r.name, func(t *testing.T) {
+			res := w.dad.Do("POST", r.path, r.body)
+			if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" {
+				t.Fatalf("status %d body %s", res.Status, res.Body)
+			}
+		})
+	}
+	// Exactly 500 runes is accepted.
+	ok := w.dad.Do("POST", planPath(w.plan)+"/payouts", map[string]any{"amount_agorot": 100, "note": strings.Repeat("\u05e9", 500)})
+	if ok.Status != http.StatusCreated {
+		t.Fatalf("500-rune note: status %d body %s", ok.Status, ok.Body)
 	}
 }

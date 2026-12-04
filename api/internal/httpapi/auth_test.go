@@ -23,6 +23,7 @@ type me struct {
 	Role                   string `json:"role"`
 	Username               string `json:"username"`
 	DisplayName            string `json:"display_name"`
+	Language               string `json:"language"`
 	PasswordChangeRequired bool   `json:"password_change_required"`
 }
 
@@ -394,5 +395,19 @@ func TestLogin_RaceBetweenWrongAndRightGuessCannotBypassLock(t *testing.T) {
 		if !serialRightFirst && !serialWrongFirst {
 			t.Fatalf("round %d: succeeded=%v locked=%v failed_attempts=%d is not a serial outcome", round, succeeded, locked, failed)
 		}
+	}
+}
+
+func TestMe_IncludesLanguage(t *testing.T) {
+	api := testutil.NewAPI(t)
+	kid := api.SeedKid("noa", kidPassword)
+	if got := getMe(t, kid).Language; got != "he" {
+		t.Fatalf("default language %q, want he", got)
+	}
+	if res := kid.Do("PATCH", "/api/v1/me", map[string]string{"language": "en"}); res.Status != 200 {
+		t.Fatalf("set language: %d %s", res.Status, res.Body)
+	}
+	if got := getMe(t, kid).Language; got != "en" {
+		t.Fatalf("language %q after change, want en", got)
 	}
 }

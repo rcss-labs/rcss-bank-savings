@@ -250,7 +250,7 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 	monthStart, nextMonth := calendar.MonthStart(today), calendar.NextMonthStart(today)
 	overview := Overview{Kids: []OverviewKid{}}
 	for _, u := range users {
-		if u.Role != RoleKid || !u.Active {
+		if u.Role != RoleKid {
 			continue
 		}
 		kidID := u.ID
@@ -261,6 +261,10 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 		ledgers, err := r.loadAll(ctx, plans)
 		if err != nil {
 			return Overview{}, err
+		}
+		// An inactive kid stays visible while they still hold an active or matured plan.
+		if !u.Active && !holdsOpenPlan(ledgers) {
+			continue
 		}
 		row := OverviewKid{KidID: u.ID, DisplayName: u.DisplayName, MinSaving: money.Agorot(u.MinSavingAgorot), Matured: []MaturedPlan{}}
 		for _, pl := range ledgers {
@@ -283,6 +287,15 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 		overview.Kids = append(overview.Kids, row)
 	}
 	return overview, nil
+}
+
+func holdsOpenPlan(ledgers []planLedger) bool {
+	for _, pl := range ledgers {
+		if isOpen(pl.plan) {
+			return true
+		}
+	}
+	return false
 }
 
 // LiabilityFigures is what the bank owes, before and after tax. In plan rows NoMonthlyCap says the

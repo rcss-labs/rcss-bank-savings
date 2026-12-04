@@ -22,6 +22,7 @@ type meResponse struct {
 	Role                   string `json:"role"`
 	Username               string `json:"username"`
 	DisplayName            string `json:"display_name"`
+	Language               string `json:"language"`
 	PasswordChangeRequired bool   `json:"password_change_required"`
 }
 
@@ -39,7 +40,7 @@ func (h authHandlers) writeMe(w http.ResponseWriter, r *http.Request, status int
 		return
 	}
 	WriteJSON(w, status, meResponse{ID: u.ID, Role: u.Role, Username: u.Username,
-		DisplayName: u.DisplayName, PasswordChangeRequired: p.PasswordChangeRequired})
+		DisplayName: u.DisplayName, Language: u.Language, PasswordChangeRequired: p.PasswordChangeRequired})
 }
 
 func (h authHandlers) login(w http.ResponseWriter, r *http.Request) {

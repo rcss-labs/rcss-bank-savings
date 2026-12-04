@@ -422,3 +422,25 @@ func TestLiability_NoMonthlyCapUsesPocketMoneyAndFlags(t *testing.T) {
 		t.Fatalf("totals flag: %+v", out.Totals)
 	}
 }
+
+func TestOverview_InactiveKidAppearsOnlyWhileHoldingAnOpenPlan(t *testing.T) {
+	w := newReportsWorld(t)
+	holding := w.api.SeedKid("lev", kidPassword)
+	finished := w.api.SeedKid("eli", kidPassword)
+	holdingPlan := w.plan(holding, nil, nil)
+	w.deposit(holdingPlan, 3000, "pocket_money", nil)
+	closedPlan := w.plan(finished, nil, nil)
+	w.sql(`UPDATE plans SET status = 'closed' WHERE id = $1`, int64(closedPlan["id"].(float64)))
+	w.sql(`UPDATE users SET active = false WHERE id IN ($1, $2)`, holding.UserID, finished.UserID)
+
+	var overview overviewResponse
+	get(t, w.dad, "/api/v1/overview", &overview)
+	if k := overview.kid(t, holding.UserID); k.TotalSaved != 3000 {
+		t.Fatalf("inactive kid with an active plan: %+v", k)
+	}
+	for _, k := range overview.Kids {
+		if k.KidID == finished.UserID {
+			t.Fatalf("inactive kid with only closed plans is listed: %+v", k)
+		}
+	}
+}

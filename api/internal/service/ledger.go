@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/audit"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/calendar"
@@ -133,7 +134,20 @@ func sourceAccepted(plan Plan, source string) bool {
 // Deposit records a deposit under the plan's row lock so concurrent deposits
 // cannot both slip under a cap. A dry run applies every rule inside the same
 // locked transaction but inserts and audits nothing, so its Entry carries no ID.
+// maxNoteRunes caps the free-text note on deposits, take-outs and reversals.
+const maxNoteRunes = 500
+
+func checkNote(note string) error {
+	if utf8.RuneCountInString(note) > maxNoteRunes {
+		return ErrInvalidInput{"note must be at most 500 characters"}
+	}
+	return nil
+}
+
 func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) (DepositResult, error) {
+	if err := checkNote(in.Note); err != nil {
+		return DepositResult{}, err
+	}
 	if in.Amount <= 0 || in.Amount > money.MaxAmount {
 		return DepositResult{}, ErrInvalidInput{"amount_agorot must be a whole number from 1 up to the maximum amount"}
 	}

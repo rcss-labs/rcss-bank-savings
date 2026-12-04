@@ -133,6 +133,9 @@ type takeOutRequest struct {
 }
 
 func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutRequest) (TakeOutResult, error) {
+	if err := checkNote(req.note); err != nil {
+		return TakeOutResult{}, err
+	}
 	if req.amount <= 0 || req.amount > money.MaxAmount {
 		return TakeOutResult{}, ErrInvalidInput{"amount_agorot must be a whole number from 1 up to the maximum amount"}
 	}

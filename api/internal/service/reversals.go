@@ -31,6 +31,9 @@ type ReverseInput struct {
 // at its own original. Originals and credited interest are never touched. On a dry run nothing
 // is written and the returned entries have ID 0.
 func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) ([]Entry, error) {
+	if err := checkNote(in.Note); err != nil {
+		return nil, err
+	}
 	groupID, err := newUUID()
 	if err != nil {
 		return nil, err
