@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"reflect"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
 )
@@ -39,8 +40,13 @@ func NewRouter(db Pinger, deps Deps) http.Handler {
 // Routes lists every "METHOD /path" pattern the full router registers, taken from the same
 // registration code NewRouter runs, so a test can notice a route that was added without coverage.
 func Routes() []string {
-	full := Deps{Auth: &service.Auth{}, People: &service.People{}, PlanTypes: &service.PlanTypes{},
-		Plans: &service.Plans{}, Ledger: &service.Ledger{}, Reports: &service.Reports{}}
+	var full Deps
+	deps := reflect.ValueOf(&full).Elem()
+	for i := 0; i < deps.NumField(); i++ {
+		if field := deps.Field(i); field.Kind() == reflect.Pointer {
+			field.Set(reflect.New(field.Type().Elem())) // every dependency on, so none can be forgotten
+		}
+	}
 	return registerRoutes(nil, full).patterns
 }
 

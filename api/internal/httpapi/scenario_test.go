@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -60,18 +61,24 @@ type scenarioTakeOut struct {
 	RolloverDeposit *service.Entry  `json:"rollover_deposit"`
 }
 
+type ledgerRow struct {
+	ID     int64
+	Amount int64
+	Kind   string
+}
+
 // scenario drives one year through the HTTP API with a clock the test moves.
 type scenario struct {
-	t        *testing.T
-	api      *testutil.API
-	job      *service.InterestJob
-	loc      *time.Location
-	dad      *testutil.Client
-	kidA     *testutil.Client
-	kidB     *testutil.Client
-	kidAID   int64
-	kidBID   int64
-	rowCount int // ledger rows seen at the previous check; the ledger only ever grows
+	t      *testing.T
+	api    *testutil.API
+	job    *service.InterestJob
+	loc    *time.Location
+	dad    *testutil.Client
+	kidA   *testutil.Client
+	kidB   *testutil.Client
+	kidAID int64
+	kidBID int64
+	ledger []ledgerRow // the ledger at the previous check; later checks must start with these same rows
 }
 
 func (s *scenario) setDay(year int, month time.Month, day int) {
@@ -122,6 +129,15 @@ func profitOf(entries []service.Entry) int64 {
 		}
 	}
 	return profit
+}
+
+func firstInterest(entries []service.Entry) int64 {
+	for _, e := range entries {
+		if e.Kind == service.KindInterest {
+			return int64(e.AmountAgorot)
+		}
+	}
+	return -1
 }
 
 // lastInterest sums the newest n interest entries (no penalty has been charged before month 7).
@@ -183,14 +199,28 @@ func (s *scenario) checkInvariants(step string, planIDs ...int64) {
 			ID int64 `json:"id"`
 		}
 		get(s.t, kid.client, "/api/v1/plans", &plans)
+		var shown []int64
 		for _, p := range plans {
-			var owner int64
-			if err := s.api.DB.QueryRow(`SELECT kid_id FROM plans WHERE id = $1`, p.ID).Scan(&owner); err != nil {
+			shown = append(shown, p.ID)
+		}
+		var owned []int64
+		ownedRows, err := s.api.DB.Query(`SELECT id FROM plans WHERE kid_id = $1 ORDER BY id`, kid.id)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		for ownedRows.Next() {
+			var id int64
+			if err := ownedRows.Scan(&id); err != nil {
 				s.t.Fatal(err)
 			}
-			if owner != kid.id {
-				s.t.Fatalf("%s: kid %d is shown plan %d owned by %d", step, kid.id, p.ID, owner)
-			}
+			owned = append(owned, id)
+		}
+		ownedRows.Close()
+		slices.Sort(shown)
+		if !reflect.DeepEqual(shown, owned) {
+			s.t.Fatalf("%s: kid %d is shown plans %v, owns %v", step, kid.id, shown, owned)
+		}
+		for _, p := range plans {
 			rows := s.dbEntryIDs(p.ID)
 			var seen []int64
 			for _, e := range s.entries(kid.client, p.ID) {
@@ -215,15 +245,24 @@ func (s *scenario) checkInvariants(step string, planIDs ...int64) {
 	if owed.Totals.OwedNow != balances || balances != ledgerTotal {
 		s.t.Fatalf("%s: liability %d, plan balances %d, ledger total %d", step, owed.Totals.OwedNow, balances, ledgerTotal)
 	}
-	// The ledger only ever grows.
-	var rows int
-	if err := s.api.DB.QueryRow(`SELECT count(*) FROM ledger_entries`).Scan(&rows); err != nil {
+	// The ledger is append-only: every row seen before is still there, unchanged, in the same place.
+	var current []ledgerRow
+	ledgerRows, err := s.api.DB.Query(`SELECT id, amount_agorot, kind FROM ledger_entries ORDER BY id`)
+	if err != nil {
 		s.t.Fatal(err)
 	}
-	if rows < s.rowCount {
-		s.t.Fatalf("%s: ledger shrank from %d to %d rows", step, s.rowCount, rows)
+	defer ledgerRows.Close()
+	for ledgerRows.Next() {
+		var row ledgerRow
+		if err := ledgerRows.Scan(&row.ID, &row.Amount, &row.Kind); err != nil {
+			s.t.Fatal(err)
+		}
+		current = append(current, row)
 	}
-	s.rowCount = rows
+	if len(current) < len(s.ledger) || !slices.Equal(current[:len(s.ledger)], s.ledger) {
+		s.t.Fatalf("%s: earlier ledger rows changed or vanished: had %v, now %v", step, s.ledger, current)
+	}
+	s.ledger = current
 }
 
 func (s *scenario) dbEntryIDs(planID int64) []int64 {
@@ -337,6 +376,17 @@ func TestScenario_YearInTheLife(t *testing.T) {
 			s.checkInterestFor(planAID, previous, termsA)
 			s.checkInterestFor(planBID, previous, termsB)
 		}
+		if i == 1 {
+			// Anchors worked out by hand, independent of interest.ForMonth. Plan A held 2000 all of July at 79.59%
+			// a year, which is 5% a month: 2000 x 5% = 100. Plan B held 1000 all of July at 4% a year: monthly rate
+			// 1.04^(1/12) - 1 = 0.327374%, so 1000 x 0.327374% = 3.27, rounded half-up to 3.
+			if got := firstInterest(s.entries(s.dad, planAID)); got != 100 {
+				t.Fatalf("plan A's first interest %d, want 100", got)
+			}
+			if got := firstInterest(s.entries(s.dad, planBID)); got != 3 {
+				t.Fatalf("plan B's first interest %d, want 3", got)
+			}
+		}
 		s.deposit(planAID, monthlyDeposit, "pocket_money")
 		if i == 0 {
 			s.deposit(planBID, 1000, "external")
@@ -345,6 +395,13 @@ func TestScenario_YearInTheLife(t *testing.T) {
 		// 5. In month 7 withdraw 5000 early and check the split.
 		if i == 6 {
 			before := s.entries(s.dad, planAID)
+			// Anchor worked out by hand: the plan holds 16284 of which 2284 is profit, and its last three interest
+			// entries total 1664. Taking out 5000 is 5000/16284 of the plan: profit part 2284 x 5000/16284 = 701.3 -> 701;
+			// penalty 1664 x 5000/16284 = 510.9 -> 511; tax 25% x (701 - 511) = 47.5 -> 48 (half up);
+			// cash 5000 - 511 - 48 = 4441.
+			if sumOf(before) != 16284 || profitOf(before) != 2284 || lastInterest(before, 3) != 1664 {
+				t.Fatalf("plan A before the withdrawal: balance %d profit %d recent interest %d", sumOf(before), profitOf(before), lastInterest(before, 3))
+			}
 			want, err := takeout.Split(takeout.Input{
 				Amount: 5000, Balance: money.Agorot(sumOf(before)), Profit: money.Agorot(profitOf(before)),
 				RecentInterestNet: money.Agorot(lastInterest(before, 3)), ApplyPenalty: true, TaxRateBP: 2500, ChargeTax: true,
@@ -357,8 +414,8 @@ func TestScenario_YearInTheLife(t *testing.T) {
 			if withdrawal.Penalty != int64(want.Penalty) || withdrawal.Tax != int64(want.Tax) || withdrawal.Cash != int64(want.Cash) {
 				t.Fatalf("withdrawal split %+v, want %+v", withdrawal, want)
 			}
-			if withdrawal.Penalty <= 0 || withdrawal.Tax <= 0 {
-				t.Fatalf("scenario should make the penalty and tax non-trivial: %+v", withdrawal)
+			if withdrawal.ProfitPart != 701 || withdrawal.Penalty != 511 || withdrawal.Tax != 48 || withdrawal.Cash != 4441 {
+				t.Fatalf("withdrawal %+v, want profit part 701, penalty 511, tax 48, cash 4441", withdrawal)
 			}
 			if len(withdrawal.Entries) != 3 || sumOf(withdrawal.Entries) != -5000 {
 				t.Fatalf("withdrawal entries %+v should be three rows summing to -5000", withdrawal.Entries)
@@ -477,5 +534,13 @@ func TestScenario_YearInTheLife(t *testing.T) {
 	}
 	if !reflect.DeepEqual(gotAudit, wantAudit) {
 		t.Fatalf("audit log counts %v, want %v", gotAudit, wantAudit)
+	}
+	// Every parent action names the parent; a kid's own password change names that kid.
+	var wrongActor int
+	if err := api.DB.QueryRow(`SELECT count(*) FROM audit_log
+		WHERE (action <> 'user.password_change' AND actor_id <> $1)
+		   OR (action = 'user.password_change' AND actor_id NOT IN ($2, $3))`,
+		s.dad.UserID, s.kidAID, s.kidBID).Scan(&wrongActor); err != nil || wrongActor != 0 {
+		t.Fatalf("%d audit rows name the wrong actor (%v)", wrongActor, err)
 	}
 }

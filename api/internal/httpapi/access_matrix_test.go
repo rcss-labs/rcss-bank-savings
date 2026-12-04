@@ -36,7 +36,8 @@ type matrixRow struct {
 	// kidMayWrite marks the only state-changing routes a kid may succeed on.
 	kidMayWrite bool
 	kidStatus   int
-	scoped      bool // a kid gets 404 on kid B's data
+	scoped      bool   // a kid gets 404 on kid B's data
+	publicCode  string // the error code a public route gives anonymous callers
 }
 
 func fixed(path string) func(matrixIDs, bool) string {
@@ -60,7 +61,7 @@ func matrixRows() []matrixRow {
 		{pattern: "GET /api/v1/health", access: accessPublic, path: fixed(base + "/health"), parentStatus: 200},
 		{pattern: "POST /api/v1/auth/login", access: accessPublic, path: fixed(base + "/auth/login"),
 			body:         func(matrixIDs) any { return map[string]string{"username": "dad", "password": "wrong-password"} },
-			parentStatus: 401},
+			parentStatus: 401, publicCode: "invalid_credentials"},
 		{pattern: "POST /api/v1/auth/logout", access: accessAnyone, path: fixed(base + "/auth/logout"), body: empty,
 			parentStatus: 204, kidMayWrite: true, kidStatus: 204},
 		{pattern: "GET /api/v1/auth/me", access: accessAnyone, path: fixed(base + "/auth/me"), parentStatus: 200, kidStatus: 200},
@@ -190,6 +191,15 @@ func newMatrixWorld(t *testing.T) matrixWorld {
 		kidAFresh: func() *testutil.Client { return api.LoginAs("ann", kidPassword) }}
 }
 
+// writeCounts is the number of ledger and audit rows.
+func (w matrixWorld) writeCounts() [2]int {
+	var counts [2]int
+	if err := w.api.DB.QueryRow(`SELECT (SELECT count(*) FROM ledger_entries), (SELECT count(*) FROM audit_log)`).Scan(&counts[0], &counts[1]); err != nil {
+		w.api.T.Fatal(err)
+	}
+	return counts
+}
+
 func (w matrixWorld) call(c *testutil.Client, row matrixRow, other bool) *testutil.Response {
 	method, _, _ := strings.Cut(row.pattern, " ")
 	var body any
@@ -217,6 +227,8 @@ func TestAccessMatrix_EveryRouteHasARow(t *testing.T) {
 	}
 }
 
+// The subtests share one world and run in order: kid A before the parent, because the parent rows reset
+// kid B's password and create data; the parent logs out last. Do not reorder or parallelise them.
 func TestAccessMatrix(t *testing.T) {
 	w := newMatrixWorld(t)
 	rows := matrixRows()
@@ -225,8 +237,9 @@ func TestAccessMatrix(t *testing.T) {
 		for _, row := range rows {
 			res := w.call(w.anonymous, row, false)
 			if row.access == accessPublic {
-				if res.ErrorCode() == "unauthenticated" || res.Status == http.StatusForbidden {
-					t.Errorf("%s: public route refused with %d %s", row.pattern, res.Status, res.Body)
+				// health answers 200; login with bad credentials answers 401 invalid_credentials, not unauthenticated
+				if res.Status != row.parentStatus || res.ErrorCode() != row.publicCode {
+					t.Errorf("%s: public route gave %d %s, want %d %q", row.pattern, res.Status, res.Body, row.parentStatus, row.publicCode)
 				}
 				continue
 			}
@@ -246,6 +259,7 @@ func TestAccessMatrix(t *testing.T) {
 			if row.kidMayWrite && strings.HasSuffix(row.pattern, "/auth/logout") {
 				kid = w.kidAFresh() // logging out must not end the session the other rows use
 			}
+			writesBefore := w.writeCounts()
 			var res *testutil.Response
 			if row.pattern == "POST /api/v1/me/password" {
 				res = kid.Do("POST", "/api/v1/me/password", map[string]string{"current_password": kidPassword, "new_password": "kid-new-pass-2"})
@@ -262,6 +276,9 @@ func TestAccessMatrix(t *testing.T) {
 
 			switch row.access {
 			case accessParent:
+				if after := w.writeCounts(); after != writesBefore {
+					t.Errorf("%s: a refused kid request changed the database: ledger/audit rows %v -> %v", row.pattern, writesBefore, after)
+				}
 				if res.Status != http.StatusForbidden || res.ErrorCode() != "forbidden" {
 					t.Errorf("%s: kid want 403 forbidden, got %d %s", row.pattern, res.Status, res.Body)
 				}
