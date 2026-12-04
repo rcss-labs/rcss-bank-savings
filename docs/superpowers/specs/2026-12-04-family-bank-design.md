@@ -23,6 +23,7 @@ The app is the bank's book: it records what each kid has in each savings plan, c
 - Interest is defined as an annual rate with compounding, and credited automatically.
 - Each plan has a term, a period during which its bonus rate applies, and deposit caps, as in a real bank.
 - Parents can set a tax on the profit a kid takes out, so the kids also learn what tax does to a return.
+- Kids in their early teens are kept interested through streaks, challenges, achievements and forecasts, all configured by the parents in the app.
 - Every balance can be explained line by line.
 - Parents can see what the bank owes now and what it will owe when each plan ends.
 - Screens work in Hebrew and English, chosen per user, with correct right-to-left and left-to-right layout.
@@ -95,7 +96,7 @@ A data cache is ruled out. Jev was split evenly between no cache and Valkey for 
 - Amounts are whole agorot, stored as integers. No floating point amounts anywhere.
 - A plan's balance is the sum of its ledger entries. No balance is stored separately as the source of truth.
 - Entries are never edited or deleted. The database rejects updates and deletes on the ledger table. A mistake is fixed by a reversing entry that points at the original.
-- Only parents create entries. The interest job is the only automatic writer.
+- Only parents create entries by hand. The only automatic writers are the interest job and the rewards job (see Gamification).
 
 Entry kinds:
 
@@ -104,6 +105,7 @@ Entry kinds:
 | deposit | + | has a source: `pocket_money`, `external`, or `rollover` |
 | interest | + | one per plan per month, created by the interest job |
 | withdrawal | − | cash paid out before the plan ends |
+| bonus | + | a reward paid by the bank for a streak, challenge or achievement |
 | penalty | − | interest forfeited on an early withdrawal |
 | tax | − | tax on the profit part of money leaving the plan |
 | payout | − | cash paid out, or moved to a new plan, when a plan ends |
@@ -117,7 +119,7 @@ A parent may set the effective date in the past, but not earlier than the first 
 
 **Reversals.** **(call)**
 
-- A parent can reverse a deposit, a withdrawal, or a payout. Interest entries cannot be reversed by hand, and a reversal cannot itself be reversed.
+- A parent can reverse a deposit, a bonus, a withdrawal, or a payout. Interest entries cannot be reversed by hand, and a reversal cannot itself be reversed.
 - Reversing a withdrawal or payout also reverses its penalty and tax. Reversing a payout that was a rollover also reverses the linked deposit in the new plan; if that would break the no-negative rule in the new plan, the reversal is refused.
 - A reversal takes effect on the original entry's effective date when that date is still in the open month, otherwise on the first day of the open month. Interest already credited is not recalculated.
 - An entry can be reversed once.
@@ -150,7 +152,7 @@ A plan type is a template that parents define. Fields:
 ### Deposits and caps
 
 - A deposit is rejected if its source is not accepted by the plan, if the plan is not active, or if it would exceed the monthly or total cap. Caps are hard limits because they are what limits the parents' bill.
-- Caps count deposits only (net of reversals), not interest.
+- Caps count deposits only (net of reversals), not interest or bonuses.
 
 ### Interest
 
@@ -182,7 +184,7 @@ Decided by the owner: parents set a tax percentage per plan; it is charged on pr
 
 - The tax rate is set on the plan type, copied into the plan when it is opened, and frozen like the other terms. A plan type with 0% is tax-free, so parents can offer taxed and tax-free plans side by side.
 - Tax is charged on profit only, never on the money the kid put in. This mirrors how tax on savings works in a real bank.
-- A plan's balance is made of deposits and profit (interest earned, less penalties, less profit already taken out). Money taken out is treated as taking both in the same proportion as the balance holds them.
+- A plan's balance is made of deposits and profit (interest and bonuses earned, less penalties, less profit already taken out). Money taken out is treated as taking both in the same proportion as the balance holds them.
 - When an amount is taken out of a balance:
   - profit part = the plan's profit × (amount taken out ÷ balance before)
   - the early-withdrawal penalty, if any, comes out of the profit part first
@@ -213,7 +215,8 @@ Decided by the owner: parents set a tax percentage per plan; it is charged on pr
 ### Kid
 
 - **Home:** total saved, total interest earned so far, and a card per plan with its balance, rate and end date. Goal plans show a progress bar with the amount left.
-- **Plan:** the plan's terms in plain words (including its tax rate, and what the kid would receive after tax if the plan ended today), a growth chart of balance over time with a projection to the end date at the current balance, the amount of interest earned, and the full list of entries.
+- **Plan:** the plan's terms in plain words (including its tax rate, and what the kid would receive after tax if the plan ended today), a growth chart of balance over time with a projection to the end date at the current balance, the amount of interest earned, and the full list of entries. It also carries the goal forecast and the what-if simulator.
+- **Rewards:** current streaks, open challenges, achievements earned, and past monthly recaps. Home shows a short strip of the same.
 
 ```
   My savings                         [עברית | English]
@@ -235,6 +238,7 @@ Decided by the owner: parents set a tax percentage per plan; it is charged on pr
 - **Open a plan:** pick kid and type, adjust terms, name it.
 - **Liability:** what the bank owes today, before and after tax, and the projected amount owed at each plan's maturity in two cases: no further deposits, and deposits continuing every month. The monthly amount assumed is the plan's monthly cap, limited by its total cap. A plan with no monthly cap assumes the kid's monthly pocket money if it accepts pocket money and nothing otherwise, and is marked "no monthly cap" so the parent sees the bill is not bounded by the plan. **(call)**
 - **People:** parents and kids, add and deactivate.
+- **Rewards:** switch features on or off for the bank and per kid; create and edit streak rules, challenges and achievements; set the monthly bonus limit; approve or decline waiting bonuses; see the history of awards.
 
 ### Language and direction
 
@@ -255,7 +259,89 @@ Decided by the owner: both desktop and mobile will be used heavily, and both mus
 - Supported widths: from 360 px up to wide desktop. Tablet sizes fall between the two designs and must work without a separate design. **(call)**
 - "Works" is checked, not assumed: the end-to-end tests run every main path at a phone size and a desktop size, in both Hebrew and English (four combinations).
 
-## 8. Architecture
+## 8. Gamification
+
+Decided by the owner: the features in this section, aimed at kids in their early teens; a saving streak counts only months saved above the minimum; streaks and challenges can pay real bonus deposits; and nothing is hard-coded, so every rule, threshold and reward is set by the parents in the app. The details are the designer's. **(call)**
+
+### Principles
+
+- Real money and real progress. No mascots, virtual coins, avatars, sibling leaderboards, daily login rewards, or penalties for a broken streak.
+- Kids stay view-only. Everything here is something a kid sees or plays with, never something that changes money.
+- The code provides kinds of rules; the parents create the rules. The app ships with a starter set of streak rules and achievements, which parents can edit, switch off or delete.
+- Each feature can be switched on or off for the whole bank and for each kid.
+
+### Bonuses
+
+- A reward that pays money is written as a `bonus` entry by the rewards job. A parent can also record a bonus by hand.
+- A bonus is money from the bank, so it counts as profit: it is taxed when withdrawn, and it does not count against deposit caps, the monthly minimum, streaks or challenges.
+- It is paid into the plan named on the rule, if any; otherwise into the kid's active plan that received the most pocket-money deposits in the period. If there is no such plan, the award waits on the parent overview for a parent to place it.
+- Parents set a monthly bonus limit per kid. A bonus that would pass the limit is not paid automatically; it waits for a parent to approve or decline it. This keeps the bill bounded.
+- The liability screen shows bonuses paid so far and the most the active rules could pay in the coming month.
+
+### Saving streaks
+
+Parents define streak rules. Each rule has: a name, the kids it applies to, a qualifying monthly amount, a number of months in a row, a bonus amount, whether it repeats, and whether it is active.
+
+- The qualifying amount must be higher than the kid's minimum monthly saving; the app refuses a rule at or below it. Saving exactly the minimum is the requirement, not an achievement: such a month does not count and ends the streak.
+- A month qualifies when the kid's `pocket_money` deposits in that calendar month, net of reversals, reach the rule's amount.
+- Streaks are evaluated when a month closes, right after its interest is credited. A closed month cannot be backdated into, so the result is final.
+- When the count reaches the required number of months, the bonus is paid. A repeating rule then starts again from zero, so "30 ₪ for 3 months" pays after every 3 qualifying months in a row.
+- A month that does not qualify resets the count to zero. Nothing already earned is taken away.
+- Several rules can run at once, which gives tiers. Example: 30 ₪ for 3 months pays 10 ₪; 50 ₪ for 6 months pays 40 ₪.
+- Changing a rule's amount or length restarts its progress for every kid; changing its name or bonus does not.
+- The kid sees, per rule: "2 of 3 months at 30 ₪ or more. This month so far: 20 ₪. 10 ₪ more keeps the streak."
+
+### Challenges
+
+Parents create challenges. Each has: a name, a description, the kids it applies to, start and end dates, a condition, a bonus amount (which may be zero), and optionally the plan the bonus goes to.
+
+Condition kinds:
+
+- deposit at least an amount during the period, optionally from a given source or into a given plan
+- make no withdrawals during the period
+- reach a plan's goal by the end date
+- hold at least a given balance on the end date
+- parent decides: completed when a parent marks it done, for anything the app cannot measure
+
+A challenge is completed as soon as its outcome is certain: deposit and goal challenges when the amount is reached, the others on the end date. The kid sees open challenges with progress and days left, and a history of finished ones.
+
+### Achievements
+
+Parents define achievements. Each has: a name, a description, an icon from a built-in set, a condition, an optional bonus, whether it is hidden until earned, and whether it is active.
+
+Condition kinds:
+
+- total interest earned reaches an amount
+- a plan's balance reaches a multiple of what the kid deposited (for example "doubled your money")
+- a number of plans held to the end without an early withdrawal
+- a number of goals reached
+- a streak rule completed a number of times
+- a number of challenges completed
+- awarded by a parent
+
+Each achievement is earned once per kid and is never taken away. The starter set measures behaviour and earnings, not the size of a balance, so gift money cannot buy an achievement.
+
+### Goal forecast
+
+- For a goal plan the kid sees the date the target will be reached, projected from their average monthly deposit over the last 3 months and the plan's rates.
+- It also shows what a little more would do: "20 ₪ more a month gets you there 3 weeks sooner."
+- If the target cannot be reached before the plan ends at this pace, it says so and shows the monthly amount that would do it.
+- The averaging window and the "little more" amount are parent settings.
+
+### What-if simulator
+
+- On a plan's screen the kid can move sliders for monthly deposit and for time, and the growth chart redraws using the plan's real rates, caps and tax. Nothing is saved.
+
+### "Your money worked for you"
+
+- The kid's screens present interest as money earned without doing anything: this month and in total, and how much of it was interest earned on earlier interest.
+
+### Monthly recap
+
+- When a month closes, each kid gets a short summary: deposited, interest earned, streak status, challenges and achievements completed, and distance to each goal.
+- It is shown on the kid's first sign-in after the month closes. Past recaps stay available.
+
+## 9. Architecture
 
 One Compose project with these services:
 
@@ -281,17 +367,18 @@ One Compose project with these services:
 
 ### Data
 
-Main tables: `users`, `sessions`, `plan_types`, `plans`, `ledger_entries`, `audit_log`. `ledger_entries` carries plan, kind, signed amount, source, effective date, interest month, the profit part and tax rate for money leaving a plan, the entry it reverses or is linked to, note, author and creation time.
+Main tables: `users`, `sessions`, `plan_types`, `plans`, `ledger_entries`, `audit_log`, and for gamification `streak_rules`, `challenges`, `achievements`, `awards` and `reward_settings`. `ledger_entries` carries plan, kind, signed amount, source, effective date, interest month, the profit part and tax rate for money leaving a plan, the entry it reverses or is linked to, note, author and creation time.
 
-## 9. Testing
+## 10. Testing
 
 - Test-first for all behaviour.
 - The interest calculation and the ledger rules are covered by table-driven tests with hand-checked values, including mid-month deposits, the change from bonus to base rate inside a month, maturity mid-month, catch-up after downtime, reversals, and tax with and without a penalty.
 - Access rules are tested through the API: a kid session cannot read another kid's data or call any write endpoint.
+- Streak, challenge and achievement rules are covered by table-driven tests, including a month at exactly the minimum, a broken streak, a repeating rule, the monthly bonus limit, and a rule edited mid-streak.
 - Store and migration tests run against a real PostgreSQL.
 - The web app has component tests for both directions, and an end-to-end run of the main parent and kid paths at phone and desktop sizes in both languages.
 
-## 10. Left to the builder
+## 11. Left to the builder
 
 - Libraries for routing, database access, migrations, i18n and charts. Prefer the standard library and few dependencies; weigh maintenance, security and supply-chain risk for each addition.
 - Exact image versions, pinned at build time to current stable releases.
