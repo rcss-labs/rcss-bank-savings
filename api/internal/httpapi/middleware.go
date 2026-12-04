@@ -35,8 +35,9 @@ var flaggedSessionAllowed = map[string]bool{
 	"GET /api/v1/security/password-policy": true,
 }
 
-// RequireAuth rejects requests without a valid session and attaches the Principal.
-func RequireAuth(auth Authenticator) func(http.Handler) http.Handler {
+// RequireAuth rejects requests without a valid session, attaches the Principal, and
+// re-sends the session cookie with a fresh lifetime so it slides with the idle timer.
+func RequireAuth(auth Authenticator, cookieSecure bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			cookie, err := r.Cookie(SessionCookieName)
@@ -53,6 +54,7 @@ func RequireAuth(auth Authenticator) func(http.Handler) http.Handler {
 				writeInternal(w, r, err)
 				return
 			}
+			writeSessionCookie(w, cookie.Value, sessionMaxAge(p.Role), cookieSecure)
 			if p.PasswordChangeRequired && !flaggedSessionAllowed[r.Method+" "+r.URL.Path] {
 				WriteError(w, http.StatusForbidden, CodePasswordChangeNeeded, "you must choose a new password first")
 				return

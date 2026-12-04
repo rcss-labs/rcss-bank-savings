@@ -91,6 +91,99 @@ func TestLogin_Success_SetsCookieAndMe(t *testing.T) {
 	}
 }
 
+// sessionCookie returns the bank_session cookie set by a response, or nil.
+func sessionCookie(res *testutil.Response) *http.Cookie {
+	for _, ck := range (&http.Response{Header: res.Header}).Cookies() {
+		if ck.Name == httpapi.SessionCookieName {
+			return ck
+		}
+	}
+	return nil
+}
+
+func TestLogin_CookieMaxAgeMatchesIdleTimeout(t *testing.T) {
+	api := testutil.NewAPI(t)
+	api.SeedParent("dad", parentPassword)
+	api.SeedKid("sam", kidPassword)
+
+	cases := map[string]struct {
+		username string
+		password string
+		maxAge   int
+	}{
+		"parent": {username: "dad", password: parentPassword, maxAge: 86400},
+		"kid":    {username: "sam", password: kidPassword, maxAge: 2592000},
+	}
+	for name, tc := range cases {
+		res := login(api.NewClient(), tc.username, tc.password)
+		cookie := sessionCookie(res)
+		if cookie == nil {
+			t.Fatalf("%s: no bank_session cookie", name)
+		}
+		if cookie.MaxAge != tc.maxAge {
+			t.Errorf("%s: Max-Age %d, want %d", name, cookie.MaxAge, tc.maxAge)
+		}
+	}
+}
+
+func TestRequireAuth_RefreshesCookie(t *testing.T) {
+	api := testutil.NewAPI(t)
+	probe(api)
+	api.SeedParent("dad", parentPassword)
+	api.SeedKid("sam", kidPassword)
+
+	cases := map[string]struct {
+		username string
+		password string
+		maxAge   int
+	}{
+		"parent": {username: "dad", password: parentPassword, maxAge: 86400},
+		"kid":    {username: "sam", password: kidPassword, maxAge: 2592000},
+	}
+	for name, tc := range cases {
+		c := api.LoginAs(tc.username, tc.password)
+		token := c.Cookie(httpapi.SessionCookieName)
+		res := c.Do("GET", "/api/v1/auth/me", nil)
+		if res.Status != 200 {
+			t.Fatalf("%s: me %d %s", name, res.Status, res.Body)
+		}
+		cookie := sessionCookie(res)
+		if cookie == nil {
+			t.Fatalf("%s: authenticated request set no cookie", name)
+		}
+		if cookie.Value != token {
+			t.Errorf("%s: refreshed cookie carries a different token", name)
+		}
+		if cookie.MaxAge != tc.maxAge {
+			t.Errorf("%s: refreshed Max-Age %d, want %d", name, cookie.MaxAge, tc.maxAge)
+		}
+	}
+}
+
+func TestRequireAuth_NoCookieOnRejectedRequest(t *testing.T) {
+	api := testutil.NewAPI(t)
+	probe(api)
+	api.SeedParent("dad", parentPassword)
+
+	anonymous := api.NewClient().Do("GET", "/api/v1/probe/any", nil)
+	if anonymous.Status != 401 {
+		t.Fatalf("anonymous: %d %s", anonymous.Status, anonymous.Body)
+	}
+	if cookie := sessionCookie(anonymous); cookie != nil {
+		t.Errorf("anonymous 401 set a cookie: %+v", cookie)
+	}
+
+	bogus := api.NewClient()
+	bogus.SetCookie(httpapi.SessionCookieName, "not-a-real-token")
+	rejected := bogus.Do("GET", "/api/v1/probe/any", nil)
+	if rejected.Status != 401 {
+		t.Fatalf("bogus token: %d %s", rejected.Status, rejected.Body)
+	}
+	if cookie := sessionCookie(rejected); cookie != nil {
+		t.Errorf("rejected 401 set a cookie: %+v", cookie)
+	}
+}
+
 func TestLogin_UnknownWrongAndInactiveLookTheSame(t *testing.T) {
 	api := testutil.NewAPI(t)
 	api.SeedParent("dad", parentPassword)
@@ -213,8 +306,8 @@ func TestLogin_FlagsPasswordChange_WhenPolicyTightened(t *testing.T) {
 func probe(api *testutil.API) {
 	mux := http.NewServeMux()
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { httpapi.WriteJSON(w, 200, map[string]string{"ok": "1"}) })
-	mux.Handle("GET /api/v1/probe/any", httpapi.RequireAuth(api.Auth)(ok))
-	mux.Handle("GET /api/v1/probe/parent", httpapi.RequireAuth(api.Auth)(httpapi.RequireParent(ok)))
+	mux.Handle("GET /api/v1/probe/any", httpapi.RequireAuth(api.Auth, false)(ok))
+	mux.Handle("GET /api/v1/probe/parent", httpapi.RequireAuth(api.Auth, false)(httpapi.RequireParent(ok)))
 	mux.Handle("/", api.Handler)
 	api.Handler = mux
 }

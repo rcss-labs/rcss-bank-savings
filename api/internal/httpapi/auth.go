@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
 )
@@ -26,11 +27,18 @@ type meResponse struct {
 	PasswordChangeRequired bool   `json:"password_change_required"`
 }
 
-func (h authHandlers) setSessionCookie(w http.ResponseWriter, value string, maxAge int) {
+// writeSessionCookie sets the session cookie; maxAge is in seconds, and a negative value clears it.
+func writeSessionCookie(w http.ResponseWriter, value string, maxAge int, cookieSecure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name: SessionCookieName, Value: value, Path: "/", MaxAge: maxAge,
-		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: h.cookieSecure,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: cookieSecure,
 	})
+}
+
+// sessionMaxAge is the cookie lifetime in seconds: the role's idle timeout, so the
+// browser forgets the session when the server would expire it.
+func sessionMaxAge(role string) int {
+	return int(service.IdleTimeout(role) / time.Second)
 }
 
 func (h authHandlers) writeMe(w http.ResponseWriter, r *http.Request, status int, p service.Principal) {
@@ -65,7 +73,7 @@ func (h authHandlers) login(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		writeInternal(w, r, err)
 	default:
-		h.setSessionCookie(w, token, 0)
+		writeSessionCookie(w, token, sessionMaxAge(p.Role), h.cookieSecure)
 		h.writeMe(w, r, http.StatusOK, p)
 	}
 }
@@ -77,7 +85,7 @@ func (h authHandlers) logout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	h.setSessionCookie(w, "", -1)
+	writeSessionCookie(w, "", -1, h.cookieSecure)
 	w.WriteHeader(http.StatusNoContent)
 }
 
