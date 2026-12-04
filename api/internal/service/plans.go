@@ -135,6 +135,7 @@ func (p *Plans) Get(ctx context.Context, actor Principal, id int64) (Plan, error
 	if actor.Role == RoleKid && plan.KidID != actor.UserID {
 		return Plan{}, ErrNotFound
 	}
+	plan.Status = EffectiveStatus(plan, calendar.Today(p.clock, p.loc))
 	return plan, nil
 }
 
@@ -144,7 +145,15 @@ func (p *Plans) List(ctx context.Context, actor Principal, kidID *int64) ([]Plan
 	if actor.Role == RoleKid {
 		kidID = &actor.UserID
 	}
-	return p.store.ListPlans(ctx, kidID)
+	plans, err := p.store.ListPlans(ctx, kidID)
+	if err != nil {
+		return nil, err
+	}
+	today := calendar.Today(p.clock, p.loc)
+	for i := range plans {
+		plans[i].Status = EffectiveStatus(plans[i], today)
+	}
+	return plans, nil
 }
 
 // LockForUpdate locks the plan row inside tx; every money operation starts here
@@ -194,4 +203,12 @@ func (p *Plans) UpdateDetails(ctx context.Context, actor Principal, id int64, pa
 		return Plan{}, err
 	}
 	return p.store.PlanByID(ctx, id)
+}
+
+// EffectiveStatus is "matured" for an active plan whose maturity date has come, else the stored status.
+func EffectiveStatus(plan Plan, today calendar.Date) string {
+	if plan.Status == statusActive && !today.Before(plan.MaturesOn) {
+		return statusMatured
+	}
+	return plan.Status
 }

@@ -110,65 +110,13 @@ func (j *InterestJob) closeNextMonth(ctx context.Context, planID int64) (wrote, 
 		if err != nil {
 			return err
 		}
-		if plan.Status != statusActive {
-			return nil
-		}
-		// Read the ledger only after taking the lock so a concurrent run's entry is visible.
-		entries, err := store.Ledger{}.Entries(ctx, tx.DB(), plan.ID)
+		closed, updated, month, err := j.closeOpenMonth(ctx, tx, plan)
+		openMonth = month
 		if err != nil {
 			return err
 		}
-		state := stateOf(plan, entries)
-		month := state.OpenMonthStart
-		openMonth = month
-		today := calendar.Today(j.clock, j.loc)
-		nextMonth := calendar.NextMonthStart(month)
-
-		maturesThisMonth := !plan.MaturesOn.Before(month) && plan.MaturesOn.Before(nextMonth)
-		var effective calendar.Date
-		maturing := false
-		switch {
-		case maturesThisMonth && !plan.MaturesOn.After(today):
-			effective, maturing = plan.MaturesOn, true
-		case !nextMonth.After(today):
-			effective = nextMonth
-			// Maturing on the 1st makes this the plan's last month; the next one is never lived in.
-			maturing = nextMonth == plan.MaturesOn
-		default:
-			return nil // the open month is still running
-		}
-
-		amount := interest.ForMonth(month, balanceBefore(entries, month), movementsIn(entries, month), interest.Terms{
-			BonusRateBP: plan.BonusRateBP, BaseRateBP: plan.BaseRateBP, BonusUntil: plan.BonusUntil, MaturesOn: plan.MaturesOn,
-		})
-		monthCopy := month
-		if _, err := (store.Ledger{}).InsertInterest(ctx, tx.Tx(), Entry{
-			PlanID: plan.ID, AmountAgorot: amount, EffectiveDate: effective, InterestMonth: &monthCopy,
-		}); err != nil {
-			var pgErr *pgconn.PgError
-			if errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode && pgErr.ConstraintName == interestMonthIndex {
-				return errAlreadyCredited
-			}
-			return err
-		}
-		if j.AfterMonthClosed != nil {
-			if err := j.AfterMonthClosed(ctx, tx.Tx(), plan, month); err != nil {
-				return err
-			}
-		}
-		if maturing {
-			// Matured unless the final entry leaves nothing; the final interest is never negative.
-			finalStatus := statusMatured
-			if state.Balance+amount == 0 {
-				finalStatus = statusClosed
-			}
-			if err := tx.SetPlanStatus(ctx, plan.ID, finalStatus); err != nil {
-				return err
-			}
-		} else {
-			more = true
-		}
-		wrote = true
+		wrote = closed
+		more = closed && updated.Status == statusActive
 		return nil
 	})
 	if errors.Is(err, errAlreadyCredited) {
@@ -179,6 +127,90 @@ func (j *InterestJob) closeNextMonth(ctx context.Context, planID int64) (wrote, 
 		return false, false, openMonth, err
 	}
 	return wrote, more, openMonth, nil
+}
+
+// SettleLocked brings a plan whose row the caller has locked in tx up to date: it credits every
+// completed month without interest, oldest first, and when today is on or after MaturesOn also the
+// final part-month, then marks the plan matured. Money operations call it right after taking the
+// lock, so they never trust a status the daily job has not yet written. Plans that are not active
+// are returned unchanged.
+func (j *InterestJob) SettleLocked(ctx context.Context, tx *store.Store, plan Plan) (Plan, error) {
+	for plan.Status == statusActive {
+		closed, updated, _, err := j.closeOpenMonth(ctx, tx, plan)
+		if err != nil {
+			return plan, err
+		}
+		plan = updated
+		if !closed {
+			break
+		}
+	}
+	return plan, nil
+}
+
+// closeOpenMonth is the one implementation of "close a month". With the plan row locked in tx it
+// credits the plan's open month if that month is over (or the plan has matured within it), runs
+// AfterMonthClosed, and sets the plan matured or closed when this was its last month. It returns
+// whether it wrote an entry, the plan as it now stands, and the month it looked at.
+func (j *InterestJob) closeOpenMonth(ctx context.Context, tx *store.Store, plan Plan) (closed bool, updated Plan, month calendar.Date, err error) {
+	updated = plan
+	if plan.Status != statusActive {
+		return false, updated, month, nil
+	}
+	// Read the ledger only after taking the lock so a concurrent run's entry is visible.
+	entries, err := store.Ledger{}.Entries(ctx, tx.DB(), plan.ID)
+	if err != nil {
+		return false, updated, month, err
+	}
+	state := stateOf(plan, entries)
+	month = state.OpenMonthStart
+	today := calendar.Today(j.clock, j.loc)
+	nextMonth := calendar.NextMonthStart(month)
+
+	maturesThisMonth := !plan.MaturesOn.Before(month) && plan.MaturesOn.Before(nextMonth)
+	var effective calendar.Date
+	maturing := false
+	switch {
+	case maturesThisMonth && !plan.MaturesOn.After(today):
+		effective, maturing = plan.MaturesOn, true
+	case !nextMonth.After(today):
+		effective = nextMonth
+		// Maturing on the 1st makes this the plan's last month; the next one is never lived in.
+		maturing = nextMonth == plan.MaturesOn
+	default:
+		return false, updated, month, nil // the open month is still running
+	}
+
+	amount := interest.ForMonth(month, balanceBefore(entries, month), movementsIn(entries, month), interest.Terms{
+		BonusRateBP: plan.BonusRateBP, BaseRateBP: plan.BaseRateBP, BonusUntil: plan.BonusUntil, MaturesOn: plan.MaturesOn,
+	})
+	monthCopy := month
+	if _, err := (store.Ledger{}).InsertInterest(ctx, tx.Tx(), Entry{
+		PlanID: plan.ID, AmountAgorot: amount, EffectiveDate: effective, InterestMonth: &monthCopy,
+	}); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode && pgErr.ConstraintName == interestMonthIndex {
+			return false, updated, month, errAlreadyCredited
+		}
+		return false, updated, month, err
+	}
+	if j.AfterMonthClosed != nil {
+		if err := j.AfterMonthClosed(ctx, tx.Tx(), plan, month); err != nil {
+			return false, updated, month, err
+		}
+	}
+	if maturing {
+		// Matured unless the final entry leaves nothing; the final interest is never negative.
+		finalStatus := statusMatured
+		if state.Balance+amount == 0 {
+			finalStatus = statusClosed
+		}
+		if err := tx.SetPlanStatus(ctx, plan.ID, finalStatus); err != nil {
+			return false, updated, month, err
+		}
+		updated.Status = finalStatus
+	}
+	return true, updated, month, nil
 }
 
 // balanceBefore is the closing balance of the day before the month: every entry, reversals

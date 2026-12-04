@@ -267,9 +267,12 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 			Entries: parts, ProfitPart: split.ProfitPart, Penalty: split.Penalty, Tax: split.Tax, Cash: split.Cash,
 			BalanceAfter: balanceAfter, PlanStatusAfter: statusAfter, RolloverDeposit: deposit,
 		}
+		if req.dryRun {
+			return errDryRunRollback
+		}
 		return nil
 	})
-	if errors.Is(err, store.ErrNotFound) {
+	if err = endDryRun(err); errors.Is(err, store.ErrNotFound) {
 		return TakeOutResult{}, ErrNotFound
 	}
 	return result, err
@@ -289,6 +292,9 @@ func (l *Ledger) lockPlans(ctx context.Context, tx *store.Store, req takeOutRequ
 			return Plan{}, Plan{}, ErrInvalidInput{"target_plan_id does not exist"}
 		}
 		if lockErr != nil {
+			return Plan{}, Plan{}, lockErr
+		}
+		if locked, lockErr = l.settle(ctx, tx, locked); lockErr != nil {
 			return Plan{}, Plan{}, lockErr
 		}
 		if id == req.planID {

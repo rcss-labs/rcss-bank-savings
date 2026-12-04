@@ -207,6 +207,7 @@ func TestSeries_HistoryMatchesLedger_AndKidOwnOnly(t *testing.T) {
 	w.deposit(plan, 5000, "pocket_money", nil)
 	w.interestEntry(plan, 300, "2026-06-01", "2026-07-01")
 	w.interestEntry(plan, 200, "2026-07-01", "2026-08-01")
+	w.interestEntry(plan, 0, "2026-08-01", "2026-09-01") // the deposit below settles due months, so August is already credited
 	setToday(t, w.api, 2026, time.September, 10)
 	w.dad = w.api.LoginAs("dad", parentPassword)
 	w.deposit(plan, 1000, "pocket_money", map[string]any{"effective_date": "2026-09-02"})
@@ -442,5 +443,43 @@ func TestOverview_InactiveKidAppearsOnlyWhileHoldingAnOpenPlan(t *testing.T) {
 		if k.KidID == finished.UserID {
 			t.Fatalf("inactive kid with only closed plans is listed: %+v", k)
 		}
+	}
+}
+
+func TestOverview_ShowsMaturedBeforeJob(t *testing.T) {
+	w := newMaturityDayWorld(t)
+	var overview overviewResponse
+	get(t, w.dad, "/api/v1/overview", &overview)
+	var kidID int64
+	if err := w.api.DB.QueryRow(`SELECT kid_id FROM plans WHERE id = $1`, planID(w.plan)).Scan(&kidID); err != nil {
+		t.Fatal(err)
+	}
+	k := overview.kid(t, kidID)
+	if len(k.Matured) != 1 || k.Matured[0].PlanID != planID(w.plan) {
+		t.Fatalf("matured list = %+v, want the plan", k.Matured)
+	}
+	if got := w.storedStatus(); got != "active" {
+		t.Errorf("stored status = %q; a read must not write", got)
+	}
+}
+
+func TestPlanGet_ReportsEffectiveStatus(t *testing.T) {
+	w := newMaturityDayWorld(t)
+	var plan struct {
+		Status string `json:"status"`
+	}
+	get(t, w.dad, planPath(w.plan), &plan)
+	if plan.Status != "matured" {
+		t.Errorf("GET plan status = %q, want matured", plan.Status)
+	}
+	var list []struct {
+		Status string `json:"status"`
+	}
+	get(t, w.dad, "/api/v1/plans", &list)
+	if len(list) != 1 || list[0].Status != "matured" {
+		t.Errorf("plan list = %+v, want one matured plan", list)
+	}
+	if got := w.storedStatus(); got != "active" {
+		t.Errorf("stored status = %q; a read must not write", got)
 	}
 }

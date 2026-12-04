@@ -38,6 +38,7 @@ func (r *Reports) load(ctx context.Context, plan Plan) (planLedger, error) {
 	if err != nil {
 		return planLedger{}, err
 	}
+	plan.Status = EffectiveStatus(plan, calendar.Today(r.clock, r.loc))
 	return planLedger{plan: plan, entries: entries, state: stateOf(plan, entries)}, nil
 }
 
