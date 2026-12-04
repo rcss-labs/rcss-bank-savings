@@ -214,3 +214,19 @@ func TestSchema_PolicyDefaultsSeeded(t *testing.T) {
 		}
 	}
 }
+
+func TestSchema_ZeroCashTakeOutAllowedAndTaxRateRangeEnforced(t *testing.T) {
+	d := testutil.NewDB(t)
+	plan := seedPlan(t, d)
+	for _, kind := range []string{"withdrawal", "payout"} {
+		if _, err := insertEntry(d, plan, kind, 0, nil); err != nil {
+			t.Fatalf("zero %s is allowed: %v", kind, err)
+		}
+	}
+	_, err := insertEntry(d, plan, "tax", 0, nil)
+	requireSQLState(t, err, sqlstateCheck)
+	_, err = d.Exec(`UPDATE plans SET tax_rate_bp = 10001 WHERE id = $1`, plan)
+	requireSQLState(t, err, sqlstateCheck)
+	_, err = d.Exec(`UPDATE plan_types SET tax_rate_bp = -1`)
+	requireSQLState(t, err, sqlstateCheck)
+}

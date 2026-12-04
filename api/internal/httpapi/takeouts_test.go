@@ -443,3 +443,52 @@ func TestTakeOuts_KidForbidden(t *testing.T) {
 		}
 	}
 }
+
+// newProfitOnlyWorld is a matured plan holding 10000 of interest and no deposits, taxed at 100%,
+// so closing it leaves the kid no cash at all.
+func newProfitOnlyWorld(t *testing.T) takeOutWorld {
+	t.Helper()
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	plan := openTakeOutPlan(t, dad, kid, map[string]any{"tax_rate_bp": 10000, "accepts_rollover": true})
+	if _, err := api.DB.Exec(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, interest_month, effective_date)
+		VALUES ($1, 'interest', 10000, '2026-05-01', '2026-06-01')`, planID(plan)); err != nil {
+		t.Fatal(err)
+	}
+	w := takeOutWorld{api: api, dad: dad, kid: kid, plan: plan}
+	w.setStatus(plan, "matured")
+	return w
+}
+
+func TestPayOut_ZeroCash_ClosesPlanAndClearsProfit(t *testing.T) {
+	w := newProfitOnlyWorld(t)
+	out := w.mustTakeOut(w.plan, "payouts", map[string]any{"amount_agorot": 10000})
+	if out.Cash != 0 || out.Tax != 10000 || out.PlanStatusAfter != "closed" || w.status(w.plan) != "closed" {
+		t.Fatalf("result %+v", out)
+	}
+	if b, p := w.state(w.plan); b != 0 || p != 0 {
+		t.Fatalf("balance %d profit %d, want 0 and 0", b, p)
+	}
+}
+
+func TestReverse_ZeroCashPayout_ReopensPlan(t *testing.T) {
+	w := newProfitOnlyWorld(t)
+	w.mustTakeOut(w.plan, "payouts", map[string]any{"amount_agorot": 10000})
+	w.mustReverse(w.entryID(w.plan, "payout"))
+	if b, p := w.state(w.plan); b != 10000 || p != 10000 || w.status(w.plan) != "matured" {
+		t.Fatalf("balance %d profit %d status %s", b, p, w.status(w.plan))
+	}
+}
+
+func TestRollOver_ZeroCash_Refused(t *testing.T) {
+	w := newProfitOnlyWorld(t)
+	target := openTakeOutPlan(t, w.dad, w.kid, map[string]any{"accepts_rollover": true})
+	res := w.post(w.plan, "rollovers", map[string]any{"target_plan_id": planID(target), "amount_agorot": 10000, "charge_tax": true})
+	if res.Status != http.StatusBadRequest || res.ErrorCode() != httpapi.CodeInvalidInput {
+		t.Fatalf("status %d body %s", res.Status, res.Body)
+	}
+	if e, _ := w.counts(w.plan); e != 1 {
+		t.Fatalf("entries %d, want only the seeded interest", e)
+	}
+}

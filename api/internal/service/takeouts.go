@@ -189,8 +189,10 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 		if err != nil {
 			return err
 		}
-		if split.Cash <= 0 {
-			return ErrInvalidInput{"amount_agorot leaves no cash after penalty and tax"}
+		// A withdrawal or payout may leave zero cash (penalty and tax take it all) and is still
+		// recorded; a rollover would deposit nothing, so it is refused.
+		if req.rollover && split.Cash <= 0 {
+			return ErrInvalidInput{"nothing left to roll over; pay out instead"}
 		}
 
 		today := calendar.Today(l.clock, l.loc)
