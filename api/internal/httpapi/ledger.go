@@ -37,6 +37,8 @@ func writeLedgerError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteError(w, http.StatusConflict, CodeNotReversible, notReversible.Message)
 	case errors.Is(err, service.ErrAlreadyReversed):
 		WriteError(w, http.StatusConflict, CodeAlreadyReversed, "this entry has already been reversed")
+	case errors.Is(err, service.ErrNothingToRollOver):
+		WriteError(w, http.StatusConflict, CodeNothingToRollOver, "nothing would be left to roll over after penalty and tax")
 	case errors.Is(err, service.ErrNegativeBalance):
 		WriteError(w, http.StatusConflict, CodeNegativeBalance, "this would make the balance negative")
 	default:

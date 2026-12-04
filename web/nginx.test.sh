@@ -112,15 +112,13 @@ expect_status "/api/v1/health" 200
 expect_security_headers "/api/v1/health"
 if [ "$body" = '{"status":"ok"}' ]; then pass "/api/v1/health: body"; else fail "/api/v1/health: body '$body'"; fi
 
-# TODO(backend Task 8): once the api answers unknown routes with its JSON error
-# shape, also assert a JSON content type and body here.
-# An unknown api path must reach the api (its own 404), never the SPA fallback.
+# An unknown api path must reach the api (its own JSON 404), never the SPA fallback.
 fetch "$base_url/api/v1/nope"
 expect_status "/api/v1/nope" 404
-if printf '%s\n' "$headers" | grep -q '^content-type: text/html' || printf '%s' "$body" | grep -qi '<html'; then
-  fail "/api/v1/nope: got HTML (index.html fallback?)"
+if printf '%s\n' "$headers" | grep -q '^content-type: application/json' && printf '%s' "$body" | grep -q '"code":"not_found"'; then
+  pass "/api/v1/nope: JSON not_found"
 else
-  pass "/api/v1/nope: not HTML"
+  fail "/api/v1/nope: expected the api's JSON not_found, got '$body'"
 fi
 
 fetch -X POST -H 'Content-Type: application/json' \
