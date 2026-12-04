@@ -20,8 +20,10 @@ func writeChallengeError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteError(w, http.StatusBadRequest, CodeInvalidInput, invalid.Message)
 	case errors.Is(err, service.ErrNotFound):
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
-	case errors.Is(err, service.ErrChallengeTermsLocked):
+	case errors.Is(err, service.ErrChallengeTermsLocked), errors.Is(err, service.ErrChallengeNotCompletable):
 		WriteError(w, http.StatusConflict, CodeConflict, err.Error())
+	case errors.Is(err, service.ErrAlreadyAwarded):
+		WriteError(w, http.StatusConflict, CodeAlreadyAwarded, err.Error())
 	default:
 		writeInternal(w, r, err)
 	}
@@ -34,6 +36,7 @@ func registerChallengesRoutes(mux *routeRegistry, deps Deps, scope routeScope) {
 	mux.Handle("POST /api/v1/rewards/challenges", scope.parentOnly(h.create))
 	mux.Handle("PATCH /api/v1/rewards/challenges/{id}", scope.parentOnly(h.update))
 	mux.Handle("DELETE /api/v1/rewards/challenges/{id}", scope.parentOnly(h.remove))
+	mux.Handle("POST /api/v1/rewards/challenges/{id}/completions", scope.parentOnly(h.complete))
 }
 
 func (h challengeHandlers) list(w http.ResponseWriter, r *http.Request) {
@@ -95,4 +98,28 @@ func (h challengeHandlers) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// complete marks a parent_decides challenge done for one kid and answers with the award as it stands.
+func (h challengeHandlers) complete(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		KidID int64 `json:"kid_id"`
+	}
+	if !DecodeJSON(w, r, &in) {
+		return
+	}
+	if in.KidID <= 0 {
+		WriteError(w, http.StatusBadRequest, CodeInvalidInput, "kid_id is required")
+		return
+	}
+	award, err := h.challenges.MarkCompleted(r.Context(), PrincipalFrom(r.Context()), id, in.KidID)
+	if err != nil {
+		writeChallengeError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusCreated, award)
 }
