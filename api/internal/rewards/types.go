@@ -11,7 +11,7 @@ import (
 type Entry struct {
 	Kind           string
 	Source         string
-	Amount         money.Agorot
+	Amount         money.Agorot // signed as stored in the ledger; reversals carry the opposite sign
 	Date           calendar.Date
 	Live           bool
 	ReversedKind   string

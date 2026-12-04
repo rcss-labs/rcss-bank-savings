@@ -9,7 +9,7 @@ func PlacementPlan(plans []Plan, from, to, today calendar.Date) (int64, bool) {
 	var bestID int64
 	var bestAmount int64
 	for _, plan := range plans {
-		if plan.Status != "active" || !today.Before(plan.MaturesOn) {
+		if plan.Status != statusActive || !today.Before(plan.MaturesOn) {
 			continue
 		}
 		amount := int64(DepositsNet(plans, from, to, sourcePocketMoney, plan.ID))
