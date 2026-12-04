@@ -18,13 +18,19 @@ export interface MockApi {
 type Route = MockReply | ((req: MockRequest) => MockReply);
 
 const originalFetch = globalThis.fetch;
+const unmatchedKeys: string[] = [];
+
+/** Returns and clears the keys of requests that had no configured reply. setup.ts fails the test if any remain. */
+export function takeUnmatched(): string[] {
+  return unmatchedKeys.splice(0);
+}
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
 export function apiError(status: number, code: string, extra: object = {}): MockReply {
-  return { status, body: { code, message: code, ...extra } };
+  return { status, body: { error: { code, message: code, ...extra } } };
 }
 
 function parseBody(raw: unknown): unknown {
@@ -79,7 +85,9 @@ export function mockApi(routes: Record<string, Route>): MockApi {
     const withQuery = `${method} ${url.pathname}?${query}`;
     const route = (query ? table.get(withQuery) : undefined) ?? table.get(`${method} ${url.pathname}`);
     if (route === undefined) {
-      throw new Error(`mockApi: no reply configured for "${method} ${url.pathname}"`);
+      const wanted = `${method} ${url.pathname}${query ? `?${query}` : ''}`;
+      unmatchedKeys.push(wanted);
+      throw new Error(`mockApi: no reply configured for "${wanted}"`);
     }
     const reply = typeof route === 'function' ? route(request) : route;
     if (reply === 'network-error') throw new TypeError('Failed to fetch');

@@ -21,19 +21,27 @@ function listenersFor(query: string): Set<Listener> {
 function installMatchMedia(): void {
   window.matchMedia = (query: string): MediaQueryList => {
     const set = listenersFor(query);
-    return {
+    const list = {
       get matches() {
         return matches(query);
       },
       media: query,
-      onchange: null,
+      onchange: null as ((event: MediaQueryListEvent) => void) | null,
       addEventListener: (_type: string, listener: Listener) => set.add(listener),
       removeEventListener: (_type: string, listener: Listener) => set.delete(listener),
       addListener: (listener: Listener) => set.add(listener),
       removeListener: (listener: Listener) => set.delete(listener),
       dispatchEvent: () => true,
-    } as unknown as MediaQueryList;
+    };
+    const wrapped: Listener = (event) => list.onchange?.(event);
+    set.add(wrapped);
+    return list as unknown as MediaQueryList;
   };
+}
+
+/** Drops every registered listener; setup.ts calls it after each test so unmounted components leave nothing behind. */
+export function clearViewportListeners(): void {
+  listeners.clear();
 }
 
 /** Makes `(min-width: 720px)` true ('desktop') or false ('phone') and notifies change listeners. */
