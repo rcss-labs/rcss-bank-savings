@@ -20,6 +20,12 @@ const policy = {
   lock_minutes: 15,
 };
 
+/** The replies the People screen (parent-people) needs when a test lands on it. */
+const peopleMocks = {
+  'GET /api/v1/users': { body: [] },
+  'GET /api/v1/security/password-policies': { body: [policy] },
+};
+
 const signInForm = async (user: ReturnType<typeof renderApp>['user']) => {
   await user.type(await screen.findByLabelText('Username'), 'someone');
   await user.type(screen.getByLabelText('Password'), 'secret-password');
@@ -72,7 +78,7 @@ describe('App', () => {
     const { user } = renderApp({
       path: '/parent/people',
       lang: 'en',
-      api: { 'POST /api/v1/auth/login': { body: TEST_PARENT } },
+      api: { ...peopleMocks, 'POST /api/v1/auth/login': { body: TEST_PARENT } },
     });
     await signInForm(user);
     expect(await screen.findByRole('heading', { name: 'People' })).toBeInTheDocument();
@@ -137,6 +143,7 @@ describe('App', () => {
       me: TEST_PARENT,
       lang: 'en',
       api: {
+        ...peopleMocks,
         'GET /api/v1/home': apiError(401, 'unauthenticated'),
         'POST /api/v1/auth/login': { body: TEST_PARENT },
       },
