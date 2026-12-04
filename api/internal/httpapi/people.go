@@ -48,8 +48,14 @@ func writePeopleError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteError(w, http.StatusBadRequest, CodeInvalidCredentials, "the current password is wrong")
 	case errors.Is(err, service.ErrAccountLocked):
 		WriteError(w, http.StatusLocked, CodeAccountLocked, "account is temporarily locked")
-	case errors.Is(err, service.ErrConflict):
-		WriteError(w, http.StatusConflict, CodeConflict, err.Error())
+	case errors.Is(err, service.ErrUsernameTaken):
+		WriteError(w, http.StatusConflict, CodeUsernameTaken, "that username is already taken")
+	case errors.Is(err, service.ErrCannotDeactivateSelf):
+		WriteError(w, http.StatusConflict, CodeCannotDeactivateSelf, "you cannot deactivate your own account")
+	case errors.Is(err, service.ErrLastParent):
+		WriteError(w, http.StatusConflict, CodeLastParent, "the last active parent cannot be deactivated")
+	case errors.Is(err, service.ErrPasswordUnchanged):
+		WriteError(w, http.StatusBadRequest, CodePasswordUnchanged, "new password must differ from the temporary one")
 	case errors.Is(err, service.ErrNotFound):
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 	default:

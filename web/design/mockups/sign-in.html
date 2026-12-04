@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../mockup.css">
+<script>(function(){var q=new URLSearchParams(location.search).get('lang');var l=q==='en'?'en':'he';var d=document.documentElement;d.lang=l;d.dir=l==='he'?'rtl':'ltr';document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('a[href$=".html"]').forEach(function(a){a.setAttribute('href',a.getAttribute('href')+'?lang='+l);});});})();</script>
+</head>
+<body>
+<div class="shell">
+
+<div class="shell-body">
+<header class="topbar"><span class="brand-row"><span class="brand-mark" aria-hidden="true">₪</span><span class="brand"><span lang="he">הבנק המשפחתי</span><span lang="en">Family Bank</span></span></span></header>
+<main class="main-bare">
+
+<div class="auth">
+<div class="brand-row"><span class="brand-mark" aria-hidden="true">₪</span><span class="brand"><span lang="he">הבנק המשפחתי</span><span lang="en">Family Bank</span></span></div>
+<h1><span lang="he">כניסה</span><span lang="en">Sign in</span></h1>
+<form class="form" onsubmit="return false">
+<div class="field"><label for="u"><span lang="he">שם משתמש</span><span lang="en">Username</span></label><input id="u" class="" type="text" value="noa" autocomplete="username"></div>
+<div class="field"><label for="p"><span lang="he">סיסמה</span><span lang="en">Password</span></label>
+<div class="row" style="flex-wrap:nowrap"><input id="p" type="password" value="••••••••" autocomplete="current-password" style="flex:1">
+<a class="btn btn-secondary" href="#" aria-label="show password" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg><span class="sr-only"><span lang="he">הצגת הסיסמה</span><span lang="en">Show password</span></span></a></div></div>
+<a class="btn btn-block" href="kid-home.html"><span lang="he">כניסה</span><span lang="en">Sign in</span></a>
+<p class="small muted"><span lang="he">שכחת את הסיסמה? אפשר לבקש מהורה לאפס אותה.</span><span lang="en">Forgot your password? Ask a parent to reset it.</span></p>
+</form>
+<div class="row" role="group" aria-label="Language">
+<span class="muted small"><span lang="he">שפה</span><span lang="en">Language</span></span>
+<div class="seg"><a href="sign-in.html?lang=he" data-forcelang="he">עברית</a><a href="sign-in.html?lang=en" data-forcelang="en">English</a></div></div>
+</div>
+
+</main>
+</div>
+</div>
+
+</body>
+</html>

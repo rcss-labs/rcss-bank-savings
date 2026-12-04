@@ -18,6 +18,11 @@ type (
 	Querier = store.Querier
 )
 
+// Settler credits every completed month of a locked plan and matures it when due.
+type Settler interface {
+	SettleLocked(ctx context.Context, tx *store.Store, plan Plan) (Plan, error)
+}
+
 // PlanState is a plan's figures derived from its ledger.
 type PlanState struct {
 	Balance       money.Agorot
@@ -31,6 +36,9 @@ type PlanState struct {
 
 // Ledger reads a plan's entries and records deposits.
 type Ledger struct {
+	// Settler, when set, brings a plan up to date (due months, maturity) right after its row is locked.
+	Settler Settler
+
 	store *store.Store
 	plans *Plans
 	clock clock.Clock
@@ -78,6 +86,25 @@ func (l *Ledger) State(ctx context.Context, q Querier, plan Plan) (PlanState, er
 		return PlanState{}, err
 	}
 	return stateOf(plan, entries), nil
+}
+
+// errDryRunRollback ends a dry run's transaction without committing: settling may have written
+// interest and a status, and a preview must leave nothing behind.
+var errDryRunRollback = errors.New("dry run: roll back")
+
+func endDryRun(err error) error {
+	if errors.Is(err, errDryRunRollback) {
+		return nil
+	}
+	return err
+}
+
+// settle brings a just-locked plan up to date; without a Settler the plan is used as stored.
+func (l *Ledger) settle(ctx context.Context, tx *store.Store, plan Plan) (Plan, error) {
+	if l.Settler == nil {
+		return plan, nil
+	}
+	return l.Settler.SettleLocked(ctx, tx, plan)
 }
 
 // Entries lists a plan's entries; a kid sees only their own plan and no zero-amount interest lines.
@@ -160,6 +187,9 @@ func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) 
 		if err != nil {
 			return err
 		}
+		if plan, err = l.settle(ctx, tx, plan); err != nil {
+			return err
+		}
 		if plan.Status != "active" {
 			return ErrPlanNotActive
 		}
@@ -203,9 +233,12 @@ func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) 
 			MonthlyCapRemaining: capRemaining(plan.MonthlyCapAgorot, monthAfter),
 			TotalCapRemaining:   capRemaining(plan.TotalCapAgorot, totalAfter),
 		}
+		if in.DryRun {
+			return errDryRunRollback
+		}
 		return nil
 	})
-	if errors.Is(err, store.ErrNotFound) {
+	if err = endDryRun(err); errors.Is(err, store.ErrNotFound) {
 		return DepositResult{}, ErrNotFound
 	}
 	return result, err
@@ -225,13 +258,7 @@ func checkDepositFits(plan Plan, entries []Entry, amount money.Agorot, effective
 		effective.After(today) || !effective.Before(plan.MaturesOn) {
 		return depositCheck{}, ErrDateOutOfWindow
 	}
-	var monthDeposits money.Agorot
-	for _, e := range entries {
-		if isLive(e) && e.Kind == KindDeposit && calendar.MonthStart(e.EffectiveDate) == calendar.MonthStart(effective) {
-			monthDeposits += e.AmountAgorot
-		}
-	}
-	monthAfter, totalAfter := monthDeposits+amount, state.DepositsTotal+amount
+	monthAfter, totalAfter := liveDepositsInMonth(entries, effective)+amount, state.DepositsTotal+amount
 	if (plan.MonthlyCapAgorot != nil && monthAfter > *plan.MonthlyCapAgorot) ||
 		(plan.TotalCapAgorot != nil && totalAfter > *plan.TotalCapAgorot) {
 		return depositCheck{}, ErrCapExceeded

@@ -187,9 +187,9 @@ func TestDeposit_MonthlyCap(t *testing.T) {
 	}
 }
 
-// The open month is June, the clock says July 5th and no interest has been
-// credited: a deposit dated in June counts against June's cap only.
-func TestDeposit_MonthlyCap_PreviousOpenMonthCountsSeparately(t *testing.T) {
+// The clock says July 5th and the interest job has not run: the deposit settles June first,
+// so June is closed to new entries and the monthly cap applies to July alone.
+func TestDeposit_MonthlyCap_SettlesPreviousMonthFirst(t *testing.T) {
 	w := newDepositWorld(t, map[string]any{"total_cap_agorot": nil})
 	setToday(t, w.api, 2026, time.July, 5)
 	// the session expires when the clock jumps; sign in again
@@ -197,17 +197,13 @@ func TestDeposit_MonthlyCap_PreviousOpenMonthCountsSeparately(t *testing.T) {
 	if res := w.deposit(map[string]any{"amount_agorot": 10000, "source": "external"}); res.Status != http.StatusCreated {
 		t.Fatalf("july deposit: %d %s", res.Status, res.Body)
 	}
-	res := w.deposit(map[string]any{"amount_agorot": 10000, "source": "external", "effective_date": "2026-06-20"})
-	if res.Status != http.StatusCreated {
-		t.Fatalf("june deposit should have its own month's cap: %d %s", res.Status, res.Body)
-	}
-	res = w.deposit(map[string]any{"amount_agorot": 1, "source": "external", "effective_date": "2026-06-21"})
-	if res.ErrorCode() != httpapi.CodeCapExceeded {
-		t.Fatalf("june is now full: %d %s", res.Status, res.Body)
+	res := w.deposit(map[string]any{"amount_agorot": 1, "source": "external", "effective_date": "2026-06-20"})
+	if res.Status != http.StatusConflict || res.ErrorCode() != httpapi.CodeDateOutOfWindow {
+		t.Fatalf("june is closed once settled: %d %s", res.Status, res.Body)
 	}
 	res = w.deposit(map[string]any{"amount_agorot": 1, "source": "external"})
 	if res.ErrorCode() != httpapi.CodeCapExceeded {
-		t.Fatalf("july is full too: %d %s", res.Status, res.Body)
+		t.Fatalf("july is full: %d %s", res.Status, res.Body)
 	}
 }
 
@@ -396,5 +392,13 @@ func TestNotes_CappedAt500Runes(t *testing.T) {
 	ok := w.dad.Do("POST", planPath(w.plan)+"/payouts", map[string]any{"amount_agorot": 100, "note": strings.Repeat("\u05e9", 500)})
 	if ok.Status != http.StatusCreated {
 		t.Fatalf("500-rune note: status %d body %s", ok.Status, ok.Body)
+	}
+}
+
+func TestDeposit_RefusedOnMaturityDayBeforeJob(t *testing.T) {
+	w := newMaturityDayWorld(t)
+	res := w.dad.Do("POST", planPath(w.plan)+"/deposits", map[string]any{"amount_agorot": 100, "source": "external"})
+	if res.Status != http.StatusConflict || res.ErrorCode() != "plan_not_active" {
+		t.Fatalf("deposit: %d %s", res.Status, res.Body)
 	}
 }

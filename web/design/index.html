@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Bank mockups</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+body { margin:0; font-family: var(--font-sans); background: var(--color-surface-sunken); color: var(--color-text); }
+.wrap { display:flex; min-height:100vh; }
+nav.screens { inline-size: 15rem; flex:none; background: var(--color-surface-raised); border-inline-end:1px solid var(--color-border); padding: var(--space-4); position: sticky; inset-block-start:0; align-self:flex-start; max-block-size:100vh; overflow:auto; }
+nav.screens h1 { font-size: var(--text-md); margin:0 0 var(--space-3); }
+nav.screens ul { list-style:none; margin:0; padding:0; }
+nav.screens a { display:block; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); color: inherit; text-decoration:none; min-block-size: 2.75rem; line-height: 1.75rem; }
+nav.screens a[aria-current="page"] { background: var(--color-accent); color: var(--color-on-accent); }
+main { flex:1; min-width:0; padding: var(--space-5); }
+.pair { display:grid; grid-template-columns: 360px minmax(0, 1fr); gap: var(--space-5); margin-block-end: var(--space-8); align-items:start; }
+.frame { background: var(--color-surface-raised); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); overflow:hidden; }
+.frame h2 { margin:0; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); background: var(--color-surface-sunken); border-block-end: 1px solid var(--color-border); }
+iframe { display:block; border:0; inline-size:100%; block-size: 780px; background: var(--color-surface); }
+.desk { overflow-x:auto; }
+.desk iframe { inline-size:1280px; block-size: 800px; }
+</style></head>
+<body><div class="wrap">
+<nav class="screens" aria-label="Screens"><h1>Family Bank mockups</h1><ul><li><a href="index.html?s=sign-in" data-s="sign-in">Sign in</a></li><li><a href="index.html?s=change-password" data-s="change-password">Change password</a></li><li><a href="index.html?s=account" data-s="account">Account</a></li><li><a href="index.html?s=kid-home" data-s="kid-home">Kid: Home</a></li><li><a href="index.html?s=kid-plan" data-s="kid-plan">Kid: Plan</a></li><li><a href="index.html?s=parent-overview" data-s="parent-overview">Parent: Overview</a></li><li><a href="index.html?s=parent-kid" data-s="parent-kid">Parent: Kid</a></li><li><a href="index.html?s=parent-plan" data-s="parent-plan">Parent: Plan</a></li><li><a href="index.html?s=form-deposit" data-s="form-deposit">Form: Deposit</a></li><li><a href="index.html?s=form-withdrawal" data-s="form-withdrawal">Form: Withdrawal</a></li><li><a href="index.html?s=form-payout" data-s="form-payout">Form: Payout</a></li><li><a href="index.html?s=form-rollover" data-s="form-rollover">Form: Rollover</a></li><li><a href="index.html?s=form-reversal" data-s="form-reversal">Form: Reversal</a></li><li><a href="index.html?s=parent-plan-types" data-s="parent-plan-types">Parent: Plan types</a></li><li><a href="index.html?s=parent-plan-type-edit" data-s="parent-plan-type-edit">Parent: Edit plan type</a></li><li><a href="index.html?s=parent-open-plan" data-s="parent-open-plan">Parent: Open a plan</a></li><li><a href="index.html?s=parent-liability" data-s="parent-liability">Parent: Liability</a></li><li><a href="index.html?s=parent-people" data-s="parent-people">Parent: People</a></li><li><a href="index.html?s=parent-security" data-s="parent-security">Parent: Security</a></li><li><a href="index.html?s=states" data-s="states">States</a></li></ul></nav>
+<main><h1 id="title" style="margin-block-start:0"></h1>
+<div class="pair"><div class="frame"><h2>Hebrew, 360 px</h2><iframe id="he-360" title="Hebrew 360"></iframe></div><div class="frame"><h2>Hebrew, 1280 px</h2><div class="desk"><iframe id="he-1280" title="Hebrew 1280"></iframe></div></div></div>
+<div class="pair"><div class="frame"><h2>English, 360 px</h2><iframe id="en-360" title="English 360"></iframe></div><div class="frame"><h2>English, 1280 px</h2><div class="desk"><iframe id="en-1280" title="English 1280"></iframe></div></div></div>
+</main></div>
+<script>
+(function(){
+  var s = new URLSearchParams(location.search).get('s') || 'kid-home';
+  if (!document.querySelector('[data-s="'+s+'"]')) s = 'kid-home';
+  var link = document.querySelector('[data-s="'+s+'"]'); link.setAttribute('aria-current','page');
+  document.getElementById('title').textContent = link.textContent;
+  ['he','en'].forEach(function(l){ ['360','1280'].forEach(function(w){
+    document.getElementById(l+'-'+w).src = 'mockups/'+s+'.html?lang='+l; }); });
+})();
+</script></body></html>

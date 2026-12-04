@@ -30,6 +30,9 @@ const (
 // ErrPlanLocked is returned when a locked plan is asked for money before maturity.
 var ErrPlanLocked = errors.New("this plan is locked until it matures")
 
+// ErrNothingToRollOver is returned when a rollover would deposit nothing after penalty and tax.
+var ErrNothingToRollOver = errors.New("nothing left to roll over; pay out instead")
+
 // TakeOutResult describes money leaving a plan. Entries are the source plan's rows; for a
 // rollover, RolloverDeposit is the matching deposit in the target plan. On a dry run the
 // entries carry no IDs.
@@ -180,26 +183,38 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 		}
 		state := stateOf(plan, entries)
 		chargeTax := req.chargeTax || !req.rollover
-		split, err := takeout.Split(takeout.Input{
+		splitInput := takeout.Input{
 			Amount: req.amount, Balance: state.Balance, Profit: state.Profit,
 			RecentInterestNet: recentInterestNet(plan, entries),
 			ApplyPenalty:      req.kind == KindWithdrawal && plan.WithdrawalRule == WithdrawalRulePenalty,
 			TaxRateBP:         plan.TaxRateBP, ChargeTax: chargeTax,
-		})
+		}
+		split, err := takeout.Split(splitInput)
 		if errors.Is(err, takeout.ErrAmountExceedsBalance) {
-			return ErrInvalidInput{"amount_agorot exceeds the plan balance"}
+			return ErrNegativeBalance
 		}
 		if err != nil {
 			return err
 		}
+		// A rollover is marked tax-waived only when the parent skipped a tax that would have been above zero.
+		taxWaived := false
+		if req.rollover && !chargeTax {
+			withTax := splitInput // a copy, so the two splits cannot drift apart
+			withTax.ChargeTax = true
+			taxed, err := takeout.Split(withTax)
+			if err != nil {
+				return err
+			}
+			taxWaived = taxed.Tax > 0
+		}
 		// A withdrawal or payout may leave zero cash (penalty and tax take it all) and is still
 		// recorded; a rollover would deposit nothing, so it is refused.
 		if req.rollover && split.Cash <= 0 {
-			return ErrInvalidInput{"nothing left to roll over; pay out instead"}
+			return ErrNothingToRollOver
 		}
 
 		today := calendar.Today(l.clock, l.loc)
-		parts := buildTakeOutEntries(plan, req, split, chargeTax, groupID, today, actor.UserID, l.clock.Now())
+		parts := buildTakeOutEntries(plan, req, split, taxWaived, groupID, today, actor.UserID, l.clock.Now())
 
 		var deposit *Entry
 		var targetEntries []Entry
@@ -255,7 +270,7 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 			switch {
 			case req.rollover:
 				action = "ledger.rollover"
-				detail["target_plan_id"], detail["tax_waived"] = target.ID, !chargeTax
+				detail["target_plan_id"], detail["tax_waived"] = target.ID, taxWaived
 			case req.kind == KindPayout:
 				action = "ledger.payout"
 			}
@@ -267,9 +282,12 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 			Entries: parts, ProfitPart: split.ProfitPart, Penalty: split.Penalty, Tax: split.Tax, Cash: split.Cash,
 			BalanceAfter: balanceAfter, PlanStatusAfter: statusAfter, RolloverDeposit: deposit,
 		}
+		if req.dryRun {
+			return errDryRunRollback
+		}
 		return nil
 	})
-	if errors.Is(err, store.ErrNotFound) {
+	if err = endDryRun(err); errors.Is(err, store.ErrNotFound) {
 		return TakeOutResult{}, ErrNotFound
 	}
 	return result, err
@@ -291,6 +309,9 @@ func (l *Ledger) lockPlans(ctx context.Context, tx *store.Store, req takeOutRequ
 		if lockErr != nil {
 			return Plan{}, Plan{}, lockErr
 		}
+		if locked, lockErr = l.settle(ctx, tx, locked); lockErr != nil {
+			return Plan{}, Plan{}, lockErr
+		}
 		if id == req.planID {
 			plan = locked
 		} else {
@@ -302,7 +323,7 @@ func (l *Ledger) lockPlans(ctx context.Context, tx *store.Store, req takeOutRequ
 
 // buildTakeOutEntries returns the source plan's rows. The withdrawal or payout carries the full
 // profit part (State.Profit subtracts it once); penalty and tax rows carry none.
-func buildTakeOutEntries(plan Plan, req takeOutRequest, split takeout.Result, chargeTax bool, groupID string,
+func buildTakeOutEntries(plan Plan, req takeOutRequest, split takeout.Result, taxWaived bool, groupID string,
 	today calendar.Date, actorID int64, now time.Time) []Entry {
 	rate := plan.TaxRateBP
 	base := Entry{PlanID: plan.ID, EffectiveDate: today, GroupID: &groupID, Note: req.note, CreatedBy: &actorID, CreatedAt: now}
@@ -310,7 +331,7 @@ func buildTakeOutEntries(plan Plan, req takeOutRequest, split takeout.Result, ch
 	main.Kind, main.AmountAgorot = req.kind, -split.Cash
 	profitPart := split.ProfitPart
 	main.ProfitPartAgorot, main.TaxRateBP = &profitPart, &rate
-	main.TaxWaived = req.rollover && !chargeTax
+	main.TaxWaived = taxWaived
 	parts := []Entry{main}
 	if split.Penalty > 0 {
 		e := base

@@ -1,0 +1,4 @@
+.userText {
+  unicode-bidi: isolate;
+  overflow-wrap: anywhere;
+}

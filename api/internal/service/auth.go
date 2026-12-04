@@ -80,7 +80,8 @@ func hashToken(token string) []byte {
 	return sum[:]
 }
 
-func idleTimeout(role string) time.Duration {
+// IdleTimeout is how long a session of this role may go unused before it expires.
+func IdleTimeout(role string) time.Duration {
 	if role == RoleKid {
 		return kidIdleTimeout
 	}
@@ -163,7 +164,7 @@ func (a *Auth) Authenticate(ctx context.Context, token string) (Principal, error
 		return Principal{}, err
 	}
 	now := a.clock.Now()
-	if !sess.Active || now.Sub(sess.LastSeenAt) > idleTimeout(sess.Role) {
+	if !sess.Active || now.Sub(sess.LastSeenAt) > IdleTimeout(sess.Role) {
 		if err := a.store.DeleteSession(ctx, hash); err != nil {
 			return Principal{}, err
 		}
