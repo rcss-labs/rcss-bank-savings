@@ -72,6 +72,7 @@ func serve(cfg config.Config) {
 		log.Fatalf("database: %v", err)
 	}
 	defer database.Close()
+	database.SetMaxOpenConns(10)
 
 	auth, err := service.NewAuth(store.New(database), clock.Real{})
 	if err != nil {

@@ -33,6 +33,10 @@ const (
 	maxVerifyKeyLength   = 64
 )
 
+// argonSlots bounds concurrent argon2 work. Each run allocates up to 64 MiB and sign-in is
+// unauthenticated, so unbounded parallel attempts could exhaust the container's memory.
+var argonSlots = make(chan struct{}, 2)
+
 // Hash returns a PHC-format argon2id string with a fresh random salt:
 // $argon2id$v=19$m=<mem>,t=<time>,p=<threads>$<salt>$<hash>, unpadded base64.
 func Hash(plain string) (string, error) {
@@ -41,6 +45,8 @@ func Hash(plain string) (string, error) {
 		return "", fmt.Errorf("generating password salt: %w", err)
 	}
 
+	argonSlots <- struct{}{}
+	defer func() { <-argonSlots }()
 	key := argon2.IDKey([]byte(plain), salt, argonTimeCost, argonMemoryKiB, argonParallelism, argonKeyLength)
 
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
@@ -81,6 +87,8 @@ func Verify(hash, plain string) bool {
 		return false
 	}
 
+	argonSlots <- struct{}{}
+	defer func() { <-argonSlots }()
 	candidateKey := argon2.IDKey([]byte(plain), salt, timeCost, memoryKiB, uint8(parallelism), uint32(len(storedKey)))
 	return subtle.ConstantTimeCompare(candidateKey, storedKey) == 1
 }
