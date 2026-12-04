@@ -18,10 +18,18 @@ Usage: backup.sh [--once | --help]
   --help          Show this text.
 
 Environment: PGHOST, PGUSER, PGPASSWORD, PGDATABASE (libpq),
-BACKUP_DIR (default /backups), BACKUP_KEEP_DAYS (default 30).
+BACKUP_DIR (default /backups), BACKUP_KEEP_DAYS (default 30; a whole number
+of days, 1 or more).
 Output: \$BACKUP_DIR/bank-YYYY-MM-DD.dump (pg_dump --format=custom).
-Exit codes: 0 ok, 1 backup failed, 2 bad usage.
+Exit codes: 0 ok, 1 backup failed, 2 bad usage or bad BACKUP_KEEP_DAYS.
 USAGE
+}
+
+require_valid_keep_days() {
+  [[ "$BACKUP_KEEP_DAYS" =~ ^[1-9][0-9]*$ ]] || {
+    echo "backup: BACKUP_KEEP_DAYS must be a whole number of days, 1 or more" >&2
+    exit 2
+  }
 }
 
 log() { echo "$(date '+%Y-%m-%dT%H:%M:%S%z') backup: $*"; }
@@ -72,12 +80,13 @@ healthcheck() {
 
 case "${1:-}" in
   --help | -h) usage; exit 0 ;;
-  --once) dump_once; exit $? ;;
+  --once) require_valid_keep_days; dump_once; exit $? ;;
   --healthcheck) healthcheck; exit $? ;;
   "") ;;
   *) usage >&2; exit 2 ;;
 esac
 
+require_valid_keep_days
 [[ -d "$BACKUP_DIR" && -w "$BACKUP_DIR" ]] || { echo "backup: $BACKUP_DIR is not a writable directory" >&2; exit 1; }
 touch "$STARTED_MARKER"
 # bash as PID 1 ignores SIGTERM by default; exit promptly on stop.
