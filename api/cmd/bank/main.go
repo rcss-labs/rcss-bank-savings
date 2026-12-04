@@ -77,9 +77,11 @@ func serve(cfg config.Config) {
 	if err != nil {
 		log.Fatalf("auth: %v", err)
 	}
+	clk := clock.Real{}
+	people := service.NewPeople(store.New(database), clk)
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, CookieSecure: cfg.CookieSecure}),
+		Handler:           httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, CookieSecure: cfg.CookieSecure}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("listening on %s", cfg.ListenAddr)
