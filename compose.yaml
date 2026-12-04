@@ -10,7 +10,7 @@ services:
     volumes:
       - db-data:/var/lib/postgresql
     networks:
-      - internal
+      - data
     cpus: 1.0
     mem_limit: 512m
     healthcheck:
@@ -26,6 +26,8 @@ services:
   api:
     build: ./api
     restart: unless-stopped
+    # The api drains in-flight requests for 20 s on SIGTERM; Docker's default 10 s would SIGKILL it first.
+    stop_grace_period: 30s
     depends_on:
       db:
         condition: service_healthy
@@ -33,11 +35,9 @@ services:
       TZ: Asia/Jerusalem
       DATABASE_URL: postgres://${POSTGRES_USER:-bank}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-bank}?sslmode=disable
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-    ports:
-      - "8080:8080" # plan 2 moves the published port to the web service
     networks:
-      - internal
-      - public
+      - data
+      - app
     read_only: true
     cap_drop:
       - ALL
@@ -45,6 +45,33 @@ services:
       - no-new-privileges:true
     cpus: 1.0
     mem_limit: 384m
+    labels:
+      app: bank
+      env: prod
+      owner: family
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Jerusalem
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    networks:
+      - app
+      - public
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: 0.5
+    mem_limit: 128m
     labels:
       app: bank
       env: prod
@@ -66,7 +93,7 @@ services:
     volumes:
       - ./backups:/backups
     networks:
-      - internal
+      - data
     read_only: true
     tmpfs:
       - /tmp
@@ -82,10 +109,13 @@ services:
       owner: family
 
 networks:
-  # No outbound route: db and backup can only talk to other services on this network.
-  internal:
+  # data and app have no outbound route. data: db, api, backup (web cannot reach the database).
+  data:
     internal: true
-  # Normal bridge so api's published port works; plan 2 moves that to the web service.
+  # app: api and web only (backup and db cannot reach the web tier or the api over HTTP).
+  app:
+    internal: true
+  # Normal bridge so web's published port works; only web joins it (compose.dev.yaml adds api for development).
   public:
 
 volumes:
