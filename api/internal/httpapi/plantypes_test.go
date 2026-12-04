@@ -98,6 +98,11 @@ func TestPlanType_Validation(t *testing.T) {
 		{"penalty months beyond term", func(m map[string]any) { m["penalty_months"] = 13 }, "penalty_months"},
 		{"months with locked rule", func(m map[string]any) { m["withdrawal_rule"] = "locked" }, "penalty_months"},
 		{"months with free rule", func(m map[string]any) { m["withdrawal_rule"] = "free" }, "penalty_months"},
+		{"bonus rate negative", func(m map[string]any) { m["bonus_rate_bp"] = -1 }, "bonus_rate_bp"},
+		{"total cap zero", func(m map[string]any) { m["total_cap_agorot"] = 0 }, "total_cap_agorot"},
+		{"total cap negative", func(m map[string]any) { m["total_cap_agorot"] = -5 }, "total_cap_agorot"},
+		{"penalty months negative", func(m map[string]any) { m["penalty_months"] = -1 }, "penalty_months"},
+		{"description too long", func(m map[string]any) { m["description"] = strings.Repeat("x", 1001) }, "description"},
 		{"unknown rule", func(m map[string]any) { m["withdrawal_rule"] = "maybe" }, "withdrawal_rule"},
 	}
 	api := testutil.NewAPI(t)
@@ -192,5 +197,24 @@ func TestPlanType_ChangeIsAudited(t *testing.T) {
 	}
 	if strings.Join(actions, ",") != "plan_type.create,plan_type.update" {
 		t.Fatalf("audit actions: %v", actions)
+	}
+}
+
+func TestPlanType_AuditKeepsBeforeAndAfterCaps(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	created := createPlanType(t, dad, validPlanType())
+	id := int64(created["id"].(float64))
+	if res := dad.Do("PATCH", fmt.Sprintf("/api/v1/plan-types/%d", id), map[string]any{"monthly_cap_agorot": 40000}); res.Status != 200 {
+		t.Fatalf("patch: %d %s", res.Status, res.Body)
+	}
+	var before, after float64
+	err := api.DB.QueryRow(`SELECT (detail->'before'->>'monthly_cap_agorot')::float8, (detail->'after'->>'monthly_cap_agorot')::float8
+		FROM audit_log WHERE action = 'plan_type.update' AND subject_id = $1`, id).Scan(&before, &after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before != 50000 || after != 40000 {
+		t.Fatalf("before %v after %v, want 50000 and 40000", before, after)
 	}
 }
