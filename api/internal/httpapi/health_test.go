@@ -14,7 +14,7 @@ func (f fakePinger) Ping(context.Context) error { return f.err }
 
 func get(p Pinger) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	NewRouter(p).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
+	NewRouter(p, Deps{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/health", nil))
 	return rec
 }
 

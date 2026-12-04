@@ -2,14 +2,22 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"time"
 )
 
-// Pinger is satisfied by *pgxpool.Pool; tests supply a fake.
+// Pinger is satisfied by the SQLPinger adapter; tests supply a fake.
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
+
+// SQLPinger adapts *sql.DB to Pinger.
+func SQLPinger(db *sql.DB) Pinger { return sqlPinger{db} }
+
+type sqlPinger struct{ db *sql.DB }
+
+func (p sqlPinger) Ping(ctx context.Context) error { return p.db.PingContext(ctx) }
 
 func healthHandler(db Pinger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
