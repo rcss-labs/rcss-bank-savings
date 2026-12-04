@@ -81,3 +81,17 @@ export const takeOutResultFixture: TakeOutResult = {
 export const usersFixture = [
   { id: 2, role: 'kid', username: 'noa', display_name: 'Noa', language: 'en', active: true },
 ];
+
+export const maturedPlanFixture: Plan = { ...planFixture, status: 'matured' };
+
+/** Payout of the whole balance (1000.00) of the matured fixture plan: tax 25.00 on a profit part of 100.00. */
+export const payoutResultFixture: TakeOutResult = {
+  entries: [],
+  profit_part_agorot: 10000,
+  penalty_agorot: 0,
+  tax_agorot: 2500,
+  cash_agorot: 97500,
+  balance_after_agorot: 0,
+  plan_status_after: 'closed',
+  rollover_deposit: null,
+};

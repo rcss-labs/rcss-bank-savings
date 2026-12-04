@@ -9,14 +9,16 @@ type ScreenOptions = NonNullable<Parameters<typeof renderScreen>[1]>;
 /** Mounts a money form at /parent/plans/7/... with the plan and its summary answered. */
 export function renderMoneyForm(
   form: ReactElement,
-  options: { plan?: object; summary?: object; api?: ScreenOptions['api'] } & Pick<
-    ScreenOptions,
-    'lang' | 'viewport'
-  > = {},
+  options: {
+    plan?: object;
+    summary?: object;
+    params?: Record<string, string>;
+    api?: ScreenOptions['api'];
+  } & Pick<ScreenOptions, 'lang' | 'viewport'> = {},
 ) {
   return renderScreen(
     <FlashProvider>
-      <RouteParamsContext value={{ planId: '7' }}>{form}</RouteParamsContext>
+      <RouteParamsContext value={{ planId: '7', ...options.params }}>{form}</RouteParamsContext>
     </FlashProvider>,
     {
       lang: options.lang ?? 'en',
