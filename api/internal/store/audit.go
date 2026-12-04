@@ -4,7 +4,7 @@ import (
 	"context"
 )
 
-// InsertAuditTx appends one audit_log row inside the caller's transaction.
+// InsertAudit appends one audit_log row inside the caller's transaction.
 // subjectID 0 means the event has no single subject row.
 func (s *Store) InsertAudit(ctx context.Context, actorID int64, action, subjectType string, subjectID int64, detailJSON []byte) error {
 	var subject any

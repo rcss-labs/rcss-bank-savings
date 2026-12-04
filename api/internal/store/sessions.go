@@ -46,7 +46,7 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
 	return err
 }
 
-// DeleteUserSessionsTx ends every session of a user except the one whose token
+// DeleteUserSessions ends every session of a user except the one whose token
 // hash is keep (pass nil to end them all).
 func (s *Store) DeleteUserSessions(ctx context.Context, userID int64, keep []byte) error {
 	_, err := s.db.ExecContext(ctx,
@@ -55,7 +55,7 @@ func (s *Store) DeleteUserSessions(ctx context.Context, userID int64, keep []byt
 	return err
 }
 
-// ClearSessionPasswordFlagTx marks a session as no longer needing a password change.
+// ClearSessionPasswordFlag marks a session as no longer needing a password change.
 func (s *Store) ClearSessionPasswordFlag(ctx context.Context, tokenHash []byte) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE sessions SET password_change_required = false WHERE token_hash = $1`, tokenHash)

@@ -77,10 +77,6 @@ func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 }
 
 func (s *Store) InsertUser(ctx context.Context, u NewUser) (int64, error) {
-	return s.insertUser(ctx, u)
-}
-
-func (s *Store) insertUser(ctx context.Context, u NewUser) (int64, error) {
 	var id int64
 	err := s.db.QueryRowContext(ctx,
 		`INSERT INTO users (role, username, display_name, password_hash, password_set_at, must_change_password)
@@ -117,7 +113,7 @@ func (s *Store) ClearFailedAttempts(ctx context.Context, userID int64) error {
 // ListUsers returns every user, parents first, then by name.
 func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT `+userColumns+` FROM users ORDER BY role, lower(display_name), id`)
+		`SELECT `+userColumns+` FROM users ORDER BY role = 'parent' DESC, lower(display_name), id`)
 	if err != nil {
 		return nil, err
 	}
@@ -133,12 +129,12 @@ func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	return users, rows.Err()
 }
 
-// UserForUpdateTx reads a user and locks the row until the transaction ends.
+// UserForUpdate reads a user and locks the row until the transaction ends.
 func (s *Store) UserForUpdate(ctx context.Context, id int64) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1 FOR UPDATE`, id))
 }
 
-// LockActiveParentsTx locks every active parent row (in id order, so concurrent
+// LockActiveParents locks every active parent row (in id order, so concurrent
 // callers cannot deadlock) and returns how many there are.
 func (s *Store) LockActiveParents(ctx context.Context) (int, error) {
 	rows, err := s.db.QueryContext(ctx,
@@ -154,7 +150,7 @@ func (s *Store) LockActiveParents(ctx context.Context) (int, error) {
 	return n, rows.Err()
 }
 
-// UpdateUserSettingsTx writes the administrator-editable columns of u.
+// UpdateUserSettings writes the administrator-editable columns of u.
 func (s *Store) UpdateUserSettings(ctx context.Context, u User) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE users SET display_name = $2, language = $3, pocket_money_agorot = $4,
@@ -163,13 +159,13 @@ func (s *Store) UpdateUserSettings(ctx context.Context, u User) error {
 	return err
 }
 
-// SetLanguageTx changes only the display language.
+// SetLanguage changes only the display language.
 func (s *Store) SetLanguage(ctx context.Context, id int64, language string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE users SET language = $2 WHERE id = $1`, id, language)
 	return err
 }
 
-// SetPasswordTx stores a new hash, resets lockout state and sets the must-change flag.
+// SetPassword stores a new hash, resets lockout state and sets the must-change flag.
 func (s *Store) SetPassword(ctx context.Context, id int64, hash string, setAt time.Time, mustChange bool) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE users SET password_hash = $2, password_set_at = $3, must_change_password = $4,

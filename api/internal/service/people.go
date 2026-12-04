@@ -118,6 +118,9 @@ type UserPatch struct {
 // parents when a parent is being deactivated, so two parents cannot remove
 // each other at the same moment and leave nobody able to sign in.
 func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPatch) (User, error) {
+	if patch == (UserPatch{}) {
+		return User{}, ErrInvalidInput{"nothing to update"}
+	}
 	var updated User
 	err := p.store.InTx(ctx, func(tx *store.Store) error {
 		if patch.Active != nil && !*patch.Active {
@@ -248,6 +251,9 @@ func (p *People) ChangeOwnPassword(ctx context.Context, userID int64, token, cur
 		}
 		return ErrWrongCurrentPassword
 	}
+	if user.MustChangePassword && next == current {
+		return ErrInvalidInput{"new password must differ from the temporary one"}
+	}
 	if rules := password.Check(policy, user.Username, next); len(rules) > 0 {
 		return ErrPolicy{Rules: rules}
 	}
@@ -257,8 +263,13 @@ func (p *People) ChangeOwnPassword(ctx context.Context, userID int64, token, cur
 	}
 	currentHash := hashToken(token)
 	return p.store.InTx(ctx, func(tx *store.Store) error {
-		if _, err := tx.UserForUpdate(ctx, userID); err != nil {
+		locked, err := tx.UserForUpdate(ctx, userID)
+		if err != nil {
 			return err
+		}
+		// A reset or change that committed after we verified the current password wins.
+		if locked.PasswordHash != user.PasswordHash {
+			return conflict("the password was changed meanwhile; try again")
 		}
 		if err := tx.SetPassword(ctx, userID, hash, now, false); err != nil {
 			return err
