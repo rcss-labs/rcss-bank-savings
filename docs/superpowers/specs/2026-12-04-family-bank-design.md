@@ -47,6 +47,7 @@ The app is the bank's book: it records what each kid has in each savings plan, c
 
 - Home server only, reachable from the home network only. The app must not need outbound internet access at runtime: fonts, icons and scripts are bundled, not loaded from a CDN.
 - Stack chosen by the owner: React web app, Go backend, PostgreSQL, deployed with Docker Compose.
+- Decided by the owner: everything uses the latest stable version available when it is built: Go, React, PostgreSQL, nginx, and every library and base image. Versions are then pinned exactly, so builds are repeatable.
 - Owner's standing conventions apply: pinned image tags, multi-stage builds, a `HEALTHCHECK` in every image, conventional commits, test-first development for behaviour.
 - Server time zone for all date logic is `Asia/Jerusalem`.
 
@@ -77,15 +78,19 @@ A data cache is ruled out. Jev was split evenly between no cache and Valkey for 
 | | Parent | Kid |
 |---|---|---|
 | Sees | everything | own plans and entries only |
-| Changes | kids, plan types, plans, all money movements, PINs | own display language only |
-| Signs in with | username and password | picks own name, enters a PIN **(call)** |
+| Changes | kids, plan types, plans, all money movements, passwords, password policy | own display language and own password only |
+| Signs in with | username and password | username and password |
 
 - There can be more than one parent account. All parents have the same rights.
-- Kid PINs are set and reset by a parent. **(call)**
-- Passwords and PINs are stored only as salted slow hashes (argon2id or equivalent).
-- After 5 failed sign-in attempts for one account, that account is locked for 5 minutes. **(call)**
+- Decided by the owner: everyone, parents and kids, signs in with a username and password, and the password strength and policy are set by an admin inside the app, not hard-coded. Parents are the admins.
+- The password policy has these settings: minimum length; which character types are required (lowercase, uppercase, digit, symbol); whether the password may contain the username; expiry in days (0 for never); the number of failed sign-in attempts before an account is locked; and how long the lock lasts. **(call)**
+- There is one policy for parents and one for kids, so kids can be given a lighter one. **(call)**
+- Defaults until a parent changes them: parents 12 characters with all four types; kids 8 characters with a letter and a digit; lock after 5 failed attempts for 5 minutes; no expiry. **(call)**
+- The policy is checked whenever a password is set or changed, and the form says which rule failed. If a policy is tightened, a user whose password no longer meets it is made to choose a new one at next sign-in. **(call)**
+- Parents create accounts and can reset anyone's password. A password set or reset by a parent is temporary: the user must choose their own at next sign-in. Every user can change their own password. **(call)**
+- Passwords are stored only as salted slow hashes (argon2id or equivalent).
 - Sessions are server-side rows in PostgreSQL, referenced by a random token in an `HttpOnly`, `SameSite=Strict` cookie. Parent sessions expire after 24 hours idle, kid sessions after 30 days. **(call)**
-- Access is enforced in the backend, not the screens: every kid request is scoped to the kid in the session, and the kid role has no write endpoint other than changing language. A kid requesting another kid's plan gets "not found".
+- Access is enforced in the backend, not the screens: every kid request is scoped to the kid in the session, and the kid role has no write endpoint other than changing their own language and password. A kid requesting another kid's plan gets "not found".
 - The first parent account is created by a one-off command of the backend binary, not through the web app. **(call)**
 - Every ledger entry and every administrative change records which parent made it and when.
 
@@ -232,12 +237,13 @@ Decided by the owner: parents set a tax percentage per plan; it is charged on pr
 ### Parent
 
 - **Overview:** per kid totals, this month's minimum-saving status, plans ready to collect.
-- **Kid:** that kid's plans, settings and PIN reset.
+- **Kid:** that kid's plans, settings and password reset.
 - **Plan:** entries, and actions to record a deposit, withdrawal, payout, rollover or reversal. Each action shows its effect (new balance, penalty, tax, cash to hand over, cap remaining) before it is confirmed.
 - **Plan types:** create, edit, stop offering.
 - **Open a plan:** pick kid and type, adjust terms, name it.
 - **Liability:** what the bank owes today, before and after tax, and the projected amount owed at each plan's maturity in two cases: no further deposits, and deposits continuing every month. The monthly amount assumed is the plan's monthly cap, limited by its total cap. A plan with no monthly cap assumes the kid's monthly pocket money if it accepts pocket money and nothing otherwise, and is marked "no monthly cap" so the parent sees the bill is not bounded by the plan. **(call)**
 - **People:** parents and kids, add and deactivate.
+- **Security:** the password policy for parents and for kids.
 - **Rewards:** switch features on or off for the bank and per kid; create and edit streak rules, challenges and achievements; set the monthly bonus limit; approve or decline waiting bonuses; see the history of awards.
 
 ### Language and direction
