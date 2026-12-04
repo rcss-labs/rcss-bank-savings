@@ -24,6 +24,9 @@ const (
 
 	interestRunHour   = 0
 	interestRunMinute = 10
+
+	// idempotencyKeyRetention is how long a stored Idempotency-Key answer stays replayable.
+	idempotencyKeyRetention = 24 * time.Hour
 )
 
 // RunSummary reports one pass of the interest job. Errors holds one entry per failed
@@ -55,6 +58,10 @@ func NewInterestJob(s *store.Store, clk clock.Clock, loc *time.Location) *Intere
 // listed; per-plan failures go to RunSummary.Errors.
 func (j *InterestJob) Run(ctx context.Context) (RunSummary, error) {
 	var summary RunSummary
+	// Housekeeping rides on the daily run; a failure here must not stop the interest.
+	if _, err := j.store.DeleteIdempotencyKeysBefore(ctx, j.clock.Now().Add(-idempotencyKeyRetention)); err != nil {
+		summary.Errors = append(summary.Errors, fmt.Errorf("clean up idempotency keys: %w", err))
+	}
 	planIDs, err := j.store.ActivePlanIDs(ctx)
 	if err != nil {
 		return summary, fmt.Errorf("list active plans: %w", err)

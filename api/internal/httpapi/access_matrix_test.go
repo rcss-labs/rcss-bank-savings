@@ -136,6 +136,10 @@ func matrixRows() []matrixRow {
 
 		{pattern: "GET /api/v1/home", access: accessAnyone, path: fixed(base + "/home"), parentStatus: 403, kidStatus: 200}, // kids only: a parent has no home screen
 		{pattern: "GET /api/v1/plans/{id}/series", access: accessAnyone, scoped: true, path: planRoute("/series"), parentStatus: 200, kidStatus: 200},
+		{pattern: "GET /api/v1/plans/{id}/summary", access: accessAnyone, scoped: true, path: planRoute("/summary"), parentStatus: 200, kidStatus: 200},
+		{pattern: "GET /api/v1/kids/{id}/home", access: accessParent,
+			path:         func(ids matrixIDs, _ bool) string { return fmt.Sprintf("%s/kids/%d/home", base, ids.kidA) },
+			parentStatus: 200},
 		{pattern: "GET /api/v1/overview", access: accessParent, path: fixed(base + "/overview"), parentStatus: 200},
 		{pattern: "GET /api/v1/liability", access: accessParent, path: fixed(base + "/liability"), parentStatus: 200},
 	}

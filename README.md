@@ -46,6 +46,10 @@ Make targets (run from the repository root): `make web-install` (`npm ci`), `mak
 - `make web-image-test` checks a running stack's web service (routing, caching, security headers); it uses `WEB_PORT` (default 8080); set `WEB_COMPOSE_PROJECT=<project>` to also check that `web` cannot resolve `db`.
 - Never run `make test-db-down` while other worktrees are testing.
 
+## API notes
+
+- Money POSTs (`POST /plans`, deposits, withdrawals, payouts, rollovers, `POST /entries/{id}/reversal`) accept an optional `Idempotency-Key` header, 8 to 64 characters of `A-Z a-z 0-9 _ -`. Retrying the same request with the same key returns the first answer (with `Idempotency-Replayed: true`) and records nothing twice. The same key on a different request is 409 `idempotency_key_reused`; a retry while the first is still running is 409 `request_in_progress`. Keys are per user, kept for 24 hours, ignored on dry runs, and freed when the request fails.
+
 ## Environment variables
 
 `POSTGRES_*`, `COOKIE_SECURE`, `WEB_PORT` and `BACKUP_KEEP_DAYS` are set in `.env` (see `.env.example`) and passed on by `compose.yaml`. `LISTEN_ADDR` and `TIMEZONE` are read by the api only; compose does not set them, so the defaults apply unless you add them to the `api` service.

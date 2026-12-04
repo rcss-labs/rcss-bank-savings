@@ -258,13 +258,7 @@ func checkDepositFits(plan Plan, entries []Entry, amount money.Agorot, effective
 		effective.After(today) || !effective.Before(plan.MaturesOn) {
 		return depositCheck{}, ErrDateOutOfWindow
 	}
-	var monthDeposits money.Agorot
-	for _, e := range entries {
-		if isLive(e) && e.Kind == KindDeposit && calendar.MonthStart(e.EffectiveDate) == calendar.MonthStart(effective) {
-			monthDeposits += e.AmountAgorot
-		}
-	}
-	monthAfter, totalAfter := monthDeposits+amount, state.DepositsTotal+amount
+	monthAfter, totalAfter := liveDepositsInMonth(entries, effective)+amount, state.DepositsTotal+amount
 	if (plan.MonthlyCapAgorot != nil && monthAfter > *plan.MonthlyCapAgorot) ||
 		(plan.TotalCapAgorot != nil && totalAfter > *plan.TotalCapAgorot) {
 		return depositCheck{}, ErrCapExceeded
