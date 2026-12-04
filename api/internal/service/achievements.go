@@ -57,7 +57,9 @@ func cloneAchievement(a Achievement) Achievement {
 }
 
 // validateAchievement checks the name, icon, bonus and the parameters the kind needs (and no others).
-func (s *Achievements) validateAchievement(ctx context.Context, tx *store.Store, a *Achievement) error {
+// checkStreakRule is false when an update leaves streak_rule_id as it was, so a rule deleted since
+// does not make the achievement uneditable.
+func (s *Achievements) validateAchievement(ctx context.Context, tx *store.Store, a *Achievement, checkStreakRule bool) error {
 	a.Name = strings.TrimSpace(a.Name)
 	if a.Name == "" || len([]rune(a.Name)) > maxNameLength {
 		return ErrInvalidInput{"name must be 1 to 100 characters"}
@@ -110,7 +112,7 @@ func (s *Achievements) validateAchievement(ctx context.Context, tx *store.Store,
 	case wantCount && (*a.TargetCount < 1 || *a.TargetCount > maxTargetCount):
 		return ErrInvalidInput{"target_count must be between 1 and 1000"}
 	}
-	if wantRule {
+	if wantRule && checkStreakRule {
 		exists, err := tx.AchievementStreakRuleExists(ctx, *a.StreakRuleID)
 		if err != nil {
 			return err
@@ -146,7 +148,7 @@ func (s *Achievements) List(ctx context.Context) ([]Achievement, error) {
 func (s *Achievements) Create(ctx context.Context, actorID int64, in Achievement) (Achievement, error) {
 	var id int64
 	err := s.store.InTx(ctx, func(tx *store.Store) error {
-		if err := s.validateAchievement(ctx, tx, &in); err != nil {
+		if err := s.validateAchievement(ctx, tx, &in, true); err != nil {
 			return err
 		}
 		var err error
@@ -178,7 +180,7 @@ func (s *Achievements) Update(ctx context.Context, actorID, id int64, apply func
 			return err
 		}
 		merged.ID = id
-		if err := s.validateAchievement(ctx, tx, &merged); err != nil {
+		if err := s.validateAchievement(ctx, tx, &merged, ptrValue(current.StreakRuleID) != ptrValue(merged.StreakRuleID)); err != nil {
 			return err
 		}
 		if !sameCondition(current, merged) {

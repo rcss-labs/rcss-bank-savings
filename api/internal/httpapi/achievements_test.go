@@ -56,7 +56,7 @@ func TestAchievement_CreateEachKind(t *testing.T) {
 		extra map[string]any
 	}{
 		{"interest_total", map[string]any{"threshold_agorot": 500}},
-		{"balance_multiple", map[string]any{"multiple_percent": 150 + 51}},
+		{"balance_multiple", map[string]any{"multiple_percent": 201}},
 		{"plans_held_to_end", map[string]any{"target_count": 2}},
 		{"goals_reached", map[string]any{"target_count": 1}},
 		{"challenges_completed", map[string]any{"target_count": 5}},
@@ -208,8 +208,8 @@ func TestAchievement_ConditionLockedAfterFirstAward(t *testing.T) {
 	for name, patch := range map[string]map[string]any{
 		"target_count":         {"target_count": 4},
 		"kind":                 {"kind": "parent_awarded", "target_count": nil},
-		"new parameter":        {"kind": "plans_held_to_end"},
-		"streak kind and rule": {"kind": "streak_completed", "streak_rule_id": streakRuleID(t, api)},
+		"new parameter":        {"kind": "plans_held_to_end", "target_count": 3},
+		"streak kind and rule": {"kind": "streak_completed", "target_count": 3, "streak_rule_id": streakRuleID(t, api)},
 	} {
 		res := dad.Do("PATCH", achievementURL(created), patch)
 		if res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
@@ -319,5 +319,59 @@ func TestAchievement_ChangesAreAudited(t *testing.T) {
 			action, id, dad.UserID).Scan(&n); err != nil || n != 1 {
 			t.Errorf("%s audit rows = %d (%v), want 1", action, n, err)
 		}
+	}
+}
+
+func TestAchievement_AcceptedEdges(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	for name, c := range map[string]struct {
+		kind  string
+		extra map[string]any
+	}{
+		"multiple lowest":  {"balance_multiple", map[string]any{"multiple_percent": 101}},
+		"multiple highest": {"balance_multiple", map[string]any{"multiple_percent": 10000}},
+		"count highest":    {"goals_reached", map[string]any{"target_count": 1000}},
+		"threshold lowest": {"interest_total", map[string]any{"threshold_agorot": 1}},
+	} {
+		if res := dad.Do("POST", achievementsPath, achievementBody(c.kind, c.extra)); res.Status != http.StatusCreated {
+			t.Errorf("%s: want 201, got %d %s", name, res.Status, res.Body)
+		}
+	}
+}
+
+func TestAchievement_EditableAfterItsStreakRuleIsDeleted(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	rule := streakRuleID(t, api)
+	created := createAchievement(t, dad, achievementBody("streak_completed", map[string]any{"target_count": 2, "streak_rule_id": rule}))
+	if _, err := api.DB.Exec(`UPDATE streak_rules SET deleted_at = now() WHERE id = $1`, rule); err != nil {
+		t.Fatal(err)
+	}
+	if res := dad.Do("PATCH", achievementURL(created), map[string]any{"active": false}); res.Status != 200 {
+		t.Fatalf("switch off after rule deleted: %d %s", res.Status, res.Body)
+	}
+	if res := dad.Do("PATCH", achievementURL(created), map[string]any{"streak_rule_id": rule}); res.Status != 200 {
+		t.Fatalf("resending the same rule is not a change: %d %s", res.Status, res.Body)
+	}
+}
+
+func TestAchievement_KindChangeClearsUnmentionedParameters(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	created := createAchievement(t, dad, achievementBody("goals_reached", map[string]any{"target_count": 2}))
+	res := dad.Do("PATCH", achievementURL(created), map[string]any{"kind": "interest_total", "threshold_agorot": 300})
+	if res.Status != 200 {
+		t.Fatalf("change kind sending only the new parameter: %d %s", res.Status, res.Body)
+	}
+	var got map[string]any
+	res.JSON(&got)
+	if got["kind"] != "interest_total" || got["threshold_agorot"] != float64(300) || got["target_count"] != nil {
+		t.Fatalf("patched = %v", got)
+	}
+	// A parameter sent explicitly that does not fit the new kind is still refused.
+	res = dad.Do("PATCH", achievementURL(created), map[string]any{"kind": "goals_reached", "target_count": 1, "threshold_agorot": 5})
+	if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" {
+		t.Fatalf("explicit stray parameter: %d %s", res.Status, res.Body)
 	}
 }

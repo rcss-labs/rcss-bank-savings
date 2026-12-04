@@ -78,10 +78,30 @@ func (h achievementHandlers) update(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, err := h.achievements.Update(r.Context(), PrincipalFrom(r.Context()).UserID, id,
 		func(current *service.Achievement) error {
+			var sent map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &sent); err != nil {
+				return service.ErrInvalidInput{Message: "request body must be a valid achievement patch"}
+			}
+			oldKind := current.Kind
 			dec := json.NewDecoder(bytes.NewReader(raw))
 			dec.DisallowUnknownFields()
 			if err := dec.Decode(current); err != nil {
 				return service.ErrInvalidInput{Message: "request body must be a valid achievement patch"}
+			}
+			// A new kind starts without the old kind's parameters; only ones the patch sent are kept.
+			if current.Kind != oldKind {
+				if _, ok := sent["threshold_agorot"]; !ok {
+					current.Threshold = nil
+				}
+				if _, ok := sent["multiple_percent"]; !ok {
+					current.MultiplePercent = nil
+				}
+				if _, ok := sent["target_count"]; !ok {
+					current.TargetCount = nil
+				}
+				if _, ok := sent["streak_rule_id"]; !ok {
+					current.StreakRuleID = nil
+				}
 			}
 			return nil
 		})
