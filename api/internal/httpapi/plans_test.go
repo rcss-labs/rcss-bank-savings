@@ -330,8 +330,25 @@ func TestOpenPlan_MergedTermsAreValidated(t *testing.T) {
 	pt := createPlanType(t, dad, validPlanType()) // term 12, bonus 3
 	res := dad.Do("POST", "/api/v1/plans", map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "X",
 		"term_overrides": map[string]any{"bonus_months": 24}})
-	if res.Status != 400 || res.ErrorCode() != "invalid_input" {
+	if res.Status != 400 || res.ErrorCode() != "invalid_input" || !strings.Contains(string(res.Body), "bonus_months") {
 		t.Fatalf("bonus beyond term: %d %s", res.Status, res.Body)
+	}
+	plan := openPlan(t, dad, map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Ok",
+		"term_overrides": map[string]any{"bonus_months": 6}})
+	if plan["bonus_months"] != float64(6) || plan["term_months"] != float64(12) {
+		t.Fatalf("valid override: %v", plan)
+	}
+}
+
+func TestOpenPlan_OverrideExplicitZeroes(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	pt := createPlanType(t, dad, validPlanType())
+	plan := openPlan(t, dad, map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Zero",
+		"term_overrides": map[string]any{"tax_rate_bp": 0, "penalty_months": 0, "withdrawal_rule": "free"}})
+	if plan["tax_rate_bp"] != float64(0) || plan["penalty_months"] != float64(0) || plan["base_rate_bp"] != float64(1000) {
+		t.Fatalf("zero override: %v", plan)
 	}
 }
 
