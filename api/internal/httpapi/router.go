@@ -56,7 +56,7 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 
 	if deps.Auth != nil {
 		auth := authHandlers{auth: deps.Auth, cookieSecure: deps.CookieSecure}
-		requireAuth := RequireAuth(deps.Auth)
+		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
 		mux.HandleFunc("POST /api/v1/auth/login", auth.login)
 		mux.Handle("POST /api/v1/auth/logout", requireAuth(http.HandlerFunc(auth.logout)))
 		mux.Handle("GET /api/v1/auth/me", requireAuth(http.HandlerFunc(auth.me)))
@@ -64,7 +64,7 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 
 	if deps.Auth != nil && deps.People != nil {
 		people := peopleHandlers{people: deps.People}
-		requireAuth := RequireAuth(deps.Auth)
+		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
 		parentOnly := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) }
 		mux.Handle("GET /api/v1/users", parentOnly(people.list))
 		mux.Handle("POST /api/v1/users", parentOnly(people.create))
@@ -79,7 +79,7 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 
 	if deps.Auth != nil && deps.PlanTypes != nil {
 		planTypes := planTypeHandlers{planTypes: deps.PlanTypes}
-		requireAuth := RequireAuth(deps.Auth)
+		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
 		parentOnly := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) }
 		mux.Handle("GET /api/v1/plan-types", parentOnly(planTypes.list))
 		mux.Handle("POST /api/v1/plan-types", parentOnly(planTypes.create))
@@ -88,7 +88,7 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 	}
 	if deps.Auth != nil && deps.Plans != nil {
 		plans := planHandlers{plans: deps.Plans}
-		requireAuth := RequireAuth(deps.Auth)
+		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
 		parentOnly := func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) }
 		mux.Handle("GET /api/v1/plans", requireAuth(http.HandlerFunc(plans.list)))
 		mux.Handle("POST /api/v1/plans", parentOnly(plans.open))
@@ -97,7 +97,7 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 	}
 	if deps.Auth != nil && deps.Ledger != nil {
 		ledger := ledgerHandlers{ledger: deps.Ledger}
-		requireAuth := RequireAuth(deps.Auth)
+		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
 		mux.Handle("GET /api/v1/plans/{id}/entries", requireAuth(http.HandlerFunc(ledger.entries)))
 		mux.Handle("POST /api/v1/plans/{id}/deposits", requireAuth(RequireParent(http.HandlerFunc(ledger.deposit))))
 		takeOuts := takeOutHandlers{ledger: deps.Ledger}
@@ -109,7 +109,7 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 	}
 	if deps.Auth != nil && deps.Reports != nil {
 		reports := reportHandlers{reports: deps.Reports}
-		requireAuth := RequireAuth(deps.Auth)
+		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
 		mux.Handle("GET /api/v1/home", requireAuth(http.HandlerFunc(reports.home)))
 		mux.Handle("GET /api/v1/plans/{id}/series", requireAuth(http.HandlerFunc(reports.series)))
 		mux.Handle("GET /api/v1/overview", requireAuth(RequireParent(http.HandlerFunc(reports.overview))))
