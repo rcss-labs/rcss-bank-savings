@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log"
 	"slices"
 	"strings"
 	"time"
@@ -28,13 +29,14 @@ const (
 
 // Challenges manages the parent-editable challenges.
 type Challenges struct {
-	store *store.Store
-	clock clock.Clock
-	loc   *time.Location
+	store  *store.Store
+	clock  clock.Clock
+	loc    *time.Location
+	awards *Awards // TODO: wire the real *Awards through NewChallenges when constructor signatures may change; only its stateless create and pay logic is used, so the frozen constructor needs no new wiring
 }
 
 func NewChallenges(s *store.Store, clk clock.Clock, loc *time.Location) *Challenges {
-	return &Challenges{store: s, clock: clk, loc: loc}
+	return &Challenges{store: s, clock: clk, loc: loc, awards: NewAwards(s, clk, loc, nil, NewRewardSettings(s, clk, loc))}
 }
 
 func (c *Challenges) List(ctx context.Context) ([]Challenge, error) {
@@ -265,4 +267,90 @@ func validateChallengePlans(ctx context.Context, tx *store.Store, in Challenge, 
 		}
 	}
 	return nil
+}
+
+// ErrChallengeNotCompletable means a parent cannot mark this challenge complete for this kid.
+var ErrChallengeNotCompletable = errors.New("this challenge cannot be marked complete for this kid")
+
+// ErrAlreadyAwarded means the kid already has an award for the challenge.
+var ErrAlreadyAwarded = errors.New("this kid has already been awarded for this challenge")
+
+// MarkCompleted lets a parent mark a parent_decides challenge complete for a kid it applies to, any
+// time from its start date (also after the end date). The award is created and its bonus paid at once.
+// It honours the engine's gates: challenges switched off, an inactive challenge or an inactive kid refuse.
+// Lock order is the bonus plan row (if any), then the kid, then the challenge and award rows.
+func (c *Challenges) MarkCompleted(ctx context.Context, actor Principal, challengeID, kidID int64) (Award, error) {
+	if err := c.requireKid(ctx, c.store, kidID); err != nil {
+		return Award{}, err
+	}
+	preview, err := c.store.ChallengeByID(ctx, challengeID)
+	if err != nil {
+		return Award{}, err
+	}
+	var awardID int64
+	err = c.store.InTx(ctx, func(tx *store.Store) error {
+		if preview.BonusPlanID != nil {
+			if _, err := tx.PlanForUpdate(ctx, *preview.BonusPlanID); err != nil && !errors.Is(err, store.ErrNotFound) {
+				return err
+			}
+		}
+		if err := store.LockKid(ctx, tx.DB(), kidID); err != nil {
+			return err
+		}
+		challenge, err := tx.ChallengeForUpdate(ctx, challengeID)
+		if err != nil {
+			return err
+		}
+		if !equalPointer(challenge.BonusPlanID, preview.BonusPlanID) {
+			return ErrChallengeNotCompletable // edited while we waited for the locks; the caller can retry
+		}
+		kid, err := store.UserByIDQ(ctx, tx.DB(), kidID)
+		if err != nil {
+			return err
+		}
+		effective, err := c.awards.settings.Effective(ctx, tx.DB(), kidID)
+		if err != nil {
+			return err
+		}
+		if !effective.Features.Challenges {
+			return ErrFeatureDisabled
+		}
+		today := calendar.Today(c.clock, c.loc)
+		switch {
+		case !kid.Active, !challenge.Active, challenge.Kind != rewards.ChallengeParentDecides,
+			!challenge.AppliesToAll && !slices.Contains(challenge.KidIDs, kidID), challenge.StartsOn.After(today):
+			return ErrChallengeNotCompletable
+		}
+		award, created, err := c.awards.Create(ctx, tx.DB(), NewAward{
+			KidID: kidID, SourceKind: "challenge", RuleID: challengeID, Title: challenge.Name,
+			RecapMonth: calendar.MonthStart(today), EarnedOn: today, Bonus: challenge.Bonus, TargetPlanID: challenge.BonusPlanID,
+			PlacementFrom: challenge.StartsOn, PlacementTo: challenge.EndsOn, CreatedBy: &actor.UserID,
+		})
+		if err != nil {
+			return err
+		}
+		if !created {
+			return ErrAlreadyAwarded
+		}
+		awardID = award.ID
+		return audit.Record(ctx, tx.Tx(), actor.UserID, "challenge.complete", "challenge", challengeID,
+			map[string]any{"kid_id": kidID, "award_id": award.ID, "bonus_agorot": challenge.Bonus})
+	})
+	if err != nil {
+		return Award{}, err
+	}
+	if _, err := c.awards.PayDue(ctx, &kidID); err != nil {
+		// The award is saved; a later run pays it. Do not fail the parent's action.
+		log.Printf("challenges: pay due awards for kid %d: %v", kidID, err)
+	}
+	return store.AwardByID(ctx, c.store.DB(), awardID)
+}
+
+// requireKid is an invalid-input error unless kidID is a kid.
+func (c *Challenges) requireKid(ctx context.Context, st *store.Store, kidID int64) error {
+	kid, err := st.UserByID(ctx, kidID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && kid.Role != RoleKid) {
+		return ErrInvalidInput{"kid_id must be a kid"}
+	}
+	return err
 }

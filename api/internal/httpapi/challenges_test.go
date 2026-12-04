@@ -385,3 +385,62 @@ func TestChallenge_InactiveKidAlreadyListedCanStay(t *testing.T) {
 		t.Errorf("adding a non-kid: want 400, got %d %s", res.Status, res.Body)
 	}
 }
+
+func (w challengeWorld) complete(challengeID, kidID int64) *testutil.Response {
+	return w.dad.Do("POST", fmt.Sprintf("%s/%d/completions", challengesPath, challengeID), map[string]any{"kid_id": kidID})
+}
+
+func TestChallenge_CompleteByParent(t *testing.T) {
+	w := newChallengeWorld(t)
+	decides := w.create(t, w.challengeBody("parent_decides", map[string]any{"applies_to_all": true, "kid_ids": nil}))
+	id := int64(decides["id"].(float64))
+	res := w.complete(id, w.ann)
+	if res.Status != http.StatusCreated {
+		t.Fatalf("complete: %d %s", res.Status, res.Body)
+	}
+	var award map[string]any
+	res.JSON(&award)
+	if award["source_kind"] != "challenge" || int64(award["kid_id"].(float64)) != w.ann || award["bonus_agorot"].(float64) != 500 {
+		t.Errorf("award = %v, want a challenge award of 500 for ann", award)
+	}
+	again := w.complete(id, w.ann)
+	if again.Status != http.StatusConflict || again.ErrorCode() != "already_awarded" {
+		t.Errorf("second completion: want 409 already_awarded, got %d %s", again.Status, again.Body)
+	}
+	other := w.complete(id, w.ben) // another kid is a separate award
+	if other.Status != http.StatusCreated {
+		t.Errorf("completion for ben: want 201, got %d %s", other.Status, other.Body)
+	}
+	plain := w.create(t, w.challengeBody("no_withdrawals", nil))
+	if res := w.complete(int64(plain["id"].(float64)), w.ann); res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Errorf("completing a no_withdrawals challenge: want 409 conflict, got %d %s", res.Status, res.Body)
+	}
+	if res := w.complete(999999, w.ann); res.Status != http.StatusNotFound {
+		t.Errorf("unknown challenge: want 404, got %d", res.Status)
+	}
+	if res := w.dad.Do("POST", fmt.Sprintf("%s/%d/completions", challengesPath, id), map[string]any{}); res.Status != http.StatusBadRequest {
+		t.Errorf("missing kid_id: want 400, got %d", res.Status)
+	}
+}
+
+func TestMarkCompleted_KidForbidden(t *testing.T) {
+	w := newChallengeWorld(t)
+	challenge := w.create(t, w.challengeBody("parent_decides", nil))
+	kid := w.api.LoginAs("ann", kidPassword)
+	res := kid.Do("POST", challengeURL(challenge)+"/completions", map[string]any{"kid_id": w.ann})
+	if res.Status != http.StatusForbidden || res.ErrorCode() != "forbidden" {
+		t.Errorf("kid completing: want 403 forbidden, got %d %s", res.Status, res.Body)
+	}
+}
+
+func TestChallenge_CompleteRefusals(t *testing.T) {
+	w := newChallengeWorld(t)
+	forAnn := w.create(t, w.challengeBody("parent_decides", nil))
+	id := int64(forAnn["id"].(float64))
+	if res := w.complete(id, 999999); res.Status != http.StatusBadRequest {
+		t.Errorf("unknown kid: want 400, got %d %s", res.Status, res.Body)
+	}
+	if res := w.complete(id, w.ben); res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Errorf("kid not on the challenge: want 409 conflict, got %d %s", res.Status, res.Body)
+	}
+}

@@ -16,6 +16,11 @@ func challengesMatrixRows() []matrixRow {
 				return map[string]any{"name": "Another", "description": "", "applies_to_all": true, "starts_on": "2026-06-15",
 					"ends_on": "2026-06-30", "kind": "parent_decides", "bonus_agorot": 100}
 			}, parentStatus: 201},
+		{pattern: "POST /api/v1/rewards/challenges/{id}/completions", access: accessParent,
+			path: func(ids matrixIDs, _ bool) string {
+				return fmt.Sprintf("%s/%d/completions", path, ids.extra["challenge"])
+			},
+			body: func(ids matrixIDs) any { return map[string]any{"kid_id": ids.kidA} }, parentStatus: 201},
 		{pattern: "PATCH /api/v1/rewards/challenges/{id}", access: accessParent, path: challengePath,
 			body: func(matrixIDs) any { return map[string]any{"name": "Renamed"} }, parentStatus: 200},
 		{pattern: "DELETE /api/v1/rewards/challenges/{id}", access: accessParent, path: challengePath, parentStatus: 204},
