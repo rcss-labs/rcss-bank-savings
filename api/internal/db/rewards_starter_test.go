@@ -278,18 +278,6 @@ func TestStarter_RowsAreEditableAndDeletable(t *testing.T) {
 		t.Fatalf("visible streak rules after delete = %d, want %d", visibleRules, len(expectedRules)-1)
 	}
 
-	if _, err := d.Exec(`UPDATE achievements SET name = 'renamed' WHERE name = $1`, "ריבית ראשונה"); err != nil {
-		t.Fatalf("rename achievement: %v", err)
-	}
-
-	if _, err := d.Exec(`UPDATE achievements SET deleted_at = now() WHERE name = 'renamed'`); err != nil {
-		t.Fatalf("soft-delete achievement: %v", err)
-	}
-	var visible int
-	if err := d.QueryRow(`SELECT count(*) FROM achievements WHERE deleted_at IS NULL`).Scan(&visible); err != nil {
-		t.Fatal(err)
-	}
-	if visible != len(expectedAchievements)-1 {
-		t.Fatalf("visible achievements after soft delete = %d, want %d", visible, len(expectedAchievements)-1)
-	}
+	// Achievements are edited and deleted through the API; see
+	// TestStarter_AchievementsAreEditableAndDeletableThroughTheAPI in the httpapi package.
 }
