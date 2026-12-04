@@ -151,12 +151,36 @@ func TestSchema_DepositSourceAndReversalLink(t *testing.T) {
 	requireSQLState(t, err, sqlstateCheck)
 }
 
-// CASCADE because awards.ledger_entry_id references ledger_entries; a plain TRUNCATE is refused by Postgres
-// (0A000) before the trigger runs. Either way the ledger cannot be truncated.
+// awards.ledger_entry_id references ledger_entries, so a plain TRUNCATE is refused by Postgres (0A000) before
+// the trigger runs; CASCADE reaches the append-only trigger (23001). Neither may remove a paid award or its entry.
 func TestSchema_LedgerTruncateRejected(t *testing.T) {
 	d := testutil.NewDB(t)
-	_, err := d.Exec(`TRUNCATE ledger_entries CASCADE`)
+	plan := seedPlan(t, d)
+	entry, err := insertEntry(d, plan, "bonus", 500, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kid int64
+	if err := d.QueryRow(`SELECT kid_id FROM plans WHERE id = $1`, plan).Scan(&kid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO awards (kid_id, source_kind, title, recap_month, earned_on, bonus_agorot, status, ledger_entry_id)
+		VALUES ($1, 'manual', 't', '2026-03-01', '2026-03-05', 500, 'paid', $2)`, kid, entry); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = d.Exec(`TRUNCATE ledger_entries`)
+	requireSQLState(t, err, "0A000")
+	_, err = d.Exec(`TRUNCATE ledger_entries CASCADE`)
 	requireSQLState(t, err, sqlstateAppendOnly)
+
+	var entries, awards int
+	if err := d.QueryRow(`SELECT (SELECT count(*) FROM ledger_entries), (SELECT count(*) FROM awards)`).Scan(&entries, &awards); err != nil {
+		t.Fatal(err)
+	}
+	if entries != 1 || awards != 1 {
+		t.Fatalf("after refused truncates: %d ledger entries, %d awards; want 1 and 1", entries, awards)
+	}
 }
 
 func TestSchema_LiveViewExcludesReversedPairs(t *testing.T) {

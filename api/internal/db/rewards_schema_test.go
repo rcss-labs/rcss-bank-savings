@@ -2,10 +2,26 @@ package db_test
 
 import (
 	"database/sql"
+	"errors"
+
+	"github.com/jackc/pgx/v5/pgconn"
 	"testing"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
 )
+
+// requireConstraint fails unless err is a PostgreSQL error with the SQLSTATE raised by the named constraint,
+// so a case cannot pass because some other constraint fired.
+func requireConstraint(t *testing.T, err error, code, constraint string) {
+	t.Helper()
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		t.Fatalf("expected constraint %s, got %v", constraint, err)
+	}
+	if pgErr.Code != code || pgErr.ConstraintName != constraint {
+		t.Fatalf("got %s on %q (%s), want %s on %q", pgErr.Code, pgErr.ConstraintName, pgErr.Message, code, constraint)
+	}
+}
 
 // kidOf returns the kid owning the plan created by seedPlan.
 func kidOf(t *testing.T, d *sql.DB, planID int64) int64 {
@@ -72,8 +88,8 @@ func TestRewardsSchema_AwardUniqueKeys(t *testing.T) {
 		VALUES ('r', true, 1000, 3, 500, false, true, '2026-01-01') RETURNING id`).Scan(&rule); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.QueryRow(`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, bonus_agorot, active)
-		VALUES ('c', '', true, '2026-01-01', '2026-02-01', 'parent_decides', 0, true) RETURNING id`).Scan(&challenge); err != nil {
+	if err := d.QueryRow(`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, bonus_agorot, active, created_by)
+		VALUES ('c', '', true, '2026-01-01', '2026-02-01', 'parent_decides', 0, true, $1) RETURNING id`, kid).Scan(&challenge); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.QueryRow(`INSERT INTO achievements (name, description, icon, kind, bonus_agorot, hidden, active)
@@ -109,24 +125,83 @@ func TestRewardsSchema_AwardUniqueKeys(t *testing.T) {
 func TestRewardsSchema_AwardStatusChecks(t *testing.T) {
 	d := testutil.NewDB(t)
 	kid := kidOf(t, d, seedPlan(t, d))
-	const insert = `INSERT INTO awards (kid_id, source_kind, streak_rule_id, title, period_month, recap_month, earned_on,
-		bonus_agorot, status, waiting_reason) VALUES ($1, $2, NULL, 't', NULL, '2026-03-01', '2026-03-05', $3, $4, $5)`
+	var rule, achievement int64
+	if err := d.QueryRow(`INSERT INTO streak_rules (name, applies_to_all, amount_agorot, months, bonus_agorot, repeats, active, counts_from)
+		VALUES ('r', true, 1000, 3, 500, false, true, '2026-01-01') RETURNING id`).Scan(&rule); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.QueryRow(`INSERT INTO achievements (name, description, icon, kind, bonus_agorot, hidden, active)
+		VALUES ('a', '', 'star', 'parent_awarded', 0, false, true) RETURNING id`).Scan(&achievement); err != nil {
+		t.Fatal(err)
+	}
+	const insert = `INSERT INTO awards (kid_id, source_kind, streak_rule_id, achievement_id, title, period_month, recap_month,
+		earned_on, bonus_agorot, status, waiting_reason, placement_from, placement_to, decided_by, decided_at)
+		VALUES ($1, $2, $3, $4, 't', $5, '2026-03-01', '2026-03-05', $6, $7, $8, $9, $10, $11, $12)`
 	cases := []struct {
-		name   string
-		kind   string
-		bonus  int64
-		status string
-		reason any
+		name       string
+		kind       string
+		rule       any
+		achieve    any
+		period     any
+		bonus      int64
+		status     string
+		reason     any
+		pFrom, pTo any
+		by, at     any
+		constraint string
 	}{
-		{"paid without ledger entry", "manual", 100, "paid", nil},
-		{"waiting without reason", "manual", 100, "waiting", nil},
-		{"no_bonus with a bonus", "manual", 100, "no_bonus", nil},
-		{"streak without rule", "streak", 0, "no_bonus", nil},
+		{name: "paid without ledger entry", kind: "manual", bonus: 100, status: "paid", constraint: "awards_paid_ledger_check"},
+		{name: "waiting without reason", kind: "manual", bonus: 100, status: "waiting", constraint: "awards_waiting_iff_reason_check"},
+		{name: "no_bonus with a bonus", kind: "manual", bonus: 100, status: "no_bonus", constraint: "awards_no_bonus_check"},
+		{name: "streak without rule", kind: "streak", period: "2026-03-01", status: "no_bonus", constraint: "awards_source_reference_check"},
+		{name: "streak without period month", kind: "streak", rule: rule, status: "no_bonus", constraint: "awards_period_only_streak_check"},
+		{name: "manual with an achievement", kind: "manual", achieve: achievement, status: "no_bonus", constraint: "awards_source_reference_check"},
+		{name: "challenge with a streak rule", kind: "challenge", rule: rule, status: "no_bonus", constraint: "awards_source_reference_check"},
+		{name: "placement from without to", kind: "manual", status: "no_bonus", pFrom: "2026-03-01", constraint: "awards_placement_pair_check"},
+		{name: "placement from after to", kind: "manual", status: "no_bonus", pFrom: "2026-04-01", pTo: "2026-03-01", constraint: "awards_placement_order_check"},
+		{name: "decided_by without decided_at", kind: "manual", status: "no_bonus", by: kid, constraint: "awards_decision_pair_check"},
 	}
 	for _, c := range cases {
-		_, err := d.Exec(insert, kid, c.kind, c.bonus, c.status, c.reason)
-		t.Run(c.name, func(t *testing.T) { requireSQLState(t, err, sqlstateCheck) })
+		_, err := d.Exec(insert, kid, c.kind, c.rule, c.achieve, c.period, c.bonus, c.status, c.reason, c.pFrom, c.pTo, c.by, c.at)
+		t.Run(c.name, func(t *testing.T) { requireConstraint(t, err, sqlstateCheck, c.constraint) })
 	}
+}
+
+func TestRewardsSchema_OptionalNumbersArePositive(t *testing.T) {
+	d := testutil.NewDB(t)
+	kid := kidOf(t, d, seedPlan(t, d))
+	_, err := d.Exec(`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, amount_agorot, bonus_agorot, active, created_by)
+		VALUES ('c', '', true, '2026-01-01', '2026-02-01', 'deposit_total', 0, 0, true, $1)`, kid)
+	requireConstraint(t, err, sqlstateCheck, "challenges_amount_agorot_check")
+	for _, col := range []string{"threshold_agorot", "multiple_percent", "target_count"} {
+		_, err := d.Exec(`INSERT INTO achievements (name, description, icon, kind, ` + col + `, bonus_agorot, hidden, active)
+			VALUES ('a', '', 'star', 'parent_awarded', 0, 0, false, true)`)
+		requireConstraint(t, err, sqlstateCheck, "achievements_"+col+"_check")
+	}
+}
+
+func TestRewardsSchema_StreakProgressDefaultsToZero(t *testing.T) {
+	d := testutil.NewDB(t)
+	kid := kidOf(t, d, seedPlan(t, d))
+	var rule int64
+	if err := d.QueryRow(`INSERT INTO streak_rules (name, applies_to_all, amount_agorot, months, bonus_agorot, repeats, active, counts_from)
+		VALUES ('r', true, 1000, 3, 500, false, true, '2026-01-01') RETURNING id`).Scan(&rule); err != nil {
+		t.Fatal(err)
+	}
+	var run, done int
+	if err := d.QueryRow(`INSERT INTO streak_progress (rule_id, kid_id) VALUES ($1, $2) RETURNING run_count, completions`, rule, kid).Scan(&run, &done); err != nil {
+		t.Fatal(err)
+	}
+	if run != 0 || done != 0 {
+		t.Fatalf("defaults = %d, %d", run, done)
+	}
+}
+
+func TestRewardsSchema_ChallengeRequiresCreator(t *testing.T) {
+	d := testutil.NewDB(t)
+	_, err := d.Exec(`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, bonus_agorot, active)
+		VALUES ('c', '', true, '2026-01-01', '2026-02-01', 'parent_decides', 0, true)`)
+	requireSQLState(t, err, "23502")
 }
 
 func TestRewardsSchema_KidMonthOncePerMonth(t *testing.T) {

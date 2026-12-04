@@ -46,8 +46,8 @@ CREATE TABLE streak_rule_kids (
 CREATE TABLE streak_progress (
     rule_id     bigint NOT NULL REFERENCES streak_rules (id),
     kid_id      bigint NOT NULL REFERENCES users (id),
-    run_count   integer NOT NULL CHECK (run_count >= 0),
-    completions integer NOT NULL CHECK (completions >= 0),
+    run_count   integer NOT NULL DEFAULT 0 CHECK (run_count >= 0),
+    completions integer NOT NULL DEFAULT 0 CHECK (completions >= 0),
     PRIMARY KEY (rule_id, kid_id)
 );
 
@@ -60,13 +60,13 @@ CREATE TABLE challenges (
     ends_on           date NOT NULL,
     kind              text NOT NULL CHECK (kind IN
                       ('deposit_total', 'no_withdrawals', 'goal_reached', 'balance_at_least', 'parent_decides')),
-    amount_agorot     bigint,
+    amount_agorot     bigint CHECK (amount_agorot IS NULL OR amount_agorot > 0),
     source            text CHECK (source IS NULL OR source IN ('pocket_money', 'external')),
     condition_plan_id bigint REFERENCES plans (id),
     bonus_agorot      bigint NOT NULL CHECK (bonus_agorot >= 0),
     bonus_plan_id     bigint REFERENCES plans (id),
     active            boolean NOT NULL,
-    created_by        bigint REFERENCES users (id),
+    created_by        bigint NOT NULL REFERENCES users (id),
     created_at        timestamptz NOT NULL DEFAULT now(),
     deleted_at        timestamptz,
     CONSTRAINT challenges_dates_check CHECK (ends_on >= starts_on)
@@ -86,9 +86,9 @@ CREATE TABLE achievements (
     kind             text NOT NULL CHECK (kind IN
                      ('interest_total', 'balance_multiple', 'plans_held_to_end', 'goals_reached',
                       'streak_completed', 'challenges_completed', 'parent_awarded')),
-    threshold_agorot bigint,
-    multiple_percent integer,
-    target_count     integer,
+    threshold_agorot bigint  CHECK (threshold_agorot IS NULL OR threshold_agorot > 0),
+    multiple_percent integer CHECK (multiple_percent IS NULL OR multiple_percent > 0),
+    target_count     integer CHECK (target_count IS NULL OR target_count > 0),
     streak_rule_id   bigint REFERENCES streak_rules (id),
     bonus_agorot     bigint NOT NULL CHECK (bonus_agorot >= 0),
     hidden           boolean NOT NULL,
@@ -129,6 +129,9 @@ CREATE TABLE awards (
     CONSTRAINT awards_period_only_streak_check CHECK ((source_kind = 'streak') = (period_month IS NOT NULL)),
     CONSTRAINT awards_waiting_iff_reason_check CHECK ((status = 'waiting') = (waiting_reason IS NOT NULL)),
     CONSTRAINT awards_paid_ledger_check CHECK ((status = 'paid') = (ledger_entry_id IS NOT NULL)),
+    CONSTRAINT awards_placement_pair_check CHECK ((placement_from IS NULL) = (placement_to IS NULL)),
+    CONSTRAINT awards_placement_order_check CHECK (placement_from IS NULL OR placement_from <= placement_to),
+    CONSTRAINT awards_decision_pair_check CHECK ((decided_by IS NULL) = (decided_at IS NULL)),
     CONSTRAINT awards_no_bonus_check CHECK ((bonus_agorot = 0) = (status = 'no_bonus'))
 );
 CREATE UNIQUE INDEX awards_streak_key ON awards (streak_rule_id, kid_id, period_month) WHERE source_kind = 'streak';
