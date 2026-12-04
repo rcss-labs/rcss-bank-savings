@@ -19,7 +19,7 @@ import (
 type Challenge = store.Challenge
 
 // ErrChallengeTermsLocked is returned when a patch changes the terms of a challenge a kid has already been awarded for.
-var ErrChallengeTermsLocked = errors.New("the kind, dates, amount and plans of a challenge cannot change once a kid has an award for it")
+var ErrChallengeTermsLocked = errors.New("the kind, dates, amount, source and plans of a challenge cannot change once a kid has an award for it")
 
 const (
 	maxChallengeNameLength        = 100
@@ -46,11 +46,8 @@ func (c *Challenges) Create(ctx context.Context, actorID int64, in Challenge) (C
 	in.ID = 0
 	var id int64
 	err := c.store.InTx(ctx, func(tx *store.Store) error {
-		if err := c.validate(ctx, tx, &in); err != nil {
+		if err := c.validate(ctx, tx, &in, nil); err != nil {
 			return err
-		}
-		if in.EndsOn.Before(calendar.Today(c.clock, c.loc)) {
-			return ErrInvalidInput{"ends_on cannot be in the past"}
 		}
 		var err error
 		if id, err = tx.InsertChallenge(ctx, in, actorID); err != nil {
@@ -78,7 +75,7 @@ func (c *Challenges) Update(ctx context.Context, actorID, id int64, apply func(*
 			return err
 		}
 		merged.ID = id
-		if err := c.validate(ctx, tx, &merged); err != nil {
+		if err := c.validate(ctx, tx, &merged, &current); err != nil {
 			return err
 		}
 		if termsChanged(current, merged) {
@@ -152,7 +149,8 @@ func termsChanged(a, b Challenge) bool {
 }
 
 // validate checks a challenge against the rules of its kind and normalises it (trimmed name, sorted kid ids).
-func (c *Challenges) validate(ctx context.Context, tx *store.Store, in *Challenge) error {
+// before is the stored row on update (nil on create): kids, plans and an end date it already had are not re-checked.
+func (c *Challenges) validate(ctx context.Context, tx *store.Store, in *Challenge, before *Challenge) error {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" || utf8.RuneCountInString(in.Name) > maxChallengeNameLength {
 		return ErrInvalidInput{"name must be 1 to 100 characters"}
@@ -163,16 +161,22 @@ func (c *Challenges) validate(ctx context.Context, tx *store.Store, in *Challeng
 	if in.Bonus < 0 || in.Bonus > money.MaxAmount {
 		return ErrInvalidInput{"bonus_agorot must be between 0 and the maximum amount"}
 	}
+	if in.StartsOn == (calendar.Date{}) || in.EndsOn == (calendar.Date{}) {
+		return ErrInvalidInput{"starts_on and ends_on are required"}
+	}
 	if in.EndsOn.Before(in.StartsOn) {
 		return ErrInvalidInput{"ends_on cannot be before starts_on"}
+	}
+	if (before == nil || !in.EndsOn.Equal(before.EndsOn)) && in.EndsOn.Before(calendar.Today(c.clock, c.loc)) {
+		return ErrInvalidInput{"ends_on cannot be in the past"}
 	}
 	if err := validateChallengeKind(*in); err != nil {
 		return err
 	}
-	if err := validateChallengeKids(ctx, tx, in); err != nil {
+	if err := validateChallengeKids(ctx, tx, in, before); err != nil {
 		return err
 	}
-	return validateChallengePlans(ctx, tx, *in)
+	return validateChallengePlans(ctx, tx, *in, before)
 }
 
 func validateChallengeKind(in Challenge) error {
@@ -207,7 +211,7 @@ func validateChallengeKind(in Challenge) error {
 	return nil
 }
 
-func validateChallengeKids(ctx context.Context, tx *store.Store, in *Challenge) error {
+func validateChallengeKids(ctx context.Context, tx *store.Store, in *Challenge, before *Challenge) error {
 	if in.AppliesToAll {
 		if len(in.KidIDs) != 0 {
 			return ErrInvalidInput{"kid_ids must be empty when applies_to_all is true"}
@@ -220,8 +224,9 @@ func validateChallengeKids(ctx context.Context, tx *store.Store, in *Challenge) 
 		return ErrInvalidInput{"kid_ids must name at least one kid unless applies_to_all is true"}
 	}
 	for _, kidID := range in.KidIDs {
+		alreadyListed := before != nil && slices.Contains(before.KidIDs, kidID)
 		kid, err := tx.UserByID(ctx, kidID)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && (kid.Role != RoleKid || !kid.Active)) {
+		if errors.Is(err, store.ErrNotFound) || (err == nil && (kid.Role != RoleKid || (!kid.Active && !alreadyListed))) {
 			return ErrInvalidInput{"kid_ids must be active kids"}
 		}
 		if err != nil {
@@ -232,7 +237,7 @@ func validateChallengeKids(ctx context.Context, tx *store.Store, in *Challenge) 
 }
 
 // validateChallengePlans requires a plan on a challenge to belong to the challenge's only kid.
-func validateChallengePlans(ctx context.Context, tx *store.Store, in Challenge) error {
+func validateChallengePlans(ctx context.Context, tx *store.Store, in Challenge, before *Challenge) error {
 	for _, ref := range []struct {
 		field  string
 		planID *int64
@@ -240,6 +245,8 @@ func validateChallengePlans(ctx context.Context, tx *store.Store, in Challenge) 
 		if ref.planID == nil {
 			continue
 		}
+		unchanged := before != nil && ((ref.field == "condition_plan_id" && equalPointer(ref.planID, before.ConditionPlanID)) ||
+			(ref.field == "bonus_plan_id" && equalPointer(ref.planID, before.BonusPlanID)))
 		if in.AppliesToAll || len(in.KidIDs) != 1 {
 			return ErrInvalidInput{ref.field + " needs a challenge that applies to exactly one kid"}
 		}
@@ -249,6 +256,9 @@ func validateChallengePlans(ctx context.Context, tx *store.Store, in Challenge) 
 		}
 		if err != nil {
 			return err
+		}
+		if !unchanged && plan.Status != "active" {
+			return ErrInvalidInput{ref.field + " must be an active plan"}
 		}
 		if ref.field == "condition_plan_id" && in.Kind == rewards.ChallengeGoalReached && (!plan.IsGoal || plan.GoalAmount == nil) {
 			return ErrInvalidInput{"condition_plan_id must be a goal plan for a goal_reached challenge"}

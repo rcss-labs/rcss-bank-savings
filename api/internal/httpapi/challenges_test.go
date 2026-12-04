@@ -17,12 +17,14 @@ type challengeWorld struct {
 	dad                       *testutil.Client
 	ann, ben                  int64
 	annPlan, annGoal, benPlan int64
+	dadID                     int64
 }
 
 func newChallengeWorld(t *testing.T) challengeWorld {
 	t.Helper()
 	api := testutil.NewAPI(t)
 	w := challengeWorld{api: api, dad: api.SeedParent("dad", parentPassword)}
+	w.dadID = w.dad.UserID
 	w.ann = api.SeedKid("ann", kidPassword).UserID
 	w.ben = api.SeedKid("ben", kidPassword).UserID
 	plain := createPlanType(t, w.dad, matrixPlanType("Free"))
@@ -137,7 +139,8 @@ func TestChallenge_ValidationByKind(t *testing.T) {
 		"bonus above the maximum":           {"parent_decides", map[string]any{"bonus_agorot": 10_000_000_001}},
 		"no kids and not applies to all":    {"parent_decides", map[string]any{"kid_ids": []int64{}}},
 		"kids together with applies to all": {"parent_decides", map[string]any{"applies_to_all": true}},
-		"parent as the kid":                 {"parent_decides", map[string]any{"kid_ids": []int64{1 << 40}}},
+		"parent as the kid":                 {"parent_decides", map[string]any{"kid_ids": []int64{w.dadID}}},
+		"unknown kid":                       {"parent_decides", map[string]any{"kid_ids": []int64{1 << 40}}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -163,6 +166,8 @@ func TestChallenge_DatesValidated(t *testing.T) {
 		"ends before it starts": {"starts_on": "2026-06-20", "ends_on": "2026-06-19"},
 		"ends in the past":      {"starts_on": "2026-06-01", "ends_on": "2026-06-14"},
 		"not a date":            {"starts_on": "soon"},
+		"missing starts_on":     {"starts_on": nil},
+		"missing ends_on":       {"ends_on": nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := w.dad.Do("POST", challengesPath, w.challengeBody("parent_decides", overrides))
@@ -170,6 +175,17 @@ func TestChallenge_DatesValidated(t *testing.T) {
 				t.Errorf("want 400 invalid_input, got %d %s", res.Status, res.Body)
 			}
 		})
+	}
+	// on update the past is refused only when ends_on itself changes
+	open := w.create(t, w.challengeBody("parent_decides", map[string]any{"starts_on": "2026-06-01", "ends_on": "2026-06-20"}))
+	if res := w.dad.Do("PATCH", challengeURL(open), map[string]any{"ends_on": "2026-06-10"}); res.Status != http.StatusBadRequest {
+		t.Errorf("moving ends_on into the past: want 400, got %d %s", res.Status, res.Body)
+	}
+	if _, err := w.api.DB.Exec(`UPDATE challenges SET ends_on = '2026-06-10' WHERE id = $1`, int64(open["id"].(float64))); err != nil {
+		t.Fatal(err)
+	}
+	if res := w.dad.Do("PATCH", challengeURL(open), map[string]any{"name": "Still editable"}); res.Status != http.StatusOK {
+		t.Errorf("rename after the end date: want 200, got %d %s", res.Status, res.Body)
 	}
 	w.create(t, w.challengeBody("parent_decides", map[string]any{"starts_on": "2026-06-01", "ends_on": "2026-06-15"})) // ends today
 	w.create(t, w.challengeBody("parent_decides", map[string]any{"starts_on": "2026-06-20", "ends_on": "2026-06-20"})) // one day, in the future
@@ -340,5 +356,32 @@ func TestChallenge_ChangesAreAudited(t *testing.T) {
 	}
 	if got, want := strings.Join(actions, ","), "challenge.create,challenge.update,challenge.delete"; got != want {
 		t.Errorf("audit actions = %q, want %q", got, want)
+	}
+}
+
+func TestChallenge_PlansMustBeActive(t *testing.T) {
+	w := newChallengeWorld(t)
+	if _, err := w.api.DB.Exec(`UPDATE plans SET status = 'closed' WHERE id = $1`, w.annPlan); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"condition_plan_id", "bonus_plan_id"} {
+		res := w.dad.Do("POST", challengesPath, w.challengeBody("balance_at_least", map[string]any{field: w.annPlan}))
+		if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" {
+			t.Errorf("%s on an inactive plan: want 400 invalid_input, got %d %s", field, res.Status, res.Body)
+		}
+	}
+}
+
+func TestChallenge_InactiveKidAlreadyListedCanStay(t *testing.T) {
+	w := newChallengeWorld(t)
+	challenge := w.create(t, w.challengeBody("parent_decides", map[string]any{"kid_ids": []int64{w.ann, w.ben}}))
+	if _, err := w.api.DB.Exec(`UPDATE users SET active = false WHERE id = $1`, w.ann); err != nil {
+		t.Fatal(err)
+	}
+	if res := w.dad.Do("PATCH", challengeURL(challenge), map[string]any{"active": false}); res.Status != http.StatusOK {
+		t.Errorf("deactivating the challenge with an inactive kid listed: want 200, got %d %s", res.Status, res.Body)
+	}
+	if res := w.dad.Do("PATCH", challengeURL(challenge), map[string]any{"kid_ids": []int64{w.ann, w.ben, w.dadID}}); res.Status != http.StatusBadRequest {
+		t.Errorf("adding a non-kid: want 400, got %d %s", res.Status, res.Body)
 	}
 }
