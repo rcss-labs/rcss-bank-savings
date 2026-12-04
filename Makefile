@@ -1,6 +1,6 @@
 TEST_DATABASE_URL ?= postgres://bank:bank-test-only@127.0.0.1:55442/bank_test?sslmode=disable
 
-.PHONY: test-db-up test test-db-down fmt vet up down dev-api web-install web-image-test web-lint web-test web-build
+.PHONY: test-db-up test test-db-down fmt vet up down dev-api web-install web-image-test web-lint web-test web-build e2e test-all
 
 # Idempotent; waits until the shared test database is healthy.
 test-db-up:
@@ -44,3 +44,20 @@ web-build:
 # Set WEB_COMPOSE_PROJECT to also check that web cannot reach db.
 web-image-test:
 	web/nginx.test.sh http://127.0.0.1:$(or $(WEB_PORT),8080)
+
+# End-to-end: the real stack (compose.e2e.yaml) plus Playwright. E2E_PROJECT and E2E_PORT let two worktrees
+# run at once. The stack is always brought down with its volumes; the exit code is Playwright's.
+E2E_PROJECT ?= bank-e2e
+E2E_PORT ?= 58080
+E2E_COMPOSE = docker compose -p $(E2E_PROJECT) -f compose.yaml -f compose.e2e.yaml
+
+e2e:
+	@[ -d web/node_modules ] || (cd web && npm ci)
+	@cd web && npx playwright install chromium webkit
+	@export POSTGRES_PASSWORD=e2e-throwaway-password E2E_PORT=$(E2E_PORT) E2E_PROJECT=$(E2E_PROJECT); \
+	trap '$(E2E_COMPOSE) down --volumes --remove-orphans' EXIT; \
+	$(E2E_COMPOSE) down --volumes --remove-orphans; \
+	$(E2E_COMPOSE) up -d --build --wait db api web && \
+	(cd web && npx playwright test -c e2e/playwright.config.ts)
+
+test-all: test web-lint web-test web-build e2e
