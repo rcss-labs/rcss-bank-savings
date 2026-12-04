@@ -48,6 +48,10 @@ type InterestJob struct {
 	// money-operation transactions (deposits, take-outs, reversals) that settle a plan,
 	// dry runs included, which are rolled back; it must use only the given tx.
 	AfterMonthClosed func(ctx context.Context, tx *sql.Tx, plan Plan, month calendar.Date) error
+
+	// AfterRun, when set, is called once at the end of every Run, after all plans. An error
+	// is added to RunSummary.Errors and never stops the run.
+	AfterRun func(ctx context.Context) error
 }
 
 func NewInterestJob(s *store.Store, clk clock.Clock, loc *time.Location) *InterestJob {
@@ -76,6 +80,11 @@ func (j *InterestJob) Run(ctx context.Context) (RunSummary, error) {
 		summary.EntriesWritten += written
 		if err != nil {
 			summary.Errors = append(summary.Errors, fmt.Errorf("plan %d: %w", planID, err))
+		}
+	}
+	if j.AfterRun != nil {
+		if err := j.AfterRun(ctx); err != nil {
+			summary.Errors = append(summary.Errors, fmt.Errorf("after run: %w", err))
 		}
 	}
 	return summary, nil

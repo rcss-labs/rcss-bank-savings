@@ -150,6 +150,7 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 		return TakeOutResult{}, err
 	}
 	var result TakeOutResult
+	var changedKids []int64 // set only when entries were really written
 	err = l.store.InTx(ctx, func(tx *store.Store) error {
 		plan, target, err := l.lockPlans(ctx, tx, req)
 		if err != nil {
@@ -277,6 +278,10 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 			if err := audit.Record(ctx, tx.Tx(), actor.UserID, action, "plan", plan.ID, detail); err != nil {
 				return err
 			}
+			changedKids = []int64{plan.KidID}
+			if req.rollover {
+				changedKids = append(changedKids, target.KidID)
+			}
 		}
 		result = TakeOutResult{
 			Entries: parts, ProfitPart: split.ProfitPart, Penalty: split.Penalty, Tax: split.Tax, Cash: split.Cash,
@@ -289,6 +294,9 @@ func (l *Ledger) takeOut(ctx context.Context, actor Principal, req takeOutReques
 	})
 	if err = endDryRun(err); errors.Is(err, store.ErrNotFound) {
 		return TakeOutResult{}, ErrNotFound
+	}
+	if err == nil {
+		l.afterChange(ctx, changedKids...)
 	}
 	return result, err
 }

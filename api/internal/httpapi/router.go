@@ -17,6 +17,17 @@ type Deps struct {
 	Plans     *service.Plans
 	Ledger    *service.Ledger
 	Reports   *service.Reports
+	// Reward areas (plan 3). Engine has no routes of its own; it is here so Routes() and the
+	// dependency-coverage test see every collaborator.
+	RewardSettings *service.RewardSettings
+	StreakRules    *service.StreakRules
+	Challenges     *service.Challenges
+	Achievements   *service.Achievements
+	Awards         *service.Awards
+	Engine         *service.RewardEngine
+	Recaps         *service.Recaps
+	RewardViews    *service.RewardViews
+	Insights       *service.Insights
 	// Idempotency and Clock enable Idempotency-Key support on money POSTs; without Idempotency the
 	// header is ignored; a nil Clock means the system clock.
 	Idempotency  IdempotencyStore
@@ -83,6 +94,15 @@ func Routes() []string {
 		}
 	}
 	return registerRoutes(nil, full).patterns
+}
+
+// routeScope is what every area's route group gets from registerRoutes, so an area can wrap its own
+// routes without editing router.go.
+type routeScope struct {
+	requireAuth func(http.Handler) http.Handler
+	parentOnly  func(http.HandlerFunc) http.Handler
+	// idempotent adds Idempotency-Key support; wrap it inside requireAuth and RequireParent.
+	idempotent func(http.Handler) http.Handler
 }
 
 func registerRoutes(db Pinger, deps Deps) *routeRegistry {
@@ -160,6 +180,38 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 		mux.Handle("GET /api/v1/kids/{id}/home", requireAuth(RequireParent(http.HandlerFunc(reports.kidHome))))
 		mux.Handle("GET /api/v1/overview", requireAuth(RequireParent(http.HandlerFunc(reports.overview))))
 		mux.Handle("GET /api/v1/liability", requireAuth(RequireParent(http.HandlerFunc(reports.liability))))
+	}
+	if deps.Auth != nil {
+		requireAuth := RequireAuth(deps.Auth, deps.CookieSecure)
+		scope := routeScope{
+			requireAuth: requireAuth,
+			parentOnly:  func(h http.HandlerFunc) http.Handler { return requireAuth(RequireParent(h)) },
+			idempotent:  idempotent,
+		}
+		if deps.RewardSettings != nil {
+			registerRewardSettingsRoutes(mux, deps, scope)
+		}
+		if deps.StreakRules != nil {
+			registerStreakRulesRoutes(mux, deps, scope)
+		}
+		if deps.Challenges != nil {
+			registerChallengesRoutes(mux, deps, scope)
+		}
+		if deps.Achievements != nil {
+			registerAchievementsRoutes(mux, deps, scope)
+		}
+		if deps.Awards != nil {
+			registerAwardsRoutes(mux, deps, scope)
+		}
+		if deps.Recaps != nil {
+			registerRecapsRoutes(mux, deps, scope)
+		}
+		if deps.RewardViews != nil {
+			registerKidRewardsRoutes(mux, deps, scope)
+		}
+		if deps.Insights != nil {
+			registerInsightsRoutes(mux, deps, scope)
+		}
 	}
 	return mux
 }

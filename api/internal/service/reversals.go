@@ -39,6 +39,7 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 		return nil, err
 	}
 	var result []Entry
+	var changedKids []int64 // set only when reversals were really written
 	err = l.store.InTx(ctx, func(tx *store.Store) error {
 		ledger := store.Ledger{}
 		target, err := ledger.EntryByID(ctx, tx.Tx(), in.EntryID)
@@ -143,6 +144,9 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 			if err := audit.Record(ctx, tx.Tx(), actor.UserID, "ledger.reverse", "plan", target.PlanID, detail); err != nil {
 				return err
 			}
+			for _, id := range planIDs {
+				changedKids = append(changedKids, plans[id].KidID)
+			}
 		}
 		result = ordered
 		if in.DryRun {
@@ -152,6 +156,9 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 	})
 	if err = endDryRun(err); errors.Is(err, store.ErrNotFound) {
 		return nil, ErrNotFound
+	}
+	if err == nil {
+		l.afterChange(ctx, changedKids...)
 	}
 	return result, err
 }

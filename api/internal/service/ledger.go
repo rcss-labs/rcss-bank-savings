@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 	"unicode/utf8"
 
@@ -38,11 +39,29 @@ type PlanState struct {
 type Ledger struct {
 	// Settler, when set, brings a plan up to date (due months, maturity) right after its row is locked.
 	Settler Settler
+	// AfterChange, when set, is called after the transaction of a non-dry-run Deposit, Withdraw,
+	// PayOut, RollOver or Reverse has committed, once per affected kid. It never runs on failure
+	// or dry run and cannot fail the request.
+	AfterChange func(ctx context.Context, kidID int64)
 
 	store *store.Store
 	plans *Plans
 	clock clock.Clock
 	loc   *time.Location
+}
+
+// afterChange tells the AfterChange hook which kids' money just changed (each once, in order).
+func (l *Ledger) afterChange(ctx context.Context, kidIDs ...int64) {
+	if l.AfterChange == nil {
+		return
+	}
+	var told []int64
+	for _, id := range kidIDs {
+		if !slices.Contains(told, id) {
+			told = append(told, id)
+			l.AfterChange(ctx, id)
+		}
+	}
 }
 
 func NewLedger(s *store.Store, plans *Plans, clk clock.Clock, loc *time.Location) *Ledger {
@@ -182,6 +201,7 @@ func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) 
 		return DepositResult{}, ErrInvalidInput{"source must be pocket_money or external"}
 	}
 	var result DepositResult
+	var changedKid int64 // set only when a deposit was really written
 	err := l.store.InTx(ctx, func(tx *store.Store) error {
 		plan, err := l.plans.LockForUpdate(ctx, tx.Tx(), in.PlanID)
 		if err != nil {
@@ -227,6 +247,7 @@ func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) 
 			if err != nil {
 				return err
 			}
+			changedKid = plan.KidID
 		}
 		result = DepositResult{
 			Entry: &entry, BalanceAfter: state.Balance + in.Amount,
@@ -240,6 +261,9 @@ func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) 
 	})
 	if err = endDryRun(err); errors.Is(err, store.ErrNotFound) {
 		return DepositResult{}, ErrNotFound
+	}
+	if err == nil && changedKid != 0 {
+		l.afterChange(ctx, changedKid)
 	}
 	return result, err
 }

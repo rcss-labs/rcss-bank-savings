@@ -27,3 +27,19 @@ func Record(ctx context.Context, tx *sql.Tx, actorID int64, action, subjectType 
 	}
 	return store.NewTx(tx).InsertAudit(ctx, actorID, action, subjectType, subjectID, encoded)
 }
+
+// RecordSystem is Record for changes nobody signed in made (the reward engine and the payer):
+// the row has a null actor. The same rules apply to detail.
+func RecordSystem(ctx context.Context, tx *sql.Tx, action, subjectType string, subjectID int64, detail any) error {
+	if tx == nil {
+		return errors.New("audit.RecordSystem requires a transaction")
+	}
+	if detail == nil {
+		detail = struct{}{}
+	}
+	encoded, err := json.Marshal(detail)
+	if err != nil {
+		return fmt.Errorf("encoding audit detail: %w", err)
+	}
+	return store.NewTx(tx).InsertSystemAudit(ctx, action, subjectType, subjectID, encoded)
+}
