@@ -108,7 +108,9 @@ function PlanCard({ plan }: { plan: HomePlan }) {
             : t('rate_a_year', { rate: format.percent(plan.current_rate_bp) })}
         </span>
         {' · '}
-        <span>{t('until', { date: format.date(plan.matures_on, 'month') })}</span>
+        <span>
+          {t(plan.status === 'matured' ? 'ended' : 'until', { date: format.date(plan.matures_on, 'month') })}
+        </span>
       </p>
     </AppLink>
   );

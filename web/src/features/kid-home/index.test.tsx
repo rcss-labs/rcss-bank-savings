@@ -3,9 +3,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
 import type { Home, HomePlan } from '@/lib/api';
 import { formatDate, formatMoney, formatPercentBP } from '@/lib/format';
-import type { Lang } from '@/lib/i18n';
+import { common, type Lang, translate } from '@/lib/i18n';
 import { renderScreen, TEST_KID } from '@/test/render';
 import KidHome from './index';
+import { kidHomeMessages } from './messages';
 
 const bike: HomePlan = {
   plan_id: 3,
@@ -22,18 +23,33 @@ const bike: HomePlan = {
   goal_reached: false,
 };
 
+const trip: HomePlan = {
+  plan_id: 5,
+  name: 'Trip',
+  balance: 90000,
+  current_rate_bp: 500,
+  matures_on: '2027-09-30',
+  status: 'active',
+  tax_rate_bp: 0,
+  net_if_ended_today: 90000,
+  goal_name: 'Trip',
+  goal_amount: 90000,
+  goal_remaining: 0,
+  goal_reached: true,
+};
+
 const grandmaGift: HomePlan = {
   plan_id: 4,
   name: "Grandma's gift",
   balance: 10000,
   current_rate_bp: 400,
   matures_on: '2028-12-31',
-  status: 'active',
+  status: 'matured',
   tax_rate_bp: 0,
   net_if_ended_today: 10000,
 };
 
-const home: Home = { total_saved: 41260, total_interest_earned: 5260, plans: [bike, grandmaGift] };
+const home: Home = { total_saved: 41260, total_interest_earned: 5260, plans: [bike, trip, grandmaGift] };
 
 // The DOM text has plain spaces (testing-library normalises whitespace); the formatter uses a no-break space.
 const plainSpaces = (value: string) => value.replace(/\s/g, ' ');
@@ -49,6 +65,9 @@ function screenWith(homeBody: Home, options: { lang: Lang; viewport?: 'phone' | 
     api: { 'GET /api/v1/home': { body: homeBody } },
   });
 }
+
+const tx = (lang: Lang, key: keyof typeof kidHomeMessages.en, params?: Record<string, string | number>) =>
+  translate(kidHomeMessages, lang, key, params);
 
 afterEach(() => {
   clearSlots();
@@ -70,10 +89,23 @@ describe('kid home', () => {
       expect(
         screen.getByText(plainSpaces(formatMoney(home.total_interest_earned, lang))),
       ).toBeInTheDocument();
+      expect(screen.getByText(tx(lang, 'interest_earned'))).toBeInTheDocument();
 
       const bikeLink = screen.getByRole('link', { name: /Bike/ });
       expect(bikeLink).toHaveAttribute('href', '/plans/3');
       expect(within(bikeLink).getByText(plainSpaces(formatMoney(bike.balance, lang)))).toBeInTheDocument();
+      expect(
+        within(bikeLink).getByText(plainSpaces(formatMoney(bike.goal_amount ?? 0, lang))),
+      ).toBeInTheDocument();
+      expect(within(bikeLink).getByText(translate(common, lang, 'of'))).toBeInTheDocument();
+      expect(within(bikeLink).getByRole('progressbar', { name: tx(lang, 'goal_progress') })).toHaveAttribute(
+        'aria-valuenow',
+        String(bike.balance),
+      );
+      expect(within(bikeLink).getByText(tx(lang, 'left'))).toBeInTheDocument();
+      expect(
+        within(bikeLink).getByText(plainSpaces(formatMoney(bike.goal_remaining ?? 0, lang))),
+      ).toBeInTheDocument();
       expect(
         within(bikeLink).getByText(formatPercentBP(bike.current_rate_bp, lang), { exact: false }),
       ).toBeInTheDocument();
@@ -81,10 +113,20 @@ describe('kid home', () => {
         within(bikeLink).getByText(formatDate(bike.matures_on, lang, 'month'), { exact: false }),
       ).toBeInTheDocument();
 
+      const tripLink = screen.getByRole('link', { name: /Trip/ });
+      expect(within(tripLink).getByText(tx(lang, 'goal_reached'))).toBeInTheDocument();
+      expect(within(tripLink).queryByText(tx(lang, 'left'))).not.toBeInTheDocument();
+
       const giftLink = screen.getByRole('link', { name: /Grandma/ });
       expect(giftLink).toHaveAttribute('href', '/plans/4');
       expect(
         within(giftLink).getByText(plainSpaces(formatMoney(grandmaGift.balance, lang))),
+      ).toBeInTheDocument();
+      expect(within(giftLink).getByText(tx(lang, 'ready_to_collect'))).toBeInTheDocument();
+      expect(
+        within(giftLink).getByText(
+          tx(lang, 'ended', { date: formatDate(grandmaGift.matures_on, lang, 'month') }),
+        ),
       ).toBeInTheDocument();
     });
   });
@@ -110,9 +152,9 @@ describe('kid home', () => {
     expect(within(bikeLink).getByText('₪587.40')).toBeInTheDocument();
   });
 
-  it('a reached goal says so and the bar is full', async () => {
-    const reached: HomePlan = { ...bike, balance: 90000, goal_remaining: 0, goal_reached: true };
-    screenWith({ ...home, plans: [reached] }, { lang: 'en' });
+  it('a reached goal says so and the bar is full even when the balance is just under the goal', async () => {
+    const almostReached: HomePlan = { ...bike, balance: 89990, goal_remaining: 0, goal_reached: true };
+    screenWith({ ...home, plans: [almostReached] }, { lang: 'en' });
 
     const bikeLink = await screen.findByRole('link', { name: /Bike/ });
     expect(within(bikeLink).getByText('Goal reached')).toBeInTheDocument();
@@ -120,13 +162,14 @@ describe('kid home', () => {
     expect(within(bikeLink).queryByText('Left')).not.toBeInTheDocument();
   });
 
-  it('a matured plan says ready to collect', async () => {
-    const matured: HomePlan = { ...grandmaGift, status: 'matured' };
-    screenWith({ ...home, plans: [matured] }, { lang: 'en' });
+  it('a matured plan says ready to collect and shows when it ended', async () => {
+    screenWith({ ...home, plans: [grandmaGift] }, { lang: 'en' });
 
     const giftLink = await screen.findByRole('link', { name: /Grandma/ });
     expect(within(giftLink).getByText('Ready to collect')).toBeInTheDocument();
+    expect(within(giftLink).getByText('ended 12/2028')).toBeInTheDocument();
     expect(within(giftLink).queryByText(/a year/)).not.toBeInTheDocument();
+    expect(within(giftLink).queryByText(/until/)).not.toBeInTheDocument();
   });
 
   it('a plan name in the other script is rendered with automatic direction', async () => {
@@ -157,7 +200,7 @@ describe('kid home', () => {
 
     await screen.findByRole('heading', { level: 1, name: 'My savings' });
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(document.body.querySelector('form')).toBeNull();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
