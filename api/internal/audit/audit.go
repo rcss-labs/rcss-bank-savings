@@ -21,5 +21,5 @@ func Record(ctx context.Context, tx *sql.Tx, actorID int64, action, subjectType 
 	if err != nil {
 		return fmt.Errorf("encoding audit detail: %w", err)
 	}
-	return store.InsertAuditTx(ctx, tx, actorID, action, subjectType, subjectID, encoded)
+	return store.NewTx(tx).InsertAudit(ctx, actorID, action, subjectType, subjectID, encoded)
 }

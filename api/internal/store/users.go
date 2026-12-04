@@ -77,18 +77,12 @@ func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 }
 
 func (s *Store) InsertUser(ctx context.Context, u NewUser) (int64, error) {
-	return insertUser(ctx, s.db, u)
+	return s.insertUser(ctx, u)
 }
 
-// queryer is satisfied by both *sql.DB and *sql.Tx.
-type queryer interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
-}
-
-func insertUser(ctx context.Context, q queryer, u NewUser) (int64, error) {
+func (s *Store) insertUser(ctx context.Context, u NewUser) (int64, error) {
 	var id int64
-	err := q.QueryRowContext(ctx,
+	err := s.db.QueryRowContext(ctx,
 		`INSERT INTO users (role, username, display_name, password_hash, password_set_at, must_change_password)
 		 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
 		u.Role, u.Username, u.DisplayName, u.PasswordHash, u.PasswordSetAt, u.MustChangePassword).Scan(&id)
@@ -120,19 +114,6 @@ func (s *Store) ClearFailedAttempts(ctx context.Context, userID int64) error {
 	return err
 }
 
-// InTx runs fn in a transaction, committing when fn returns nil.
-func (s *Store) InTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	if err := fn(tx); err != nil {
-		_ = tx.Rollback()
-		return err
-	}
-	return tx.Commit()
-}
-
 // ListUsers returns every user, parents first, then by name.
 func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	rows, err := s.db.QueryContext(ctx,
@@ -152,20 +133,15 @@ func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 	return users, rows.Err()
 }
 
-// InsertUserTx is InsertUser inside a transaction.
-func InsertUserTx(ctx context.Context, tx *sql.Tx, u NewUser) (int64, error) {
-	return insertUser(ctx, tx, u)
-}
-
 // UserForUpdateTx reads a user and locks the row until the transaction ends.
-func UserForUpdateTx(ctx context.Context, tx *sql.Tx, id int64) (User, error) {
-	return scanUser(tx.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1 FOR UPDATE`, id))
+func (s *Store) UserForUpdate(ctx context.Context, id int64) (User, error) {
+	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1 FOR UPDATE`, id))
 }
 
 // LockActiveParentsTx locks every active parent row (in id order, so concurrent
 // callers cannot deadlock) and returns how many there are.
-func LockActiveParentsTx(ctx context.Context, tx *sql.Tx) (int, error) {
-	rows, err := tx.QueryContext(ctx,
+func (s *Store) LockActiveParents(ctx context.Context) (int, error) {
+	rows, err := s.db.QueryContext(ctx,
 		`SELECT id FROM users WHERE role = 'parent' AND active ORDER BY id FOR UPDATE`)
 	if err != nil {
 		return 0, err
@@ -179,8 +155,8 @@ func LockActiveParentsTx(ctx context.Context, tx *sql.Tx) (int, error) {
 }
 
 // UpdateUserSettingsTx writes the administrator-editable columns of u.
-func UpdateUserSettingsTx(ctx context.Context, tx *sql.Tx, u User) error {
-	_, err := tx.ExecContext(ctx,
+func (s *Store) UpdateUserSettings(ctx context.Context, u User) error {
+	_, err := s.db.ExecContext(ctx,
 		`UPDATE users SET display_name = $2, language = $3, pocket_money_agorot = $4,
 		        min_saving_agorot = $5, active = $6 WHERE id = $1`,
 		u.ID, u.DisplayName, u.Language, u.PocketMoneyAgorot, u.MinSavingAgorot, u.Active)
@@ -188,16 +164,53 @@ func UpdateUserSettingsTx(ctx context.Context, tx *sql.Tx, u User) error {
 }
 
 // SetLanguageTx changes only the display language.
-func SetLanguageTx(ctx context.Context, tx *sql.Tx, id int64, language string) error {
-	_, err := tx.ExecContext(ctx, `UPDATE users SET language = $2 WHERE id = $1`, id, language)
+func (s *Store) SetLanguage(ctx context.Context, id int64, language string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET language = $2 WHERE id = $1`, id, language)
 	return err
 }
 
 // SetPasswordTx stores a new hash, resets lockout state and sets the must-change flag.
-func SetPasswordTx(ctx context.Context, tx *sql.Tx, id int64, hash string, setAt time.Time, mustChange bool) error {
-	_, err := tx.ExecContext(ctx,
+func (s *Store) SetPassword(ctx context.Context, id int64, hash string, setAt time.Time, mustChange bool) error {
+	_, err := s.db.ExecContext(ctx,
 		`UPDATE users SET password_hash = $2, password_set_at = $3, must_change_password = $4,
 		        failed_attempts = 0, locked_until = NULL WHERE id = $1`,
 		id, hash, setAt, mustChange)
 	return err
+}
+
+// WithLockedUser runs fn in a transaction holding a row lock on the named user
+// (case-insensitive), so concurrent sign-ins for one account run one at a time.
+// fn receives a Store bound to that transaction and the freshly read row; the
+// transaction commits when fn returns nil. ErrNotFound is returned, without
+// calling fn, when the user does not exist.
+func (s *Store) WithLockedUser(ctx context.Context, username string, fn func(tx *Store, u User) error) error {
+	return s.InTx(ctx, func(tx *Store) error {
+		u, err := scanUser(tx.db.QueryRowContext(ctx,
+			`SELECT `+userColumns+` FROM users WHERE lower(username) = lower($1) FOR UPDATE`, username))
+		if err != nil {
+			return err
+		}
+		return fn(tx, u)
+	})
+}
+
+// InsertUserIfNoRole inserts u only when no user with that role exists, atomically
+// (an advisory lock serialises concurrent callers). It reports whether it inserted.
+func (s *Store) InsertUserIfNoRole(ctx context.Context, role string, u NewUser) (bool, error) {
+	inserted := false
+	err := s.InTx(ctx, func(tx *Store) error {
+		if _, err := tx.db.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('first-user-of-role:' || $1))`, role); err != nil {
+			return err
+		}
+		n, err := tx.CountUsersWithRole(ctx, role)
+		if err != nil || n > 0 {
+			return err
+		}
+		if _, err := tx.InsertUser(ctx, u); err != nil {
+			return err
+		}
+		inserted = true
+		return nil
+	})
+	return inserted, err
 }

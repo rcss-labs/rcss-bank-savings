@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -34,7 +35,8 @@ func main() {
 	cfg, cfgErr := config.Load(os.Getenv)
 	switch command {
 	case "healthcheck":
-		os.Exit(healthcheck(cfg.ListenAddr, cfgErr))
+		// Only ListenAddr is needed; healthcheck falls back to :8080 when config failed to load.
+		os.Exit(healthcheck(cfg.ListenAddr))
 	case "serve":
 		if cfgErr != nil {
 			log.Fatalf("config: %v", cfgErr)
@@ -143,12 +145,17 @@ func createParent(cfg config.Config, args []string, stdin io.Reader, stderr io.W
 
 // healthcheck returns the process exit code: 0 when the local health endpoint answers 200.
 // ListenAddr falls back to the default when config is incomplete (e.g. no DATABASE_URL).
-func healthcheck(listenAddr string, _ error) int {
+func healthcheck(listenAddr string) int {
 	if listenAddr == "" {
 		listenAddr = ":8080"
 	}
+	_, port, err := net.SplitHostPort(listenAddr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
 	client := &http.Client{Timeout: 3 * time.Second}
-	resp, err := client.Get("http://127.0.0.1" + listenAddr + "/api/v1/health")
+	resp, err := client.Get("http://" + net.JoinHostPort("127.0.0.1", port) + "/api/v1/health")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1

@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/password"
 )
@@ -20,8 +19,8 @@ func (s *Store) PolicyForRole(ctx context.Context, role string) (password.Policy
 }
 
 // SavePolicyTx replaces the stored policy for a role.
-func SavePolicyTx(ctx context.Context, tx *sql.Tx, role string, p password.Policy) error {
-	_, err := tx.ExecContext(ctx,
+func (s *Store) SavePolicy(ctx context.Context, role string, p password.Policy) error {
+	_, err := s.db.ExecContext(ctx,
 		`UPDATE password_policies SET min_length = $2, require_lower = $3, require_upper = $4,
 		        require_digit = $5, require_symbol = $6, allow_username = $7, expiry_days = $8,
 		        max_failed_attempts = $9, lock_minutes = $10 WHERE role = $1`,

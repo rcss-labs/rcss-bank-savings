@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
@@ -84,16 +83,16 @@ func (p *People) CreateUser(ctx context.Context, actorID int64, in NewAccount) (
 	}
 
 	var id int64
-	err = p.store.InTx(ctx, func(tx *sql.Tx) error {
+	err = p.store.InTx(ctx, func(tx *store.Store) error {
 		var err error
-		id, err = store.InsertUserTx(ctx, tx, store.NewUser{
+		id, err = tx.InsertUser(ctx, store.NewUser{
 			Role: in.Role, Username: in.Username, DisplayName: in.DisplayName,
 			PasswordHash: hash, PasswordSetAt: p.clock.Now(), MustChangePassword: true,
 		})
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, actorID, "user.create", "user", id,
+		return audit.Record(ctx, tx.Tx(), actorID, "user.create", "user", id,
 			map[string]any{"role": in.Role, "username": in.Username, "display_name": in.DisplayName})
 	})
 	var pgErr *pgconn.PgError
@@ -120,17 +119,17 @@ type UserPatch struct {
 // each other at the same moment and leave nobody able to sign in.
 func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPatch) (User, error) {
 	var updated User
-	err := p.store.InTx(ctx, func(tx *sql.Tx) error {
+	err := p.store.InTx(ctx, func(tx *store.Store) error {
 		if patch.Active != nil && !*patch.Active {
 			if id == actorID {
 				return conflict("you cannot deactivate your own account")
 			}
 			// Lock all active parents first (fixed id order) before the target row.
-			activeParents, err := store.LockActiveParentsTx(ctx, tx)
+			activeParents, err := tx.LockActiveParents(ctx)
 			if err != nil {
 				return err
 			}
-			user, err := store.UserForUpdateTx(ctx, tx, id)
+			user, err := tx.UserForUpdate(ctx, id)
 			if err != nil {
 				return err
 			}
@@ -138,7 +137,7 @@ func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPa
 				return conflict("the last active parent cannot be deactivated")
 			}
 		}
-		user, err := store.UserForUpdateTx(ctx, tx, id)
+		user, err := tx.UserForUpdate(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -176,16 +175,16 @@ func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPa
 			user.Active = *patch.Active
 			changes["active"] = *patch.Active
 		}
-		if err := store.UpdateUserSettingsTx(ctx, tx, user); err != nil {
+		if err := tx.UpdateUserSettings(ctx, user); err != nil {
 			return err
 		}
 		if !user.Active {
-			if err := store.DeleteUserSessionsTx(ctx, tx, id, nil); err != nil {
+			if err := tx.DeleteUserSessions(ctx, id, nil); err != nil {
 				return err
 			}
 		}
 		updated = user
-		return audit.Record(ctx, tx, actorID, "user.update", "user", id, changes)
+		return audit.Record(ctx, tx.Tx(), actorID, "user.update", "user", id, changes)
 	})
 	return updated, err
 }
@@ -211,17 +210,17 @@ func (p *People) ResetPassword(ctx context.Context, actorID, id int64, plain str
 	if err != nil {
 		return err
 	}
-	return p.store.InTx(ctx, func(tx *sql.Tx) error {
-		if _, err := store.UserForUpdateTx(ctx, tx, id); err != nil {
+	return p.store.InTx(ctx, func(tx *store.Store) error {
+		if _, err := tx.UserForUpdate(ctx, id); err != nil {
 			return err
 		}
-		if err := store.SetPasswordTx(ctx, tx, id, hash, p.clock.Now(), true); err != nil {
+		if err := tx.SetPassword(ctx, id, hash, p.clock.Now(), true); err != nil {
 			return err
 		}
-		if err := store.DeleteUserSessionsTx(ctx, tx, id, nil); err != nil {
+		if err := tx.DeleteUserSessions(ctx, id, nil); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, actorID, "user.password_reset", "user", id, nil)
+		return audit.Record(ctx, tx.Tx(), actorID, "user.password_reset", "user", id, nil)
 	})
 }
 
@@ -257,20 +256,20 @@ func (p *People) ChangeOwnPassword(ctx context.Context, userID int64, token, cur
 		return err
 	}
 	currentHash := hashToken(token)
-	return p.store.InTx(ctx, func(tx *sql.Tx) error {
-		if _, err := store.UserForUpdateTx(ctx, tx, userID); err != nil {
+	return p.store.InTx(ctx, func(tx *store.Store) error {
+		if _, err := tx.UserForUpdate(ctx, userID); err != nil {
 			return err
 		}
-		if err := store.SetPasswordTx(ctx, tx, userID, hash, now, false); err != nil {
+		if err := tx.SetPassword(ctx, userID, hash, now, false); err != nil {
 			return err
 		}
-		if err := store.DeleteUserSessionsTx(ctx, tx, userID, currentHash); err != nil {
+		if err := tx.DeleteUserSessions(ctx, userID, currentHash); err != nil {
 			return err
 		}
-		if err := store.ClearSessionPasswordFlagTx(ctx, tx, currentHash); err != nil {
+		if err := tx.ClearSessionPasswordFlag(ctx, currentHash); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, userID, "user.password_change", "user", userID, nil)
+		return audit.Record(ctx, tx.Tx(), userID, "user.password_change", "user", userID, nil)
 	})
 }
 
@@ -279,11 +278,11 @@ func (p *People) SetOwnLanguage(ctx context.Context, userID int64, language stri
 	if !validLanguage(language) {
 		return ErrInvalidInput{"language must be he or en"}
 	}
-	return p.store.InTx(ctx, func(tx *sql.Tx) error {
-		if err := store.SetLanguageTx(ctx, tx, userID, language); err != nil {
+	return p.store.InTx(ctx, func(tx *store.Store) error {
+		if err := tx.SetLanguage(ctx, userID, language); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, userID, "user.language_change", "user", userID, map[string]any{"language": language})
+		return audit.Record(ctx, tx.Tx(), userID, "user.language_change", "user", userID, map[string]any{"language": language})
 	})
 }
 
@@ -304,11 +303,11 @@ func (p *People) SavePolicy(ctx context.Context, actorID int64, role string, pol
 	if err := password.ValidatePolicy(policy); err != nil {
 		return ErrInvalidInput{err.Error()}
 	}
-	return p.store.InTx(ctx, func(tx *sql.Tx) error {
-		if err := store.SavePolicyTx(ctx, tx, role, policy); err != nil {
+	return p.store.InTx(ctx, func(tx *store.Store) error {
+		if err := tx.SavePolicy(ctx, role, policy); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, actorID, "password_policy.update", "password_policy", 0,
+		return audit.Record(ctx, tx.Tx(), actorID, "password_policy.update", "password_policy", 0,
 			map[string]any{"role": role, "policy": policy})
 	})
 }

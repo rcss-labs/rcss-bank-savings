@@ -48,16 +48,16 @@ func (s *Store) DeleteSession(ctx context.Context, tokenHash []byte) error {
 
 // DeleteUserSessionsTx ends every session of a user except the one whose token
 // hash is keep (pass nil to end them all).
-func DeleteUserSessionsTx(ctx context.Context, tx *sql.Tx, userID int64, keep []byte) error {
-	_, err := tx.ExecContext(ctx,
+func (s *Store) DeleteUserSessions(ctx context.Context, userID int64, keep []byte) error {
+	_, err := s.db.ExecContext(ctx,
 		`DELETE FROM sessions WHERE user_id = $1 AND ($2::bytea IS NULL OR token_hash <> $2::bytea)`,
 		userID, keep)
 	return err
 }
 
 // ClearSessionPasswordFlagTx marks a session as no longer needing a password change.
-func ClearSessionPasswordFlagTx(ctx context.Context, tx *sql.Tx, tokenHash []byte) error {
-	_, err := tx.ExecContext(ctx,
+func (s *Store) ClearSessionPasswordFlag(ctx context.Context, tokenHash []byte) error {
+	_, err := s.db.ExecContext(ctx,
 		`UPDATE sessions SET password_change_required = false WHERE token_hash = $1`, tokenHash)
 	return err
 }

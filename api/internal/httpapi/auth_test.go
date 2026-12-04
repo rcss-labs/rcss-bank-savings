@@ -1,8 +1,11 @@
 package httpapi_test
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -73,6 +76,17 @@ func TestLogin_Success_SetsCookieAndMe(t *testing.T) {
 	var n int
 	if err := api.DB.QueryRow(`SELECT count(*) FROM sessions WHERE token_hash = convert_to($1, 'UTF8')`, cookie.Value).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("raw token stored? n=%d err=%v", n, err)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(cookie.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(cookie.Value))
+	if len(raw) != 32 {
+		t.Fatalf("token is %d bytes, want 32", len(raw))
+	}
+	if err := api.DB.QueryRow(`SELECT count(*) FROM sessions WHERE token_hash = $1`, sum[:]).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("sha256(token) not stored: n=%d err=%v", n, err)
 	}
 }
 
@@ -316,5 +330,69 @@ func TestWrite_RequiresJSONContentType(t *testing.T) {
 	}
 	if res := c.DoRaw("POST", "/api/v1/auth/login", body, "application/json; charset=utf-8"); res.Status != 200 {
 		t.Errorf("json with charset: %d %s", res.Status, res.Body)
+	}
+}
+
+// attempt is one concurrent sign-in outcome.
+type attempt struct {
+	status int
+	code   string
+}
+
+func fire(api *testutil.API, n int, username, plain string, out chan<- attempt, wg *sync.WaitGroup) {
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res := login(api.NewClient(), username, plain)
+			out <- attempt{res.Status, res.ErrorCode()}
+		}()
+	}
+}
+
+func TestLogin_ParallelWrongGuessesLockTheAccount(t *testing.T) {
+	api := testutil.NewAPI(t)
+	api.SeedParent("dad", parentPassword)
+	out := make(chan attempt, 16)
+	var wg sync.WaitGroup
+	fire(api, 5, "dad", "Wrong-pass-123!", out, &wg)
+	wg.Wait()
+	if res := login(api.NewClient(), "dad", parentPassword); res.Status != 423 || res.ErrorCode() != httpapi.CodeAccountLocked {
+		t.Fatalf("right password after parallel guesses: %d %s", res.Status, res.Body)
+	}
+}
+
+// With the account one failure short of the lock, a wrong guess races a correct one.
+// Serially there are only two outcomes: the correct guess runs first (session issued,
+// counter reset then bumped to 1, no lock) or the wrong guess runs first (locked,
+// counter 0, correct guess refused). A session together with a cleared lock and
+// counter 0 means the correct guess got in after the lock was set.
+func TestLogin_RaceBetweenWrongAndRightGuessCannotBypassLock(t *testing.T) {
+	api := testutil.NewAPI(t)
+	api.SeedParent("dad", parentPassword)
+	for round := 0; round < 6; round++ {
+		if _, err := api.DB.Exec(`UPDATE users SET failed_attempts = 4, locked_until = NULL`); err != nil {
+			t.Fatal(err)
+		}
+		out := make(chan attempt, 2)
+		var wg sync.WaitGroup
+		fire(api, 1, "dad", "Wrong-pass-123!", out, &wg)
+		fire(api, 1, "dad", parentPassword, out, &wg)
+		wg.Wait()
+		close(out)
+		succeeded := false
+		for a := range out {
+			succeeded = succeeded || a.status == 200
+		}
+		var locked bool
+		var failed int
+		if err := api.DB.QueryRow(`SELECT locked_until IS NOT NULL, failed_attempts FROM users`).Scan(&locked, &failed); err != nil {
+			t.Fatal(err)
+		}
+		serialRightFirst := succeeded && !locked && failed == 1
+		serialWrongFirst := !succeeded && locked && failed == 0
+		if !serialRightFirst && !serialWrongFirst {
+			t.Fatalf("round %d: succeeded=%v locked=%v failed_attempts=%d is not a serial outcome", round, succeeded, locked, failed)
+		}
 	}
 }
