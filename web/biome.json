@@ -11,5 +11,6 @@
       "preset": "recommended",
       "a11y": "error"
     }
-  }
+  },
+  "overrides": [{ "includes": ["src/test/normalize.ts"], "formatter": { "enabled": false } }]
 }

@@ -150,6 +150,45 @@ func (s *Store) LockActiveParents(ctx context.Context) (int, error) {
 	return n, rows.Err()
 }
 
+// ActiveParentIDs lists the active parents without locking them.
+func (s *Store) ActiveParentIDs(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM users WHERE role = 'parent' AND active ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// LockUsers locks the named rows FOR UPDATE in ascending id order in one statement, so
+// transactions that lock overlapping sets cannot deadlock, and returns the fresh rows. A
+// missing id is simply absent from the map.
+func (s *Store) LockUsers(ctx context.Context, ids []int64) (map[int64]User, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+userColumns+` FROM users WHERE id = ANY($1) ORDER BY id FOR UPDATE`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	locked := make(map[int64]User, len(ids))
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		locked[u.ID] = u
+	}
+	return locked, rows.Err()
+}
+
 // UpdateUserSettings writes the administrator-editable columns of u.
 func (s *Store) UpdateUserSettings(ctx context.Context, u User) error {
 	_, err := s.db.ExecContext(ctx,
