@@ -1,15 +1,5 @@
+import type { EntryKind, Source } from '../api/types';
 import { defineMessages } from './messages';
-
-export type EntryKind =
-  | 'deposit'
-  | 'interest'
-  | 'bonus'
-  | 'withdrawal'
-  | 'penalty'
-  | 'tax'
-  | 'payout'
-  | 'reversal';
-export type Source = 'pocket_money' | 'external' | 'rollover';
 
 export const entries = defineMessages({
   he: {

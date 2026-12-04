@@ -1,19 +1,12 @@
+export type { EntryKind, PolicyRule, Source, WithdrawalRule } from '../api/types';
 export { common } from './common';
-export {
-  type EntryKey,
-  type EntryKind,
-  entries,
-  entryKindKey,
-  type Source,
-  sourceKey,
-} from './entries';
+export { type EntryKey, entries, entryKindKey, sourceKey } from './entries';
 export {
   API_ERROR_CODES,
   type ApiErrorCode,
   type ErrorKey,
   errorMessage,
   errors,
-  type PolicyRule,
   policyRuleMessage,
 } from './errors';
 export { LanguageProvider, useLanguage, useT } from './LanguageProvider';
@@ -35,7 +28,6 @@ export {
   terms,
   termsHintKey,
   termsLabelKey,
-  type WithdrawalRule,
   withdrawalRuleKey,
   withdrawalRuleSentenceKey,
 } from './terms';
