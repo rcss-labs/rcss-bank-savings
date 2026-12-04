@@ -13,6 +13,8 @@ const routes = () => ({
   'GET /api/v1/plans/7': { body: planFixture },
   'GET /api/v1/plans/7/summary': { body: summaryFixture },
   'GET /api/v1/users': { body: usersFixture },
+  'GET /api/v1/plans/7/entries': { body: [] },
+  'GET /api/v1/plans/7/series': { body: { history: [], projection: [] } },
   'POST /api/v1/plans/7/deposits': { body: depositResultFixture },
 });
 
@@ -181,6 +183,7 @@ describe('DepositForm', () => {
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
     expect(await screen.findByText('Recorded a deposit of ₪40.00.', undefined, SLOW)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Amount (₪)')).not.toBeInTheDocument();
   });
 
