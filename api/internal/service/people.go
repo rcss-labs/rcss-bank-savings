@@ -114,8 +114,8 @@ type UserPatch struct {
 	Active            *bool
 }
 
-// UpdateUser applies a patch. The target row is locked, and so are all active
-// parents when a parent is being deactivated, so two parents cannot remove
+// UpdateUser applies a patch. The actor and target rows are locked, and so are all
+// active parents when someone is being deactivated, so two parents cannot remove
 // each other at the same moment and leave nobody able to sign in.
 func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPatch) (User, error) {
 	if patch == (UserPatch{}) {
@@ -123,26 +123,39 @@ func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPa
 	}
 	var updated User
 	err := p.store.InTx(ctx, func(tx *store.Store) error {
-		if patch.Active != nil && !*patch.Active {
-			if id == actorID {
-				return conflict("you cannot deactivate your own account")
-			}
-			// Lock all active parents first (fixed id order) before the target row.
-			activeParents, err := tx.LockActiveParents(ctx)
-			if err != nil {
-				return err
-			}
-			user, err := tx.UserForUpdate(ctx, id)
-			if err != nil {
-				return err
-			}
-			if user.Role == RoleParent && user.Active && activeParents <= 1 {
-				return conflict("the last active parent cannot be deactivated")
-			}
+		deactivating := patch.Active != nil && !*patch.Active
+		if deactivating && id == actorID {
+			return conflict("you cannot deactivate your own account")
 		}
-		user, err := tx.UserForUpdate(ctx, id)
+		// Lock {actor, target} plus, when deactivating, every active parent, all in one
+		// id-ordered statement. The audit insert below needs a key lock on the actor row, so
+		// the actor must be in the set or two parents editing each other can deadlock.
+		toLock := []int64{actorID, id}
+		if deactivating {
+			parentIDs, err := tx.ActiveParentIDs(ctx)
+			if err != nil {
+				return err
+			}
+			toLock = append(toLock, parentIDs...)
+		}
+		locked, err := tx.LockUsers(ctx, toLock)
 		if err != nil {
 			return err
+		}
+		user, ok := locked[id]
+		if !ok {
+			return ErrNotFound
+		}
+		if deactivating && user.Role == RoleParent && user.Active {
+			activeParents := 0
+			for _, candidate := range locked {
+				if candidate.Role == RoleParent && candidate.Active {
+					activeParents++
+				}
+			}
+			if activeParents <= 1 {
+				return conflict("the last active parent cannot be deactivated")
+			}
 		}
 		changes := map[string]any{}
 		if patch.DisplayName != nil {
@@ -214,8 +227,13 @@ func (p *People) ResetPassword(ctx context.Context, actorID, id int64, plain str
 		return err
 	}
 	return p.store.InTx(ctx, func(tx *store.Store) error {
-		if _, err := tx.UserForUpdate(ctx, id); err != nil {
+		// Actor and target in one id-ordered statement (the audit insert needs the actor row).
+		locked, err := tx.LockUsers(ctx, []int64{actorID, id})
+		if err != nil {
 			return err
+		}
+		if _, ok := locked[id]; !ok {
+			return ErrNotFound
 		}
 		if err := tx.SetPassword(ctx, id, hash, p.clock.Now(), true); err != nil {
 			return err
