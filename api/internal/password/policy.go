@@ -53,7 +53,7 @@ func Check(policy Policy, username, candidate string) []Rule {
 			hasUpper = true
 		case unicode.IsDigit(character):
 			hasDigit = true
-		case !unicode.IsLetter(character) && !unicode.IsSpace(character):
+		case !unicode.IsLetter(character) && !unicode.IsSpace(character) && !unicode.IsMark(character):
 			hasSymbol = true
 		}
 	}

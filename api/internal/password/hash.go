@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"golang.org/x/crypto/argon2"
@@ -18,6 +19,18 @@ const (
 	argonParallelism = 2
 	argonKeyLength   = 32
 	argonSaltLength  = 16
+)
+
+// Limits on parameters read from a stored hash. A hash outside them is treated
+// as invalid before any argon2 work, so a corrupted or hostile row cannot force
+// a multi-GiB allocation or minutes of CPU.
+const (
+	maxVerifyMemoryKiB   = 1024 * 1024 // 1 GiB
+	maxVerifyTimeCost    = 10
+	maxVerifyParallelism = 16
+	minVerifySaltLength  = 8
+	minVerifyKeyLength   = 16
+	maxVerifyKeyLength   = 64
 )
 
 // Hash returns a PHC-format argon2id string with a fresh random salt:
@@ -49,23 +62,47 @@ func Verify(hash, plain string) bool {
 		return false
 	}
 
-	var memoryKiB, timeCost, parallelism uint32
-	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &memoryKiB, &timeCost, &parallelism); err != nil {
+	memoryKiB, timeCost, parallelism, ok := parseArgonParams(parts[3])
+	if !ok {
 		return false
 	}
-	if memoryKiB == 0 || timeCost == 0 || parallelism == 0 || parallelism > 255 {
+	if memoryKiB < 1 || memoryKiB > maxVerifyMemoryKiB ||
+		timeCost < 1 || timeCost > maxVerifyTimeCost ||
+		parallelism < 1 || parallelism > maxVerifyParallelism {
 		return false
 	}
 
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
-	if err != nil || len(salt) == 0 {
+	if err != nil || len(salt) < minVerifySaltLength {
 		return false
 	}
 	storedKey, err := base64.RawStdEncoding.DecodeString(parts[5])
-	if err != nil || len(storedKey) == 0 {
+	if err != nil || len(storedKey) < minVerifyKeyLength || len(storedKey) > maxVerifyKeyLength {
 		return false
 	}
 
 	candidateKey := argon2.IDKey([]byte(plain), salt, timeCost, memoryKiB, uint8(parallelism), uint32(len(storedKey)))
 	return subtle.ConstantTimeCompare(candidateKey, storedKey) == 1
+}
+
+// parseArgonParams reads exactly "m=<n>,t=<n>,p=<n>" in that order. Anything
+// else, including trailing characters after a number, is rejected.
+func parseArgonParams(params string) (memoryKiB, timeCost, parallelism uint32, ok bool) {
+	fields := strings.Split(params, ",")
+	if len(fields) != 3 {
+		return 0, 0, 0, false
+	}
+	values := make([]uint32, 3)
+	for index, prefix := range []string{"m=", "t=", "p="} {
+		digits, found := strings.CutPrefix(fields[index], prefix)
+		if !found {
+			return 0, 0, 0, false
+		}
+		number, err := strconv.ParseUint(digits, 10, 32)
+		if err != nil {
+			return 0, 0, 0, false
+		}
+		values[index] = uint32(number)
+	}
+	return values[0], values[1], values[2], true
 }

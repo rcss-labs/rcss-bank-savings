@@ -48,7 +48,10 @@ func TestVerify_RejectsWrongAndMalformed(t *testing.T) {
 	}
 	parts := strings.Split(validHash, "$")
 	saltAndHashOnly := parts[4] + "$" + parts[5]
+	oversizedKey := base64.RawStdEncoding.EncodeToString(make([]byte, 65))
 
+	// Absurd memory and time values are just above the accepted bounds, so a
+	// failing Verify stays cheap instead of allocating or computing for minutes.
 	malformed := map[string]string{
 		"empty":            "",
 		"plain text":       "secret-value",
@@ -58,6 +61,10 @@ func TestVerify_RejectsWrongAndMalformed(t *testing.T) {
 		"bad base64":       "$argon2id$v=19$m=65536,t=3,p=2$!!!$!!!",
 		"bad parameters":   "$argon2id$v=19$memory=big$" + saltAndHashOnly,
 		"zero parallelism": "$argon2id$v=19$m=65536,t=3,p=0$" + saltAndHashOnly,
+		"trailing junk":    strings.Replace(validHash, "p=2$", "p=2junk$", 1),
+		"absurd memory":    "$argon2id$v=19$m=1048577,t=3,p=2$" + saltAndHashOnly,
+		"absurd time cost": "$argon2id$v=19$m=65536,t=11,p=2$" + saltAndHashOnly,
+		"oversized key":    "$argon2id$v=19$m=65536,t=3,p=2$" + parts[4] + "$" + oversizedKey,
 	}
 
 	for name, hash := range malformed {

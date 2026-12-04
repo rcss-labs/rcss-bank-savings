@@ -82,6 +82,17 @@ func TestCheck_CountsCharactersNotBytes(t *testing.T) {
 	}
 }
 
+func TestCheck_CombiningMarksAreNotSymbols(t *testing.T) {
+	// U+05B8 (Hebrew qamats) and U+0301 (combining acute) are marks, not symbols.
+	policy := password.Policy{RequireSymbol: true}
+
+	for _, candidate := range []string{"שָׁלום1", "Abcdefgh1́"} {
+		if failed := password.Check(policy, "", candidate); !slices.Contains(failed, password.RuleSymbol) {
+			t.Errorf("candidate %q passed the symbol rule via a combining mark; failed rules %v", candidate, failed)
+		}
+	}
+}
+
 func TestCheck_HebrewLettersAreNeitherLowerNorUpper(t *testing.T) {
 	policy := password.Policy{MinLength: 4, RequireLower: true, RequireUpper: true}
 
