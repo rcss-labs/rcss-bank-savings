@@ -11,12 +11,12 @@ type reportHandlers struct {
 	reports *service.Reports
 }
 
-func writeReportError(w http.ResponseWriter, err error) {
+func writeReportError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, service.ErrNotFound) {
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 		return
 	}
-	WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+	writeInternal(w, r, err)
 }
 
 // home is for kids only; a parent has no home screen.
@@ -28,7 +28,7 @@ func (h reportHandlers) home(w http.ResponseWriter, r *http.Request) {
 	}
 	home, err := h.reports.Home(r.Context(), principal.UserID)
 	if err != nil {
-		writeReportError(w, err)
+		writeReportError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, home)
@@ -41,7 +41,7 @@ func (h reportHandlers) series(w http.ResponseWriter, r *http.Request) {
 	}
 	series, err := h.reports.Series(r.Context(), PrincipalFrom(r.Context()), id)
 	if err != nil {
-		writeReportError(w, err)
+		writeReportError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, series)
@@ -50,7 +50,7 @@ func (h reportHandlers) series(w http.ResponseWriter, r *http.Request) {
 func (h reportHandlers) overview(w http.ResponseWriter, r *http.Request) {
 	overview, err := h.reports.Overview(r.Context())
 	if err != nil {
-		writeReportError(w, err)
+		writeReportError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, overview)
@@ -59,7 +59,7 @@ func (h reportHandlers) overview(w http.ResponseWriter, r *http.Request) {
 func (h reportHandlers) liability(w http.ResponseWriter, r *http.Request) {
 	liability, err := h.reports.Liability(r.Context())
 	if err != nil {
-		writeReportError(w, err)
+		writeReportError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, liability)

@@ -50,7 +50,7 @@ func RequireAuth(auth Authenticator) func(http.Handler) http.Handler {
 				return
 			}
 			if err != nil {
-				WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+				writeInternal(w, r, err)
 				return
 			}
 			if p.PasswordChangeRequired && !flaggedSessionAllowed[r.Method+" "+r.URL.Path] {

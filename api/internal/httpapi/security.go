@@ -31,7 +31,7 @@ func (h peopleHandlers) listPolicies(w http.ResponseWriter, r *http.Request) {
 	for _, role := range []string{"parent", "kid"} {
 		p, err := h.people.PolicyFor(r.Context(), role)
 		if err != nil {
-			writePeopleError(w, err)
+			writePeopleError(w, r, err)
 			return
 		}
 		out = append(out, toPolicyResponse(role, p))
@@ -43,7 +43,7 @@ func (h peopleHandlers) ownPolicy(w http.ResponseWriter, r *http.Request) {
 	role := PrincipalFrom(r.Context()).Role
 	p, err := h.people.PolicyFor(r.Context(), role)
 	if err != nil {
-		writePeopleError(w, err)
+		writePeopleError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, toPolicyResponse(role, p))
@@ -78,7 +78,7 @@ func (h peopleHandlers) savePolicy(w http.ResponseWriter, r *http.Request) {
 		ExpiryDays: *req.ExpiryDays, MaxFailedAttempts: *req.MaxFailedAttempts, LockMinutes: *req.LockMinutes,
 	}
 	if err := h.people.SavePolicy(r.Context(), PrincipalFrom(r.Context()).UserID, role, policy); err != nil {
-		writePeopleError(w, err)
+		writePeopleError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, toPolicyResponse(role, policy))

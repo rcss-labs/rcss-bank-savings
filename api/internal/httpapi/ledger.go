@@ -15,7 +15,7 @@ type ledgerHandlers struct {
 	ledger *service.Ledger
 }
 
-func writeLedgerError(w http.ResponseWriter, err error) {
+func writeLedgerError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid service.ErrInvalidInput
 	var notReversible service.ErrNotReversible
 	switch {
@@ -40,7 +40,7 @@ func writeLedgerError(w http.ResponseWriter, err error) {
 	case errors.Is(err, service.ErrNegativeBalance):
 		WriteError(w, http.StatusConflict, CodeNegativeBalance, "this would make the balance negative")
 	default:
-		WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+		writeInternal(w, r, err)
 	}
 }
 
@@ -51,7 +51,7 @@ func (h ledgerHandlers) entries(w http.ResponseWriter, r *http.Request) {
 	}
 	entries, err := h.ledger.Entries(r.Context(), PrincipalFrom(r.Context()), id)
 	if err != nil {
-		writeLedgerError(w, err)
+		writeLedgerError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, entries)
@@ -87,7 +87,7 @@ func (h ledgerHandlers) deposit(w http.ResponseWriter, r *http.Request) {
 		PlanID: id, Amount: amount, Source: req.Source, EffectiveDate: req.EffectiveDate, Note: req.Note, DryRun: dryRun,
 	})
 	if err != nil {
-		writeLedgerError(w, err)
+		writeLedgerError(w, r, err)
 		return
 	}
 	status := http.StatusCreated

@@ -35,7 +35,7 @@ func (h authHandlers) setSessionCookie(w http.ResponseWriter, value string, maxA
 func (h authHandlers) writeMe(w http.ResponseWriter, r *http.Request, status int, p service.Principal) {
 	u, err := h.auth.UserByID(r.Context(), p.UserID)
 	if err != nil {
-		WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+		writeInternal(w, r, err)
 		return
 	}
 	WriteJSON(w, status, meResponse{ID: u.ID, Role: u.Role, Username: u.Username,
@@ -62,7 +62,7 @@ func (h authHandlers) login(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, service.ErrAccountLocked):
 		WriteError(w, http.StatusLocked, CodeAccountLocked, "account is temporarily locked")
 	case err != nil:
-		WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+		writeInternal(w, r, err)
 	default:
 		h.setSessionCookie(w, token, 0)
 		h.writeMe(w, r, http.StatusOK, p)
@@ -72,7 +72,7 @@ func (h authHandlers) login(w http.ResponseWriter, r *http.Request) {
 func (h authHandlers) logout(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(SessionCookieName); err == nil {
 		if err := h.auth.Logout(r.Context(), c.Value); err != nil {
-			WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+			writeInternal(w, r, err)
 			return
 		}
 	}

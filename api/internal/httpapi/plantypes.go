@@ -13,7 +13,7 @@ type planTypeHandlers struct {
 	planTypes *service.PlanTypes
 }
 
-func writePlanTypeError(w http.ResponseWriter, err error) {
+func writePlanTypeError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid service.ErrInvalidInput
 	switch {
 	case errors.As(err, &invalid):
@@ -21,14 +21,14 @@ func writePlanTypeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, service.ErrNotFound):
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 	default:
-		WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+		writeInternal(w, r, err)
 	}
 }
 
 func (h planTypeHandlers) list(w http.ResponseWriter, r *http.Request) {
 	types, err := h.planTypes.List(r.Context())
 	if err != nil {
-		writePlanTypeError(w, err)
+		writePlanTypeError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, types)
@@ -41,7 +41,7 @@ func (h planTypeHandlers) get(w http.ResponseWriter, r *http.Request) {
 	}
 	pt, err := h.planTypes.Get(r.Context(), id)
 	if err != nil {
-		writePlanTypeError(w, err)
+		writePlanTypeError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, pt)
@@ -63,7 +63,7 @@ func (h planTypeHandlers) create(w http.ResponseWriter, r *http.Request) {
 	}
 	pt, err := h.planTypes.Create(r.Context(), PrincipalFrom(r.Context()).UserID, in)
 	if err != nil {
-		writePlanTypeError(w, err)
+		writePlanTypeError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusCreated, pt)
@@ -90,7 +90,7 @@ func (h planTypeHandlers) update(w http.ResponseWriter, r *http.Request) {
 			return nil
 		})
 	if err != nil {
-		writePlanTypeError(w, err)
+		writePlanTypeError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, pt)

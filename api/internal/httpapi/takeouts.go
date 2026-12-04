@@ -15,7 +15,7 @@ type takeOutHandlers struct {
 // respond writes a take-out result: 201 when recorded, 200 for a dry run.
 func respond(w http.ResponseWriter, r *http.Request, result service.TakeOutResult, err error) {
 	if err != nil {
-		writeLedgerError(w, err)
+		writeLedgerError(w, r, err)
 		return
 	}
 	status := http.StatusCreated

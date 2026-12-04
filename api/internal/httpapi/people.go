@@ -31,7 +31,7 @@ func toUserResponse(u service.User) userResponse {
 }
 
 // writePeopleError maps service errors to the API's error codes.
-func writePeopleError(w http.ResponseWriter, err error) {
+func writePeopleError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid service.ErrInvalidInput
 	var policyErr service.ErrPolicy
 	switch {
@@ -53,7 +53,7 @@ func writePeopleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, service.ErrNotFound):
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 	default:
-		WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+		writeInternal(w, r, err)
 	}
 }
 
@@ -80,7 +80,7 @@ func passwordTooLong(w http.ResponseWriter, values ...string) bool {
 func (h peopleHandlers) list(w http.ResponseWriter, r *http.Request) {
 	users, err := h.people.ListUsers(r.Context())
 	if err != nil {
-		writePeopleError(w, err)
+		writePeopleError(w, r, err)
 		return
 	}
 	out := make([]userResponse, len(users))
@@ -103,7 +103,7 @@ func (h peopleHandlers) create(w http.ResponseWriter, r *http.Request) {
 	u, err := h.people.CreateUser(r.Context(), PrincipalFrom(r.Context()).UserID, service.NewAccount{
 		Role: req.Role, Username: req.Username, DisplayName: req.DisplayName, Password: req.Password})
 	if err != nil {
-		writePeopleError(w, err)
+		writePeopleError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusCreated, toUserResponse(u))
@@ -128,7 +128,7 @@ func (h peopleHandlers) update(w http.ResponseWriter, r *http.Request) {
 		DisplayName: req.DisplayName, Language: req.Language, PocketMoneyAgorot: req.PocketMoneyAgorot,
 		MinSavingAgorot: req.MinSavingAgorot, Active: req.Active})
 	if err != nil {
-		writePeopleError(w, err)
+		writePeopleError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, toUserResponse(u))
@@ -146,7 +146,7 @@ func (h peopleHandlers) resetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.people.ResetPassword(r.Context(), PrincipalFrom(r.Context()).UserID, id, req.Password); err != nil {
-		writePeopleError(w, err)
+		writePeopleError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -168,7 +168,7 @@ func (h peopleHandlers) changeOwnPassword(w http.ResponseWriter, r *http.Request
 	err = h.people.ChangeOwnPassword(r.Context(), PrincipalFrom(r.Context()).UserID, cookie.Value,
 		req.CurrentPassword, req.NewPassword)
 	if err != nil {
-		writePeopleError(w, err)
+		writePeopleError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -187,7 +187,7 @@ func (h peopleHandlers) updateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.people.SetOwnLanguage(r.Context(), PrincipalFrom(r.Context()).UserID, *req.Language); err != nil {
-		writePeopleError(w, err)
+		writePeopleError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, map[string]string{"language": *req.Language})

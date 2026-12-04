@@ -28,7 +28,7 @@ func (h reversalHandlers) reverse(w http.ResponseWriter, r *http.Request) {
 		EntryID: id, Note: req.Note, DryRun: dryRun,
 	})
 	if err != nil {
-		writeLedgerError(w, err)
+		writeLedgerError(w, r, err)
 		return
 	}
 	status := http.StatusCreated

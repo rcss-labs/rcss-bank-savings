@@ -13,7 +13,7 @@ type planHandlers struct {
 	plans *service.Plans
 }
 
-func writePlanError(w http.ResponseWriter, err error) {
+func writePlanError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid service.ErrInvalidInput
 	switch {
 	case errors.As(err, &invalid):
@@ -23,7 +23,7 @@ func writePlanError(w http.ResponseWriter, err error) {
 	case errors.Is(err, service.ErrNotFound):
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 	default:
-		WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
+		writeInternal(w, r, err)
 	}
 }
 
@@ -39,7 +39,7 @@ func (h planHandlers) list(w http.ResponseWriter, r *http.Request) {
 	}
 	plans, err := h.plans.List(r.Context(), PrincipalFrom(r.Context()), kidID)
 	if err != nil {
-		writePlanError(w, err)
+		writePlanError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, plans)
@@ -52,7 +52,7 @@ func (h planHandlers) get(w http.ResponseWriter, r *http.Request) {
 	}
 	plan, err := h.plans.Get(r.Context(), PrincipalFrom(r.Context()), id)
 	if err != nil {
-		writePlanError(w, err)
+		writePlanError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, plan)
@@ -75,7 +75,7 @@ func (h planHandlers) open(w http.ResponseWriter, r *http.Request) {
 		GoalName: req.GoalName, GoalAmount: req.GoalAmount, TermOverrides: req.TermOverrides,
 	})
 	if err != nil {
-		writePlanError(w, err)
+		writePlanError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusCreated, plan)
@@ -99,7 +99,7 @@ func (h planHandlers) update(w http.ResponseWriter, r *http.Request) {
 	plan, err := h.plans.UpdateDetails(r.Context(), PrincipalFrom(r.Context()), id,
 		service.PlanPatch{Name: req.Name, GoalName: req.GoalName, GoalAmount: req.GoalAmount})
 	if err != nil {
-		writePlanError(w, err)
+		writePlanError(w, r, err)
 		return
 	}
 	WriteJSON(w, http.StatusOK, plan)

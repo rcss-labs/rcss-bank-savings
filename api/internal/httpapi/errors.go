@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"log"
 	"net/http"
 )
 
@@ -46,4 +47,11 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 
 func WriteError(w http.ResponseWriter, status int, code string, message string) {
 	WriteJSON(w, status, errorBody{Error: errorDetail{Code: code, Message: message}})
+}
+
+// writeInternal logs an unexpected failure (method, path and cause only; never the request body)
+// and answers 500 with a generic message.
+func writeInternal(w http.ResponseWriter, r *http.Request, err error) {
+	log.Printf("internal error: %s %s: %v", r.Method, r.URL.Path, err)
+	WriteError(w, http.StatusInternalServerError, CodeInternal, "internal error")
 }
