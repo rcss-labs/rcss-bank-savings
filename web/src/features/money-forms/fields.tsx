@@ -44,10 +44,19 @@ export function AmountField({
   );
 }
 
-export function NoteField({ value, onChange }: { value: string; onChange(value: string): void }) {
+export function NoteField({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange(value: string): void;
+  /** Replaces the default "Note (optional)". */
+  label?: string;
+}) {
   const t = useT(moneyFormMessages);
   return (
-    <Field label={t('note_label')}>
+    <Field label={label ?? t('note_label')}>
       <TextInput value={value} maxLength={NOTE_MAX} onChange={(event) => onChange(event.target.value)} />
     </Field>
   );

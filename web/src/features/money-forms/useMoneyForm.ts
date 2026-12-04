@@ -7,6 +7,8 @@ export type PreviewState<R> = {
   /** The last figures that arrived; kept while a newer preview loads so the panel can dim them. */
   result?: R;
   error?: ApiError;
+  /** True when `result` or `error` answers the input as it is now, not an earlier one. */
+  isCurrent?: boolean;
 };
 
 export type MoneyFormOptions<I, R> = {
@@ -29,7 +31,7 @@ export type MoneyForm<R> = {
 
 type InternalPreview<R> = PreviewState<R> & { forKey: string | null };
 
-const DEFAULT_DEBOUNCE_MS = 300;
+export const DEFAULT_DEBOUNCE_MS = 300;
 
 /** Failures where the server says nothing about the rules, so the same attempt may simply be retried. */
 export const RETRYABLE_CODES = new Set<string>(['network', 'request_in_progress', 'internal', 'unknown']);
@@ -135,7 +137,10 @@ export function useMoneyForm<I, R>(options: MoneyFormOptions<I, R>): MoneyForm<R
     setRefreshTick((tick) => tick + 1);
   }, []);
 
-  const preview: PreviewState<R> = { status: state.status };
+  const preview: PreviewState<R> = {
+    status: state.status,
+    isCurrent: inputKey !== null && state.forKey === inputKey,
+  };
   if (state.result !== undefined) preview.result = state.result;
   if (state.error !== undefined && state.status === 'error') preview.error = state.error;
 

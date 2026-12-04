@@ -79,3 +79,8 @@
 .pair {
   display: contents;
 }
+
+.extraNote {
+  font-weight: var(--weight-medium);
+  margin-block-start: var(--space-3);
+}

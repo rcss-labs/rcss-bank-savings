@@ -18,12 +18,16 @@ export type PreviewPanelProps = {
   status: 'idle' | 'loading' | 'ready' | 'error';
   /** Said before there is a preview. */
   emptyText: string;
+  /** Replaces the default heading. */
+  title?: string;
+  /** A line about this particular preview, shown above the standing note. */
+  extraNote?: string;
   /** The refusal, translated; shown instead of the figures. `retry` is set when the failure was not a rule. */
   error?: { message: string; retry?: () => void };
 };
 
 /** What will happen, from the dry run: refreshing keeps the last figures dimmed, refused replaces them with the reason. */
-export function PreviewPanel({ rows, status, emptyText, error }: PreviewPanelProps) {
+export function PreviewPanel({ rows, status, emptyText, error, title, extraNote }: PreviewPanelProps) {
   const t = useT(moneyFormMessages);
   const tCommon = useT(common);
   const headingId = useId();
@@ -47,7 +51,7 @@ export function PreviewPanel({ rows, status, emptyText, error }: PreviewPanelPro
           <Spinner label={t('preview_refreshing')} />
         </div>
       ) : null}
-      <h2 id={headingId}>{t('preview_title')}</h2>
+      <h2 id={headingId}>{title ?? t('preview_title')}</h2>
       {refused ? (
         <Notice tone="error" title={error.retry ? t('preview_unavailable') : t('preview_refused')}>
           {error.message}
@@ -84,6 +88,7 @@ export function PreviewPanel({ rows, status, emptyText, error }: PreviewPanelPro
           ))}
         </div>
       )}
+      {extraNote && !refused ? <p className={styles.extraNote}>{extraNote}</p> : null}
       <p className={styles.note}>{t('preview_note')}</p>
     </section>
   );

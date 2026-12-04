@@ -10,6 +10,7 @@ import {
 import type { Point } from '@/lib/api/types';
 import { useFormat } from '@/lib/format';
 import { LOCALE, useLanguage, useT } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import { Button, DataList, Money } from '@/ui';
 import styles from './GrowthChart.module.css';
 import { chartMessages } from './messages';
@@ -34,11 +35,6 @@ const FALLBACK_WIDTH = 328; // a 360 px screen less its padding; used before the
 const PHONE_MAX_WIDTH = 480;
 const MARGIN = { top: 26, right: 12, bottom: 46 };
 const POINT_DOT_LIMIT = 40;
-const FSI = '⁨';
-const PDI = '⁩';
-
-/** Keeps a number or date inside a sentence of the other direction from reordering. */
-const isolate = (text: string) => `${FSI}${text}${PDI}`;
 
 /**
  * The rendered width of an element, tracked with a ResizeObserver; 0 until measured. The element is held in
