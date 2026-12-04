@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { apiError, mockApi } from './mockApi';
+import { apiError, mockApi, takeUnmatched } from './mockApi';
 
 describe('mockApi', () => {
   it('returns the configured body and status', async () => {
@@ -27,7 +27,9 @@ describe('mockApi', () => {
 
   it('fails loudly on an unmocked request', async () => {
     mockApi({});
-    await expect(fetch('/api/v1/missing')).rejects.toThrow('GET /api/v1/missing');
+    await expect(fetch('/api/v1/missing?x=1')).rejects.toThrow('GET /api/v1/missing');
+    expect(takeUnmatched()).toEqual(['GET /api/v1/missing?x=1']);
+    expect(takeUnmatched()).toEqual([]);
   });
 
   it("'network-error' rejects like a dropped connection", async () => {
@@ -44,6 +46,16 @@ describe('mockApi', () => {
     expect(await echoed.json()).toEqual({ got: { n: 1 } });
     const failed = await fetch('/api/v1/fail');
     expect(failed.status).toBe(409);
-    expect(await failed.json()).toMatchObject({ code: 'conflict', field: 'x' });
+    expect(await failed.json()).toEqual({ error: { code: 'conflict', message: 'conflict', field: 'x' } });
+    expect(apiError(400, 'password_policy_failed', { rules: ['require_lower'] })).toEqual({
+      status: 400,
+      body: {
+        error: {
+          code: 'password_policy_failed',
+          message: 'password_policy_failed',
+          rules: ['require_lower'],
+        },
+      },
+    });
   });
 });

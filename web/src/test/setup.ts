@@ -1,7 +1,8 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
-import { setViewport } from './viewport';
+import { takeUnmatched } from './mockApi';
+import { clearViewportListeners, setViewport } from './viewport';
 
 // jsdom lacks the dialog methods on some versions.
 if (!HTMLDialogElement.prototype.showModal) {
@@ -22,4 +23,9 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  clearViewportListeners();
+  const unmatched = takeUnmatched();
+  if (unmatched.length > 0) {
+    throw new Error(`mockApi: requests with no configured reply: ${unmatched.join(', ')}`);
+  }
 });
