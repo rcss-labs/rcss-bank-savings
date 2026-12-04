@@ -129,6 +129,25 @@ func (s *Store) UpdatePlanDetails(ctx context.Context, p Plan) error {
 	return err
 }
 
+// ActivePlanIDs lists the plans that still earn interest, oldest first.
+// A deactivated kid's plans stay active until they mature.
+func (s *Store) ActivePlanIDs(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM plans WHERE status = 'active' ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 // SetPlanStatus moves a plan to a new status (active, matured or closed).
 func (s *Store) SetPlanStatus(ctx context.Context, id int64, status string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE plans SET status = $2 WHERE id = $1`, id, status)

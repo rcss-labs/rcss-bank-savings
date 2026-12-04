@@ -120,3 +120,15 @@ func (Ledger) EntriesByGroup(ctx context.Context, q Querier, groupID string) ([]
 	}
 	return out, rows.Err()
 }
+
+// InsertInterest appends the interest entry for e.InterestMonth. It is written by the
+// interest job, so it has no author. A second entry for the same plan and month
+// violates the unique index on (plan_id, interest_month).
+func (Ledger) InsertInterest(ctx context.Context, q Querier, e Entry) (Entry, error) {
+	return scanEntry(q.QueryRowContext(ctx,
+		`WITH ins AS (
+			INSERT INTO ledger_entries (plan_id, kind, amount_agorot, effective_date, interest_month)
+			VALUES ($1, 'interest', $2, $3, $4) RETURNING *)
+		 SELECT `+entryColumns+` FROM ins e`,
+		e.PlanID, e.AmountAgorot, e.EffectiveDate, e.InterestMonth))
+}
