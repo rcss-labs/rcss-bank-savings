@@ -12,8 +12,11 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/clock"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/config"
@@ -56,7 +59,8 @@ func main() {
 }
 
 func serve(cfg config.Config) {
-	ctx := context.Background()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
 	migrationDB, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("database: %v", err)
@@ -86,14 +90,22 @@ func serve(cfg config.Config) {
 	}
 	plans := service.NewPlans(store.New(database), clk, loc)
 	ledger := service.NewLedger(store.New(database), plans, clk, loc)
-	go service.NewInterestJob(store.New(database), clk, loc).Start(ctx)
-	srv := &http.Server{
-		Addr:              cfg.ListenAddr,
-		Handler:           httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, Ledger: ledger, Reports: service.NewReports(store.New(database), plans, clk, loc), CookieSecure: cfg.CookieSecure}),
-		ReadHeaderTimeout: 5 * time.Second,
+	interestDone := make(chan struct{})
+	go func() {
+		defer close(interestDone)
+		service.NewInterestJob(store.New(database), clk, loc).Start(ctx)
+	}()
+	handler := httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, Ledger: ledger, Reports: service.NewReports(store.New(database), plans, clk, loc), CookieSecure: cfg.CookieSecure})
+	ln, err := net.Listen("tcp", cfg.ListenAddr)
+	if err != nil {
+		log.Fatalf("listen %s: %v", cfg.ListenAddr, err)
 	}
 	log.Printf("listening on %s", cfg.ListenAddr)
-	log.Fatal(srv.ListenAndServe())
+	if err := httpapi.Serve(ctx, httpapi.NewServer(cfg.ListenAddr, handler), ln, 20*time.Second); err != nil {
+		log.Fatalf("serve: %v", err)
+	}
+	log.Print("shutting down")
+	<-interestDone
 }
 
 // createParent creates the first parent account and returns the process exit code.
