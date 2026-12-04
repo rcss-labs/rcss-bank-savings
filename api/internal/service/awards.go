@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/audit"
@@ -59,8 +60,10 @@ type ManualBonusInput struct {
 }
 
 type ManualBonusResult struct {
-	Entry        *Entry       `json:"entry"`
-	Award        *Award       `json:"award"`
+	Entry *Entry `json:"entry"`
+	Award *Award `json:"award"`
+	// BalanceAfter is the plan's ledger balance plus this bonus. It does not include interest for
+	// completed months that has not been credited yet.
 	BalanceAfter money.Agorot `json:"balance_after_agorot"`
 }
 
@@ -201,10 +204,15 @@ func (a *Awards) payOne(ctx context.Context, awardID int64) (bool, error) {
 			return err
 		}
 		plan, err := tx.PlanForUpdate(ctx, planID)
+		if errors.Is(err, store.ErrNotFound) {
+			// The target plan is gone: wait for a parent to name another instead of failing every run.
+			_, err := store.WaitAward(ctx, q, awardID, store.WaitingNoPlan, nil)
+			return err
+		}
 		if err != nil {
 			return err
 		}
-		if err := store.LockKidBonuses(ctx, q, award.KidID); err != nil {
+		if err := store.LockKid(ctx, q, award.KidID); err != nil {
 			return err
 		}
 		if award, err = store.AwardForUpdate(ctx, q, awardID); err != nil {
@@ -277,7 +285,7 @@ func (a *Awards) Approve(ctx context.Context, actor Principal, awardID int64, pl
 		if err != nil {
 			return err
 		}
-		if err := store.LockKidBonuses(ctx, q, award.KidID); err != nil {
+		if err := store.LockKid(ctx, q, award.KidID); err != nil {
 			return err
 		}
 		if award, err = store.AwardForUpdate(ctx, q, awardID); err != nil {
@@ -352,7 +360,7 @@ func (a *Awards) ManualBonus(ctx context.Context, actor Principal, in ManualBonu
 		if !payable(plan, plan.KidID, today) {
 			return ErrPlanNotActive
 		}
-		if err := store.LockKidBonuses(ctx, q, plan.KidID); err != nil {
+		if err := store.LockKid(ctx, q, plan.KidID); err != nil {
 			return err
 		}
 		entries, err := store.Ledger{}.Entries(ctx, q, plan.ID)
@@ -397,17 +405,29 @@ func (a *Awards) List(ctx context.Context, filter AwardFilter) ([]Award, error) 
 	if err != nil {
 		return nil, err
 	}
+	type suggestion struct {
+		id int64
+		ok bool
+	}
+	cache := map[[3]string]suggestion{} // kid and placement range -> suggested plan
 	for i := range awards {
 		award := &awards[i]
 		if award.Status != store.AwardWaiting || award.WaitingReason == nil || *award.WaitingReason != store.WaitingNoPlan ||
 			award.TargetPlanID != nil || award.PlacementFrom == nil || award.PlacementTo == nil {
 			continue
 		}
-		id, ok, err := a.placementPlan(ctx, a.store, award.KidID, *award.PlacementFrom, *award.PlacementTo)
-		if err != nil {
-			return nil, err
+		key := [3]string{strconv.FormatInt(award.KidID, 10), award.PlacementFrom.String(), award.PlacementTo.String()}
+		found, seen := cache[key]
+		if !seen {
+			id, ok, err := a.placementPlan(ctx, a.store, award.KidID, *award.PlacementFrom, *award.PlacementTo)
+			if err != nil {
+				return nil, err
+			}
+			found = suggestion{id, ok}
+			cache[key] = found
 		}
-		if ok {
+		if found.ok {
+			id := found.id
 			award.SuggestedPlanID = &id
 		}
 	}

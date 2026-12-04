@@ -225,8 +225,19 @@ func TestPayDue_LimitCountsManualAndApprovedBonuses(t *testing.T) {
 	w.payDue()
 	wantStatus(t, w.get(over.ID), "waiting", "monthly_limit")
 
+	// An approved-past-limit bonus counts toward the month: 4000 manual + 2000 approved = 6000 > 5000.
+	if _, err := w.api.Awards.Approve(w.ctx, w.dad, over.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	stillOver := w.award(100, &w.planA)
+	w.payDue()
+	wantStatus(t, w.get(stillOver.ID), "waiting", "monthly_limit")
+
 	// A reversed bonus no longer counts.
 	if _, err := w.api.Ledger.Reverse(w.ctx, w.dad, service.ReverseInput{EntryID: manual.Entry.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.api.Ledger.Reverse(w.ctx, w.dad, service.ReverseInput{EntryID: *w.get(over.ID).LedgerEntryID}); err != nil {
 		t.Fatal(err)
 	}
 	afterReversal := w.award(2000, &w.planA)
@@ -590,4 +601,38 @@ func TestAwards_ListFiltersAndFlagsReversedBonus(t *testing.T) {
 	if _, err := w.api.Awards.List(w.ctx, service.AwardFilter{Status: "bogus"}); !errors.As(err, &invalid) {
 		t.Fatalf("unknown status filter: %v, want ErrInvalidInput", err)
 	}
+}
+
+func TestPayDue_MaturedNamedPlan_ClearsTargetAndSuggestsAnother(t *testing.T) {
+	w := newAwardWorld(t)
+	w.pocketMoney(w.planB, 2500)
+	a := w.award(1000, &w.planA)
+	if _, err := w.api.DB.Exec(`UPDATE plans SET opened_on = '2025-06-15', bonus_until = '2025-09-15', matures_on = '2026-06-15' WHERE id = $1`, w.planA); err != nil {
+		t.Fatal(err)
+	}
+	w.payDue()
+	got := w.get(a.ID)
+	wantStatus(t, got, "waiting", "no_plan")
+	if got.TargetPlanID != nil {
+		t.Fatalf("target = %d, want it cleared so the award is not stuck on a matured plan", *got.TargetPlanID)
+	}
+	if got.SuggestedPlanID == nil || *got.SuggestedPlanID != w.planB {
+		t.Fatalf("suggested plan = %v, want %d", got.SuggestedPlanID, w.planB)
+	}
+}
+
+func TestPayDue_MissingTargetPlan_WaitsInsteadOfFailing(t *testing.T) {
+	w := newAwardWorld(t)
+	a := w.award(1000, &w.planA)
+	// Simulate a plan that no longer exists (the schema normally forbids it).
+	if _, err := w.api.DB.Exec(`ALTER TABLE awards DROP CONSTRAINT awards_target_plan_id_fkey`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.api.DB.Exec(`UPDATE awards SET target_plan_id = 999999 WHERE id = $1`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := w.api.Awards.PayDue(w.ctx, nil); err != nil || n != 0 {
+		t.Fatalf("PayDue = %d, %v; want 0 paid and no error", n, err)
+	}
+	wantStatus(t, w.get(a.ID), "waiting", "no_plan")
 }

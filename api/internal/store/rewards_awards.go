@@ -143,9 +143,10 @@ func ListAwards(ctx context.Context, q Querier, kidID *int64, status string) ([]
 }
 
 // WaitAward moves a due award to waiting; it reports false when the award was no longer due.
+// targetPlanID replaces the award's target (nil clears it).
 func WaitAward(ctx context.Context, q Querier, id int64, reason string, targetPlanID *int64) (bool, error) {
 	res, err := q.ExecContext(ctx,
-		`UPDATE awards SET status = 'waiting', waiting_reason = $2, target_plan_id = coalesce($3, target_plan_id)
+		`UPDATE awards SET status = 'waiting', waiting_reason = $2, target_plan_id = $3
 		 WHERE id = $1 AND status = 'due'`, id, reason, nullableInt64(targetPlanID))
 	if err != nil {
 		return false, err
@@ -186,10 +187,14 @@ func InsertPaidManualAward(ctx context.Context, q Querier, a Award, createdBy in
 	return AwardByID(ctx, q, id)
 }
 
-// LockKidBonuses takes the transaction-scoped lock that serialises everything which pays or
-// counts a kid's bonuses. Callers lock the plan row first, then the kid.
-func LockKidBonuses(ctx context.Context, q Querier, kidID int64) error {
-	_, err := q.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('kid-bonuses:' || $1::bigint::text))`, kidID)
+// kidAdvisoryLockClass is the first key of the per-kid advisory lock; the reward engine takes the
+// same lock through LockKid, so payers and the engine never interleave for one kid.
+const kidAdvisoryLockClass = 7301
+
+// LockKid takes the transaction-scoped advisory lock for one kid (two-key space: class, kid id).
+// Callers lock the plan row first, then the kid.
+func LockKid(ctx context.Context, q Querier, kidID int64) error {
+	_, err := q.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1::int, $2::int)`, kidAdvisoryLockClass, kidID)
 	return err
 }
 
