@@ -14,11 +14,6 @@ import (
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/takeout"
 )
 
-const (
-	statusActive  = "active"
-	statusMatured = "matured"
-)
-
 // Reports builds the read-only screens: kid home, chart series, parent overview and liability.
 type Reports struct {
 	store *store.Store
