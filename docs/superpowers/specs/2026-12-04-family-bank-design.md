@@ -178,7 +178,7 @@ Decided per plan type by the owner. Behaviour **(call for the details)**:
 
 ### Tax
 
-Decided by the owner: parents can set a tax percentage that applies when money is withdrawn. The details below are the designer's. **(call; to confirm with the owner)**
+Decided by the owner: parents set a tax percentage per plan; it is charged on profit only, never on the saved amount, as in real life; and when a finished plan is moved into a new one, the parents decide whether to charge it. The calculation details below are the designer's. **(call)**
 
 - The tax rate is set on the plan type, copied into the plan when it is opened, and frozen like the other terms. A plan type with 0% is tax-free, so parents can offer taxed and tax-free plans side by side.
 - Tax is charged on profit only, never on the money the kid put in. This mirrors how tax on savings works in a real bank.
@@ -189,7 +189,10 @@ Decided by the owner: parents can set a tax percentage that applies when money i
   - tax = tax rate × (profit part − penalty), rounded half-up to the agora
   - cash to the kid = amount taken out − penalty − tax
 - A `tax` entry is written next to the `withdrawal` or `payout`, recording the taxable profit and the rate, so the kid sees the line. The three entries always add up to the amount taken out, so tax can never push a balance below zero.
-- Tax applies to every way money leaves a plan: an early withdrawal, a payout at the end, and a move into a new plan. The new plan starts with the after-tax amount as a fresh deposit.
+- Tax is always charged when cash leaves a plan: an early withdrawal or a payout at the end.
+- When a finished plan is moved into a new plan, the parent chooses on the rollover form whether to charge tax or waive it. The form shows both outcomes. The choice is recorded on the payout entry, and the kid sees either the tax line or "tax waived".
+  - Charged: the new plan receives the after-tax amount.
+  - Waived: the new plan receives the full amount, and the tax on that profit is forgiven for good. The amount enters the new plan as a deposit, so it is not taxed later as profit. **(call)**
 - The tax stays with the bank: it simply lowers what the parents owe.
 - Example, tax 25%, no penalty: balance 1,000 ₪, of which 800 ₪ deposits and 200 ₪ profit. Taking out 500 ₪ has a profit part of 100 ₪, tax of 25 ₪, and 475 ₪ in cash. The plan keeps 500 ₪, of which 100 ₪ is profit.
 - Example with a penalty: same plan, recent interest 100 ₪. Taking out 500 ₪ gives a 50 ₪ penalty, tax of 25% × (100 − 50) = 12.50 ₪, and 437.50 ₪ in cash.
