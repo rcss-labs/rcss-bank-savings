@@ -5,12 +5,19 @@
   min-inline-size: 0;
 }
 
-.notice {
-  margin-block-end: var(--space-4);
+.name {
+  display: inline-block;
+  min-inline-size: 7rem;
 }
 
-.name {
-  min-inline-size: 7rem;
+/* The section heading above each list is the visible title; the table caption stays as its accessible name. */
+.list > caption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* A name that is a link is the row's action: it keeps the 44 px target. */

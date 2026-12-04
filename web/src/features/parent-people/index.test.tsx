@@ -223,7 +223,7 @@ describe('the people screen', () => {
     await loaded();
     const own = within(rowOf(parentsTable(), 'Dana')).getByRole('button', { name: 'Deactivate' });
     expect(own).toBeDisabled();
-    expect(own).toHaveAccessibleDescription('You cannot deactivate your own account');
+    expect(own).toHaveAccessibleDescription('You cannot deactivate your own account.');
   });
 
   it('your own row links to changing your password instead of resetting it', async () => {
@@ -283,5 +283,164 @@ describe('the people screen', () => {
     renderPeople();
     await loaded();
     expect(within(kidsTable()).getByRole('link', { name: 'Noa' })).toHaveAttribute('href', '/parent/kids/2');
+  });
+  it('closing a dialog returns focus to the button that opened it', async () => {
+    const { user } = renderPeople({
+      api: { 'POST /api/v1/users/2/password': { status: 204 } },
+    });
+    await loaded();
+    const resetNoa = within(rowOf(kidsTable(), 'Noa')).getByRole('button', { name: 'Reset password' });
+
+    // A browser moves focus into a modal dialog when it opens; jsdom does not, so do it here.
+    await user.click(resetNoa);
+    const opened = screen.getByRole('dialog', { name: 'Reset password for Noa' });
+    await user.click(within(opened).getByLabelText('Temporary password'));
+    await user.keyboard('{Escape}');
+    expect(resetNoa).toHaveFocus();
+
+    await user.click(resetNoa);
+    const dialog = screen.getByRole('dialog', { name: 'Reset password for Noa' });
+    await user.click(within(dialog).getByLabelText('Temporary password'));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(resetNoa).toHaveFocus();
+
+    await user.click(resetNoa);
+    const reopened = screen.getByRole('dialog', { name: 'Reset password for Noa' });
+    await user.click(within(reopened).getByLabelText('Temporary password'));
+    await user.type(within(reopened).getByLabelText('Temporary password'), 'river-Lamp-5521');
+    await user.click(within(reopened).getByRole('button', { name: 'Reset password' }));
+    await waitFor(() => expect(resetNoa).toHaveFocus());
+  });
+
+  it('the add dialog returns focus to Add a person on Escape', async () => {
+    const { user } = renderPeople();
+    await loaded();
+    const addButton = screen.getByRole('button', { name: 'Add a person' });
+    await user.click(addButton);
+    await user.click(within(screen.getByRole('dialog', { name: 'Add a person' })).getByLabelText('Username'));
+    await user.keyboard('{Escape}');
+    expect(addButton).toHaveFocus();
+  });
+
+  it('a username over 64 characters is refused before anything is sent', async () => {
+    const { api, user } = renderPeople();
+    await loaded();
+    await user.click(screen.getByRole('button', { name: 'Add a person' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a person' });
+    await user.type(within(dialog).getByLabelText('Username'), 'a'.repeat(65));
+    await user.type(within(dialog).getByLabelText('Display name'), 'Tamar');
+    await user.click(within(dialog).getByRole('button', { name: 'Add person' }));
+
+    expect(within(dialog).getByLabelText('Username')).toHaveAccessibleDescription(/Up to 64 characters/);
+    expect(api.calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('a display name that is blank after trimming is refused before anything is sent', async () => {
+    const { api, user } = renderPeople();
+    await loaded();
+    await user.click(screen.getByRole('button', { name: 'Add a person' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a person' });
+    await user.type(within(dialog).getByLabelText('Username'), 'tamar');
+    await user.type(within(dialog).getByLabelText('Display name'), '   ');
+    await user.click(within(dialog).getByRole('button', { name: 'Add person' }));
+
+    expect(within(dialog).getByLabelText('Display name')).toHaveAccessibleDescription(
+      /This field is required/,
+    );
+    expect(api.calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('the display name limit counts characters, not UTF-16 units', async () => {
+    const { api, user } = renderPeople();
+    await loaded();
+    await user.click(screen.getByRole('button', { name: 'Add a person' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a person' });
+    await user.type(within(dialog).getByLabelText('Username'), 'tamar');
+    await user.type(within(dialog).getByLabelText('Display name'), '😀'.repeat(101));
+    await user.click(within(dialog).getByRole('button', { name: 'Add person' }));
+
+    expect(within(dialog).getByLabelText('Display name')).toHaveAccessibleDescription(/Up to 100 characters/);
+    expect(api.calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('names are trimmed before sending', async () => {
+    const { api, user } = renderPeople({
+      api: { 'POST /api/v1/users': { status: 201, body: { ...noa, id: 9 } } },
+    });
+    await loaded();
+    await user.click(screen.getByRole('button', { name: 'Add a person' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a person' });
+    await user.type(within(dialog).getByLabelText('Username'), '  tamar  ');
+    await user.type(within(dialog).getByLabelText('Display name'), '  Tamar ');
+    await user.type(within(dialog).getByLabelText('Temporary password'), 'river-Lamp-5521');
+    await user.click(within(dialog).getByRole('button', { name: 'Add person' }));
+
+    await waitFor(() =>
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+        username: 'tamar',
+        display_name: 'Tamar',
+      }),
+    );
+  });
+
+  it('the username hint is advice: a username that is not English is still sent', async () => {
+    const { api, user } = renderPeople({
+      api: { 'POST /api/v1/users': { status: 201, body: { ...noa, id: 9 } } },
+    });
+    await loaded();
+    await user.click(screen.getByRole('button', { name: 'Add a person' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a person' });
+    expect(within(dialog).getByText('Easiest to type: English letters, no spaces')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Username'), 'תמר');
+    await user.type(within(dialog).getByLabelText('Display name'), 'Tamar');
+    await user.click(within(dialog).getByRole('button', { name: 'Add person' }));
+
+    await waitFor(() =>
+      expect(api.calls.find((call) => call.method === 'POST')?.body).toMatchObject({ username: 'תמר' }),
+    );
+  });
+
+  it('editing a parent refuses a blank display name before sending', async () => {
+    const { api, user } = renderPeople();
+    await loaded();
+    await user.click(within(rowOf(parentsTable(), 'Yuval')).getByRole('button', { name: 'Edit' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit details' });
+    await user.clear(within(dialog).getByLabelText('Display name'));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(within(dialog).getByLabelText('Display name')).toHaveAccessibleDescription(
+      /This field is required/,
+    );
+    expect(api.calls.some((call) => call.method === 'PATCH')).toBe(false);
+  });
+
+  it('a failed session refresh after saving your own row is shown in the dialog', async () => {
+    const { api, user } = renderPeople({
+      api: { 'PATCH /api/v1/users/1': { body: { ...dana, display_name: 'Dana R' } } },
+    });
+    await loaded();
+    api.set('GET /api/v1/auth/me', apiError(503, 'internal'));
+    await user.click(within(rowOf(parentsTable(), 'Dana')).getByRole('button', { name: 'Edit' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit details' });
+    const name = within(dialog).getByLabelText('Display name');
+    await user.clear(name);
+    await user.type(name, 'Dana R');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Something went wrong on our side.');
+  });
+
+  it('Reset is disabled with a reason when the role has no password policy', async () => {
+    renderPeople({ api: { 'GET /api/v1/security/password-policies': { body: [parentPolicy] } } });
+    await loaded();
+    const reset = within(rowOf(kidsTable(), 'Noa')).getByRole('button', { name: 'Reset password' });
+    expect(reset).toBeDisabled();
+    expect(reset).toHaveAccessibleDescription('The password rules did not load');
+  });
+  it('the page heading is the same element before and after the list loads', async () => {
+    renderPeople();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'People' });
+    await loaded();
+    expect(heading).toBeInTheDocument();
   });
 });

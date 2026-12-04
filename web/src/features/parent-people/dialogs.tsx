@@ -11,10 +11,29 @@ import {
   updateUser,
 } from '@/lib/api';
 import { useAction } from '@/lib/async';
-import { common, errorMessage, errors, policyRuleMessage, useT } from '@/lib/i18n';
+import { common, errorMessage, errors, policyRuleMessage, type Translator, useT } from '@/lib/i18n';
 import { Button, Dialog, Field, Notice, Select, TextInput } from '@/ui';
 import { peopleMessages } from './messages';
 import styles from './People.module.css';
+
+type PeopleKey = keyof typeof peopleMessages.en;
+
+/** The limits the API enforces; checked here first so a mistake is shown on its field. */
+const USERNAME_MAX = 64;
+const DISPLAY_NAME_MAX = 100;
+
+/** Length after trimming, in characters (code points), as the server counts it. */
+function characterCount(value: string): number {
+  return [...value.trim()].length;
+}
+
+/** The message for a name that is empty or too long, or '' when it is fine. */
+function nameError(value: string, max: number, t: Translator<PeopleKey>): string {
+  const length = characterCount(value);
+  if (length === 0) return t('field_required');
+  if (length > max) return t('field_too_long', { max });
+  return '';
+}
 
 type DialogBaseProps = {
   open: boolean;
@@ -50,6 +69,8 @@ type AddPersonDialogProps = DialogBaseProps & {
   onAdded(): void;
 };
 
+type NewPerson = { role: Role; username: string; display_name: string; password: string };
+
 export function AddPersonDialog({ open, closeLabel, onClose, policies, onAdded }: AddPersonDialogProps) {
   const t = useT(peopleMessages);
   const tCommon = useT(common);
@@ -58,13 +79,16 @@ export function AddPersonDialog({ open, closeLabel, onClose, policies, onAdded }
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
-  const create = useAction(async () => {
-    await createUser({ role, username, display_name: displayName, password });
+  const [clientErrors, setClientErrors] = useState({ username: '', displayName: '' });
+  const create = useAction(async (person: NewPerson) => {
+    await createUser(person);
     return true;
   });
 
   const failure = create.error;
   const usernameTaken = failure?.code === 'username_taken';
+  const usernameMessage =
+    clientErrors.username || (usernameTaken && failure ? errorMessage(tErrors, failure) : '');
   const policy = policies.find((candidate) => candidate.role === role);
 
   const changeRole = (next: Role) => {
@@ -74,7 +98,15 @@ export function AddPersonDialog({ open, closeLabel, onClose, policies, onAdded }
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (await create.run()) onAdded();
+    const next = {
+      username: nameError(username, USERNAME_MAX, t),
+      displayName: nameError(displayName, DISPLAY_NAME_MAX, t),
+    };
+    setClientErrors(next);
+    if (next.username || next.displayName) return;
+    if (await create.run({ role, username: username.trim(), display_name: displayName.trim(), password })) {
+      onAdded();
+    }
   };
 
   return (
@@ -106,11 +138,7 @@ export function AddPersonDialog({ open, closeLabel, onClose, policies, onAdded }
             ]}
           />
         </Field>
-        <Field
-          label={t('username')}
-          hint={t('username_hint')}
-          error={usernameTaken && failure ? errorMessage(tErrors, failure) : ''}
-        >
+        <Field label={t('username')} hint={t('username_hint')} error={usernameMessage}>
           <TextInput
             value={username}
             autoComplete="off"
@@ -118,7 +146,7 @@ export function AddPersonDialog({ open, closeLabel, onClose, policies, onAdded }
             onChange={(event) => setUsername(event.target.value)}
           />
         </Field>
-        <Field label={t('display_name')}>
+        <Field label={t('display_name')} error={clientErrors.displayName}>
           <TextInput value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
         </Field>
         <Field label={t('temporary_password')} hint={t('temporary_password_note')}>
@@ -137,23 +165,37 @@ export function AddPersonDialog({ open, closeLabel, onClose, policies, onAdded }
 
 type EditParentDialogProps = DialogBaseProps & {
   user: User;
+  /** Runs after the save succeeds (refreshes the session when the signed-in parent saved their own row). */
+  afterSave(): Promise<void>;
   onSaved(): void;
 };
 
-export function EditParentDialog({ open, closeLabel, onClose, user, onSaved }: EditParentDialogProps) {
+export function EditParentDialog({
+  open,
+  closeLabel,
+  onClose,
+  user,
+  afterSave,
+  onSaved,
+}: EditParentDialogProps) {
   const t = useT(peopleMessages);
   const tCommon = useT(common);
   const tErrors = useT(errors);
   const [displayName, setDisplayName] = useState(user.display_name);
   const [language, setLanguage] = useState<Lang>(user.language);
-  const save = useAction(async () => {
-    await updateUser(user.id, { display_name: displayName, language });
+  const [nameMessage, setNameMessage] = useState('');
+  const save = useAction(async (input: { display_name: string; language: Lang }) => {
+    await updateUser(user.id, input);
+    await afterSave();
     return true;
   });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (await save.run()) onSaved();
+    const problem = nameError(displayName, DISPLAY_NAME_MAX, t);
+    setNameMessage(problem);
+    if (problem) return;
+    if (await save.run({ display_name: displayName.trim(), language })) onSaved();
   };
 
   return (
@@ -175,7 +217,7 @@ export function EditParentDialog({ open, closeLabel, onClose, user, onSaved }: E
     >
       <form id="people-edit-form" className={styles.form} onSubmit={submit}>
         {save.error ? <Notice tone="error">{errorMessage(tErrors, save.error)}</Notice> : null}
-        <Field label={t('display_name')}>
+        <Field label={t('display_name')} error={nameMessage}>
           <TextInput value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
         </Field>
         <Field label={t('col_language')}>
@@ -211,14 +253,14 @@ export function ResetPasswordDialog({
   const tCommon = useT(common);
   const tErrors = useT(errors);
   const [password, setPassword] = useState('');
-  const reset = useAction(async () => {
-    await resetPassword(user.id, password);
+  const reset = useAction(async (temporary: string) => {
+    await resetPassword(user.id, temporary);
     return true;
   });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (await reset.run()) onReset();
+    if (await reset.run(password)) onReset();
   };
 
   return (

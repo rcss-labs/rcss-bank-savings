@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { AppLink } from '@/app/AppLink';
+import { useFlash } from '@/app/flash';
 import { paths } from '@/app/paths';
 import { useMe, useSession } from '@/app/session';
 import { listPolicies, listUsers, type Policy, type Role, type User } from '@/lib/api';
@@ -12,7 +13,6 @@ import {
   ErrorState,
   LinkButton,
   LoadingState,
-  Notice,
   Page,
   Tag,
   UserText,
@@ -21,67 +21,47 @@ import { AddPersonDialog, EditParentDialog, ResetPasswordDialog, StatusDialog } 
 import { peopleMessages } from './messages';
 import styles from './People.module.css';
 
-type OpenDialog =
-  | { kind: 'add' }
-  | { kind: 'edit'; user: User }
-  | { kind: 'reset'; user: User }
-  | { kind: 'status'; user: User };
+type DialogKind = 'add' | 'edit' | 'reset' | 'status';
 
+/**
+ * One Page for every state: the page heading (which the router focuses) stays the same element while the
+ * list loads, so focus is not lost when the data arrives.
+ */
 export default function ParentPeople() {
   const t = useT(peopleMessages);
   const tCommon = useT(common);
   const tErrors = useT(errors);
+  const me = useMe();
+  const { refresh } = useSession();
+  const flash = useFlash();
 
   const state = useLoad(async (signal) => {
     const [users, policies] = await Promise.all([listUsers(signal), listPolicies(signal)]);
     return { users, policies };
   }, []);
 
-  if (state.status === 'error' && state.error) {
-    return (
-      <Page title={t('title')}>
-        <ErrorState
-          title={t('title')}
-          detail={errorMessage(tErrors, state.error)}
-          onRetry={state.reload}
-          retryLabel={tCommon('retry')}
-        />
-      </Page>
-    );
-  }
-  if (!state.data) {
-    return (
-      <Page title={t('title')}>
-        <LoadingState label={tCommon('loading')} />
-      </Page>
-    );
-  }
-  return <PeopleView users={state.data.users} policies={state.data.policies} onChanged={state.reload} />;
-}
+  const [active, setActive] = useState<DialogKind | null>(null);
+  // The last person acted on stays here after a dialog closes, so the dialog keeps its content and title while closing.
+  const [target, setTarget] = useState<User | null>(null);
+  // Bumped on every opening: each opening mounts a fresh dialog (empty form, focus captured from the opener).
+  const [openings, setOpenings] = useState(0);
 
-type PeopleViewProps = {
-  users: User[];
-  policies: Policy[];
-  onChanged(): void;
-};
-
-function PeopleView({ users, policies, onChanged }: PeopleViewProps) {
-  const t = useT(peopleMessages);
-  const tCommon = useT(common);
-  const me = useMe();
-  const { refresh } = useSession();
-  const [dialog, setDialog] = useState<OpenDialog | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
+  const users = state.data?.users ?? [];
+  const policies = state.data?.policies ?? [];
   const parents = users.filter((user) => user.role === 'parent');
   const kids = users.filter((user) => user.role === 'kid');
   const policyFor = (role: Role) => policies.find((policy) => policy.role === role);
-  const close = () => setDialog(null);
 
+  const openDialog = (kind: DialogKind, user?: User) => {
+    if (user) setTarget(user);
+    setActive(kind);
+    setOpenings((count) => count + 1);
+  };
+  const close = () => setActive(null);
   const finish = (message: string | null) => {
-    setDialog(null);
-    setNotice(message);
-    onChanged();
+    setActive(null);
+    if (message) flash.show(message);
+    state.reload();
   };
 
   const sharedColumns: Column<User>[] = [
@@ -120,7 +100,7 @@ function PeopleView({ users, policies, onChanged }: PeopleViewProps) {
     const isSelf = user.id === me.id;
     return (
       <>
-        <Button variant="secondary" onClick={() => setDialog({ kind: 'edit', user })}>
+        <Button variant="secondary" onClick={() => openDialog('edit', user)}>
           {t('edit')}
         </Button>
         {isSelf ? (
@@ -128,105 +108,119 @@ function PeopleView({ users, policies, onChanged }: PeopleViewProps) {
             {t('change_password')}
           </LinkButton>
         ) : (
-          <Button variant="secondary" onClick={() => setDialog({ kind: 'reset', user })}>
-            {t('reset')}
-          </Button>
+          <ResetControl user={user} policy={policyFor(user.role)} onOpen={() => openDialog('reset', user)} />
         )}
-        <StatusControl user={user} isSelf={isSelf} onOpen={() => setDialog({ kind: 'status', user })} />
+        <StatusControl user={user} isSelf={isSelf} onOpen={() => openDialog('status', user)} />
       </>
     );
   };
 
   const kidActions = (user: User) => (
     <>
-      <Button variant="secondary" onClick={() => setDialog({ kind: 'reset', user })}>
-        {t('reset')}
-      </Button>
-      <StatusControl user={user} isSelf={false} onOpen={() => setDialog({ kind: 'status', user })} />
+      <ResetControl user={user} policy={policyFor(user.role)} onOpen={() => openDialog('reset', user)} />
+      <StatusControl user={user} isSelf={false} onOpen={() => openDialog('status', user)} />
     </>
   );
 
-  const resetPolicy = dialog?.kind === 'reset' ? policyFor(dialog.user.role) : undefined;
+  const resetPolicy = target ? policyFor(target.role) : undefined;
 
-  return (
-    <Page
-      title={t('title')}
-      actions={<Button onClick={() => setDialog({ kind: 'add' })}>{t('add_person')}</Button>}
-    >
-      {notice ? (
-        <Notice tone="success" className={styles.notice}>
-          {notice}
-        </Notice>
-      ) : null}
+  let body: ReactNode;
+  if (state.status === 'error' && state.error) {
+    body = (
+      <ErrorState
+        title={t('title')}
+        detail={errorMessage(tErrors, state.error)}
+        onRetry={state.reload}
+        retryLabel={tCommon('retry')}
+      />
+    );
+  } else if (!state.data) {
+    body = <LoadingState label={tCommon('loading')} />;
+  } else {
+    body = (
+      <>
+        <section className={styles.section} aria-labelledby="people-parents">
+          <h2 id="people-parents">{t('parents')}</h2>
+          <DataList
+            caption={t('parents')}
+            className={styles.list}
+            columns={parentColumns}
+            rows={parents}
+            rowKey={(user) => user.id}
+            rowAction={parentActions}
+            actionsHeader={t('actions')}
+            headingLevel={3}
+          />
+        </section>
 
-      <section className={styles.section} aria-labelledby="people-parents">
-        <h2 id="people-parents">{t('parents')}</h2>
-        <DataList
-          caption={t('parents')}
-          columns={parentColumns}
-          rows={parents}
-          rowKey={(user) => user.id}
-          rowAction={parentActions}
-          actionsHeader={t('actions')}
-          headingLevel={3}
-        />
-      </section>
+        <section className={styles.section} aria-labelledby="people-kids">
+          <h2 id="people-kids">{t('kids')}</h2>
+          <DataList
+            caption={t('kids')}
+            className={styles.list}
+            columns={kidColumns}
+            rows={kids}
+            rowKey={(user) => user.id}
+            rowAction={kidActions}
+            actionsHeader={t('actions')}
+            headingLevel={3}
+            empty={<p className={styles.empty}>{t('no_kids')}</p>}
+          />
+        </section>
 
-      <section className={styles.section} aria-labelledby="people-kids">
-        <h2 id="people-kids">{t('kids')}</h2>
-        <DataList
-          caption={t('kids')}
-          columns={kidColumns}
-          rows={kids}
-          rowKey={(user) => user.id}
-          rowAction={kidActions}
-          actionsHeader={t('actions')}
-          headingLevel={3}
-          empty={<p className={styles.empty}>{t('no_kids')}</p>}
-        />
-      </section>
-
-      {dialog?.kind === 'add' ? (
         <AddPersonDialog
-          open
+          key={`add-${openings}`}
+          open={active === 'add'}
           policies={policies}
           closeLabel={t('close')}
           onClose={close}
           onAdded={() => finish(t('added'))}
         />
-      ) : null}
-      {dialog?.kind === 'edit' ? (
-        <EditParentDialog
-          open
-          user={dialog.user}
-          closeLabel={t('close')}
-          onClose={close}
-          onSaved={async () => {
-            // Saving your own language must switch the screen too, so reload the session.
-            if (dialog.user.id === me.id) await refresh();
-            finish(null);
-          }}
-        />
-      ) : null}
-      {dialog?.kind === 'reset' && resetPolicy ? (
-        <ResetPasswordDialog
-          open
-          user={dialog.user}
-          policy={resetPolicy}
-          closeLabel={t('close')}
-          onClose={close}
-          onReset={() => finish(t('reset_done', { name: dialog.user.display_name }))}
-        />
-      ) : null}
-      {dialog?.kind === 'status' ? (
-        <StatusDialog
-          open
-          user={dialog.user}
-          closeLabel={t('close')}
-          onClose={close}
-          onChanged={() => finish(null)}
-        />
-      ) : null}
+        {target ? (
+          <EditParentDialog
+            key={`edit-${openings}`}
+            open={active === 'edit'}
+            user={target}
+            closeLabel={t('close')}
+            onClose={close}
+            afterSave={async () => {
+              // Saving your own language must switch the screen too, so the session is reloaded.
+              if (target.id === me.id) await refresh();
+            }}
+            onSaved={() => finish(null)}
+          />
+        ) : null}
+        {target && resetPolicy ? (
+          <ResetPasswordDialog
+            key={`reset-${openings}`}
+            open={active === 'reset'}
+            user={target}
+            policy={resetPolicy}
+            closeLabel={t('close')}
+            onClose={close}
+            onReset={() => finish(t('reset_done', { name: target.display_name }))}
+          />
+        ) : null}
+        {target ? (
+          <StatusDialog
+            key={`status-${openings}`}
+            open={active === 'status'}
+            user={target}
+            closeLabel={t('close')}
+            onClose={close}
+            onChanged={() => finish(null)}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <Page
+      title={t('title')}
+      actions={state.data ? <Button onClick={() => openDialog('add')}>{t('add_person')}</Button> : undefined}
+    >
+      {body}
     </Page>
   );
 }
@@ -239,6 +233,29 @@ function StatusTags({ user }: { user: User }) {
         {user.active ? t('status_active') : t('status_deactivated')}
       </Tag>
       {user.must_change_password ? <Tag tone="warning">{t('must_choose')}</Tag> : null}
+    </span>
+  );
+}
+
+/** Reset password, or a disabled one with the reason when the role's password rules did not load. */
+function ResetControl({ user, policy, onOpen }: { user: User; policy: Policy | undefined; onOpen(): void }) {
+  const t = useT(peopleMessages);
+  if (policy) {
+    return (
+      <Button variant="secondary" onClick={onOpen}>
+        {t('reset')}
+      </Button>
+    );
+  }
+  const reasonId = `people-reset-reason-${user.id}`;
+  return (
+    <span className={styles.selfStatus}>
+      <Button variant="secondary" disabled aria-describedby={reasonId}>
+        {t('reset')}
+      </Button>
+      <span id={reasonId} className={styles.hint}>
+        {t('reset_unavailable')}
+      </span>
     </span>
   );
 }
