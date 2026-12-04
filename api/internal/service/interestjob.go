@@ -58,6 +58,10 @@ func (j *InterestJob) Run(ctx context.Context) (RunSummary, error) {
 		return summary, fmt.Errorf("list active plans: %w", err)
 	}
 	for _, planID := range planIDs {
+		if err := ctx.Err(); err != nil {
+			summary.Errors = append(summary.Errors, err)
+			break
+		}
 		summary.PlansProcessed++
 		written, err := j.processPlan(ctx, planID)
 		summary.EntriesWritten += written
@@ -70,14 +74,19 @@ func (j *InterestJob) Run(ctx context.Context) (RunSummary, error) {
 
 // processPlan closes the plan's due months one transaction at a time, oldest first.
 func (j *InterestJob) processPlan(ctx context.Context, planID int64) (written int, err error) {
+	var lastOpenMonth calendar.Date
 	for {
 		if err := ctx.Err(); err != nil {
 			return written, err
 		}
-		wrote, more, err := j.closeNextMonth(ctx, planID)
+		wrote, more, openMonth, err := j.closeNextMonth(ctx, planID)
 		if wrote {
 			written++
 		}
+		if err == nil && more && openMonth == lastOpenMonth {
+			return written, fmt.Errorf("open month %s did not advance", openMonth)
+		}
+		lastOpenMonth = openMonth
 		if err != nil {
 			return written, err
 		}
@@ -87,12 +96,15 @@ func (j *InterestJob) processPlan(ctx context.Context, planID int64) (written in
 	}
 }
 
+// interestMonthIndex is the unique index on (plan_id, interest_month) for interest entries.
+const interestMonthIndex = "ledger_entries_interest_month_key"
+
 // errAlreadyCredited marks a unique violation on (plan, interest_month): another run won the race.
 var errAlreadyCredited = errors.New("interest for this month was already credited")
 
 // closeNextMonth handles the plan's open month in its own transaction with the plan row
 // locked. wrote says an entry was committed; more says the caller should look again.
-func (j *InterestJob) closeNextMonth(ctx context.Context, planID int64) (wrote, more bool, err error) {
+func (j *InterestJob) closeNextMonth(ctx context.Context, planID int64) (wrote, more bool, openMonth calendar.Date, err error) {
 	err = j.store.InTx(ctx, func(tx *store.Store) error {
 		plan, err := tx.PlanForUpdate(ctx, planID)
 		if err != nil {
@@ -108,6 +120,7 @@ func (j *InterestJob) closeNextMonth(ctx context.Context, planID int64) (wrote, 
 		}
 		state := stateOf(plan, entries)
 		month := state.OpenMonthStart
+		openMonth = month
 		today := calendar.Today(j.clock, j.loc)
 		nextMonth := calendar.NextMonthStart(month)
 
@@ -119,6 +132,8 @@ func (j *InterestJob) closeNextMonth(ctx context.Context, planID int64) (wrote, 
 			effective, maturing = plan.MaturesOn, true
 		case !nextMonth.After(today):
 			effective = nextMonth
+			// Maturing on the 1st makes this the plan's last month; the next one is never lived in.
+			maturing = nextMonth == plan.MaturesOn
 		default:
 			return nil // the open month is still running
 		}
@@ -131,7 +146,7 @@ func (j *InterestJob) closeNextMonth(ctx context.Context, planID int64) (wrote, 
 			PlanID: plan.ID, AmountAgorot: amount, EffectiveDate: effective, InterestMonth: &monthCopy,
 		}); err != nil {
 			var pgErr *pgconn.PgError
-			if errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode {
+			if errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode && pgErr.ConstraintName == interestMonthIndex {
 				return errAlreadyCredited
 			}
 			return err
@@ -142,6 +157,7 @@ func (j *InterestJob) closeNextMonth(ctx context.Context, planID int64) (wrote, 
 			}
 		}
 		if maturing {
+			// Matured unless the final entry leaves nothing; the final interest is never negative.
 			finalStatus := statusMatured
 			if state.Balance+amount == 0 {
 				finalStatus = statusClosed
@@ -157,12 +173,12 @@ func (j *InterestJob) closeNextMonth(ctx context.Context, planID int64) (wrote, 
 	})
 	if errors.Is(err, errAlreadyCredited) {
 		// The transaction rolled back; the other run's entry is there on the next look.
-		return false, true, nil
+		return false, true, openMonth, nil
 	}
 	if err != nil {
-		return false, false, err
+		return false, false, openMonth, err
 	}
-	return wrote, more, nil
+	return wrote, more, openMonth, nil
 }
 
 // balanceBefore is the closing balance of the day before the month: every entry, reversals
@@ -205,7 +221,8 @@ func NextInterestRun(now time.Time, loc *time.Location) time.Time {
 func (j *InterestJob) Start(ctx context.Context) {
 	for {
 		j.runAndLog(ctx)
-		wait := NextInterestRun(j.clock.Now(), j.loc).Sub(j.clock.Now())
+		now := j.clock.Now()
+		wait := NextInterestRun(now, j.loc).Sub(now)
 		timer := time.NewTimer(wait)
 		select {
 		case <-ctx.Done():

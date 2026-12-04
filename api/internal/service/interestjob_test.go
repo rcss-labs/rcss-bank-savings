@@ -237,6 +237,40 @@ func TestRun_BonusToBaseSwitch(t *testing.T) {
 	wantInterest(t, w.interest(w.planID), interestRow{173, "2027-07-01", "2027-06-01"})
 }
 
+func TestRun_MaturityOnFirstOfMonth(t *testing.T) {
+	w := newJobWorld(t)
+	w.configure(w.planID, "2028-05-01", "2028-05-01", "2028-06-01", 7959, 7959)
+	w.deposit(w.planID, "2028-05-01", 10000)
+	w.today("2028-06-01")
+	w.run()
+	// May is the plan's last month; June is never lived in, so it gets no entry.
+	wantInterest(t, w.interest(w.planID), interestRow{500, "2028-06-01", "2028-05-01"})
+	if got := w.status(w.planID); got != "matured" {
+		t.Errorf("status = %q, want matured", got)
+	}
+	w.today("2028-07-20")
+	if summary := w.run(); summary.EntriesWritten != 0 {
+		t.Errorf("later run wrote %d entries, want 0", summary.EntriesWritten)
+	}
+	wantInterest(t, w.interest(w.planID), interestRow{500, "2028-06-01", "2028-05-01"})
+}
+
+func TestRun_CatchUpEndingInMaturity(t *testing.T) {
+	w := newJobWorld(t)
+	w.configure(w.planID, "2027-06-01", "2027-06-01", "2027-08-16", 7959, 7959)
+	w.deposit(w.planID, "2027-06-01", 10000)
+	w.today("2027-09-15")
+	w.run()
+	wantInterest(t, w.interest(w.planID),
+		interestRow{500, "2027-07-01", "2027-06-01"},
+		interestRow{525, "2027-08-01", "2027-07-01"},
+		interestRow{267, "2027-08-16", "2027-08-01"},
+	)
+	if got := w.status(w.planID); got != "matured" {
+		t.Errorf("status = %q, want matured", got)
+	}
+}
+
 func TestRun_ConcurrentRunsCreditOnce(t *testing.T) {
 	w := newJobWorld(t)
 	planIDs := []int64{w.planID, w.addPlan(), w.addPlan()}
