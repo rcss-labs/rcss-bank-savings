@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"os"
 	"sync"
 	"testing"
 
@@ -54,7 +55,11 @@ func TestMigrate_ConcurrentCallsDoNotConflict(t *testing.T) {
 	if err := d.QueryRowContext(ctx, `SELECT count(*), count(DISTINCT version) FROM schema_migrations`).Scan(&total, &distinct); err != nil {
 		t.Fatal(err)
 	}
-	if total == 0 || total != distinct {
-		t.Fatalf("versions recorded %d times for %d distinct versions", total, distinct)
+	files, err := os.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != distinct || total != len(files) {
+		t.Fatalf("recorded %d rows (%d distinct) for %d migration files", total, distinct, len(files))
 	}
 }

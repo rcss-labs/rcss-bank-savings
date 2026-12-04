@@ -31,6 +31,7 @@ func main() {
 	}
 	defer pool.Close()
 
+	log.Print("running database migrations")
 	migrationDB, err := db.Open(context.Background(), cfg.DatabaseURL)
 	if err != nil {
 		log.Fatalf("database: %v", err)

@@ -98,7 +98,7 @@ CREATE TABLE ledger_entries (
     amount_agorot      bigint NOT NULL,
     source             text CHECK (source IS NULL OR source IN ('pocket_money', 'external', 'rollover')),
     effective_date     date NOT NULL,
-    interest_month     date CHECK (interest_month IS NULL OR interest_month = date_trunc('month', interest_month)::date),
+    interest_month     date CHECK (interest_month IS NULL OR extract(day from interest_month) = 1),
     reverses_entry_id  bigint UNIQUE REFERENCES ledger_entries (id),
     group_id           uuid,
     profit_part_agorot bigint,
@@ -112,7 +112,11 @@ CREATE TABLE ledger_entries (
         OR (kind IN ('withdrawal', 'penalty', 'tax', 'payout') AND amount_agorot <= 0)
         OR kind = 'reversal'),
     -- Zero is meaningful only for interest (a month that earned nothing).
-    CONSTRAINT ledger_entries_nonzero_check CHECK (amount_agorot <> 0 OR kind = 'interest')
+    CONSTRAINT ledger_entries_nonzero_check CHECK (amount_agorot <> 0 OR kind = 'interest'),
+    -- Interest rows must name their month so the unique index below cannot be bypassed with NULL.
+    CONSTRAINT ledger_entries_interest_requires_month_check CHECK ((kind = 'interest') = (interest_month IS NOT NULL)),
+    CONSTRAINT ledger_entries_deposit_source_check CHECK ((kind = 'deposit') = (source IS NOT NULL)),
+    CONSTRAINT ledger_entries_reversal_link_check CHECK ((kind = 'reversal') = (reverses_entry_id IS NOT NULL))
 );
 CREATE INDEX ledger_entries_plan_id_idx ON ledger_entries (plan_id, effective_date);
 CREATE UNIQUE INDEX ledger_entries_interest_month_key ON ledger_entries (plan_id, interest_month)
@@ -130,6 +134,12 @@ CREATE TRIGGER ledger_entries_append_only
     BEFORE UPDATE OR DELETE ON ledger_entries
     FOR EACH ROW EXECUTE FUNCTION ledger_entries_reject_change();
 
+CREATE TRIGGER ledger_entries_no_truncate
+    BEFORE TRUNCATE ON ledger_entries
+    FOR EACH STATEMENT EXECUTE FUNCTION ledger_entries_reject_change();
+
+-- NOTE: `SELECT e.*` is expanded when the view is created. If ledger_entries gains
+-- columns, the view must be dropped and recreated to expose them.
 -- Entries that still count: not a reversal, and not cancelled by one.
 CREATE VIEW ledger_entries_live AS
 SELECT e.*

@@ -3,8 +3,10 @@ package db_test
 import (
 	"context"
 	"database/sql"
-	"strings"
+	"errors"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
 )
@@ -35,11 +37,37 @@ func seedPlan(t *testing.T, d *sql.DB) int64 {
 }
 
 func insertEntry(d *sql.DB, planID int64, kind string, amount int64, interestMonth any) (int64, error) {
+	var source any
+	if kind == "deposit" {
+		source = "pocket_money"
+	}
+	return insertEntryWithSource(d, planID, kind, amount, interestMonth, source)
+}
+
+func insertEntryWithSource(d *sql.DB, planID int64, kind string, amount int64, interestMonth, source any) (int64, error) {
 	var id int64
-	err := d.QueryRow(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, effective_date, interest_month, created_by)
-		VALUES ($1, $2, $3, '2026-02-01', $4, NULL) RETURNING id`, planID, kind, amount, interestMonth).Scan(&id)
+	err := d.QueryRow(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date, interest_month, created_by)
+		VALUES ($1, $2, $3, $4, '2026-02-01', $5, NULL) RETURNING id`, planID, kind, amount, source, interestMonth).Scan(&id)
 	return id, err
 }
+
+// requireSQLState fails unless err is a PostgreSQL error with the given SQLSTATE.
+func requireSQLState(t *testing.T, err error, code string) {
+	t.Helper()
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		t.Fatalf("expected PostgreSQL error %s, got %v", code, err)
+	}
+	if pgErr.Code != code {
+		t.Fatalf("SQLSTATE = %s (%s), want %s", pgErr.Code, pgErr.Message, code)
+	}
+}
+
+const (
+	sqlstateUnique     = "23505"
+	sqlstateCheck      = "23514"
+	sqlstateAppendOnly = "23001" // restrict_violation, raised by the append-only trigger
+)
 
 func TestSchema_LedgerUpdateRejected(t *testing.T) {
 	d := testutil.NewDB(t)
@@ -49,9 +77,7 @@ func TestSchema_LedgerUpdateRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = d.Exec(`UPDATE ledger_entries SET amount_agorot = 1 WHERE id = $1`, id)
-	if err == nil || !strings.Contains(err.Error(), "append-only") {
-		t.Fatalf("expected append-only trigger error, got %v", err)
-	}
+	requireSQLState(t, err, sqlstateAppendOnly)
 }
 
 func TestSchema_LedgerDeleteRejected(t *testing.T) {
@@ -62,9 +88,7 @@ func TestSchema_LedgerDeleteRejected(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = d.Exec(`DELETE FROM ledger_entries WHERE id = $1`, id)
-	if err == nil || !strings.Contains(err.Error(), "append-only") {
-		t.Fatalf("expected append-only trigger error, got %v", err)
-	}
+	requireSQLState(t, err, sqlstateAppendOnly)
 }
 
 func TestSchema_InterestUniquePerPlanMonth(t *testing.T) {
@@ -73,29 +97,64 @@ func TestSchema_InterestUniquePerPlanMonth(t *testing.T) {
 	if _, err := insertEntry(d, plan, "interest", 50, "2026-01-01"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := insertEntry(d, plan, "interest", 50, "2026-01-01"); err == nil {
-		t.Fatal("second interest entry for the same plan and month must fail")
+	_, err := insertEntry(d, plan, "interest", 50, "2026-01-01")
+	requireSQLState(t, err, sqlstateUnique)
+	if _, err := insertEntry(d, plan, "deposit", 50, nil); err != nil {
+		t.Fatalf("a deposit in the same plan must be allowed: %v", err)
 	}
-	if _, err := insertEntry(d, plan, "deposit", 50, "2026-01-01"); err != nil {
-		t.Fatalf("a deposit with the same values must be allowed: %v", err)
+	if _, err := insertEntry(d, plan, "interest", 50, "2026-02-01"); err != nil {
+		t.Fatalf("interest for another month must be allowed: %v", err)
 	}
 }
 
 func TestSchema_SignChecks(t *testing.T) {
 	d := testutil.NewDB(t)
 	plan := seedPlan(t, d)
-	if _, err := insertEntry(d, plan, "deposit", -100, nil); err == nil {
-		t.Fatal("negative deposit must be refused")
-	}
-	if _, err := insertEntry(d, plan, "withdrawal", 100, nil); err == nil {
-		t.Fatal("positive withdrawal must be refused")
-	}
-	if _, err := insertEntry(d, plan, "deposit", 0, nil); err == nil {
-		t.Fatal("zero deposit must be refused")
-	}
+	_, err := insertEntry(d, plan, "deposit", -100, nil)
+	requireSQLState(t, err, sqlstateCheck)
+	_, err = insertEntry(d, plan, "withdrawal", 100, nil)
+	requireSQLState(t, err, sqlstateCheck)
+	_, err = insertEntry(d, plan, "deposit", 0, nil)
+	requireSQLState(t, err, sqlstateCheck)
 	if _, err := insertEntry(d, plan, "interest", 0, "2026-01-01"); err != nil {
 		t.Fatalf("zero interest is allowed: %v", err)
 	}
+}
+
+func TestSchema_InterestMonthRules(t *testing.T) {
+	d := testutil.NewDB(t)
+	plan := seedPlan(t, d)
+	_, err := insertEntry(d, plan, "interest", 50, nil)
+	requireSQLState(t, err, sqlstateCheck)
+	_, err = insertEntry(d, plan, "deposit", 50, "2026-01-01")
+	requireSQLState(t, err, sqlstateCheck)
+	_, err = insertEntry(d, plan, "interest", 50, "2026-01-15")
+	requireSQLState(t, err, sqlstateCheck)
+}
+
+func TestSchema_DepositSourceAndReversalLink(t *testing.T) {
+	d := testutil.NewDB(t)
+	plan := seedPlan(t, d)
+	_, err := insertEntryWithSource(d, plan, "deposit", 100, nil, nil)
+	requireSQLState(t, err, sqlstateCheck)
+	_, err = insertEntryWithSource(d, plan, "withdrawal", -100, nil, "external")
+	requireSQLState(t, err, sqlstateCheck)
+	_, err = d.Exec(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, effective_date)
+		VALUES ($1, 'reversal', -100, '2026-02-01')`, plan)
+	requireSQLState(t, err, sqlstateCheck)
+	id, err := insertEntry(d, plan, "deposit", 100, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = d.Exec(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, effective_date, reverses_entry_id)
+		VALUES ($1, 'deposit', 100, '2026-02-01', $2)`, plan, id)
+	requireSQLState(t, err, sqlstateCheck)
+}
+
+func TestSchema_LedgerTruncateRejected(t *testing.T) {
+	d := testutil.NewDB(t)
+	_, err := d.Exec(`TRUNCATE ledger_entries`)
+	requireSQLState(t, err, sqlstateAppendOnly)
 }
 
 func TestSchema_LiveViewExcludesReversedPairs(t *testing.T) {
