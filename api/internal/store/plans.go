@@ -128,3 +128,9 @@ func (s *Store) UpdatePlanDetails(ctx context.Context, p Plan) error {
 		p.ID, p.Name, nullableString(p.GoalName), nullableAgorot(p.GoalAmount))
 	return err
 }
+
+// SetPlanStatus moves a plan to a new status (active, matured or closed).
+func (s *Store) SetPlanStatus(ctx context.Context, id int64, status string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE plans SET status = $2 WHERE id = $1`, id, status)
+	return err
+}

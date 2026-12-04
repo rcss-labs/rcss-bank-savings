@@ -156,28 +156,16 @@ func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) 
 		if err != nil {
 			return err
 		}
-		state := stateOf(plan, entries)
 		today := calendar.Today(l.clock, l.loc)
 		effective := today
 		if in.EffectiveDate != nil {
 			effective = *in.EffectiveDate
 		}
-		if effective.Before(state.OpenMonthStart) || effective.Before(plan.OpenedOn) ||
-			effective.After(today) || !effective.Before(plan.MaturesOn) {
-			return ErrDateOutOfWindow
+		check, err := checkDepositFits(plan, entries, in.Amount, effective, today)
+		if err != nil {
+			return err
 		}
-
-		var monthDeposits money.Agorot
-		for _, e := range entries {
-			if isLive(e) && e.Kind == KindDeposit && calendar.MonthStart(e.EffectiveDate) == calendar.MonthStart(effective) {
-				monthDeposits += e.AmountAgorot
-			}
-		}
-		monthAfter, totalAfter := monthDeposits+in.Amount, state.DepositsTotal+in.Amount
-		if (plan.MonthlyCapAgorot != nil && monthAfter > *plan.MonthlyCapAgorot) ||
-			(plan.TotalCapAgorot != nil && totalAfter > *plan.TotalCapAgorot) {
-			return ErrCapExceeded
-		}
+		state, monthAfter, totalAfter := check.state, check.monthAfter, check.totalAfter
 
 		source := in.Source
 		entry := Entry{
@@ -207,4 +195,32 @@ func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) 
 		return DepositResult{}, ErrNotFound
 	}
 	return result, err
+}
+
+// depositCheck holds the figures a deposit that passed checkDepositFits leaves behind.
+type depositCheck struct {
+	state                  PlanState
+	monthAfter, totalAfter money.Agorot
+}
+
+// checkDepositFits applies the date window and the monthly and total caps to a deposit.
+// Callers check the plan's status and accepted source first. Shared by deposits and rollovers.
+func checkDepositFits(plan Plan, entries []Entry, amount money.Agorot, effective, today calendar.Date) (depositCheck, error) {
+	state := stateOf(plan, entries)
+	if effective.Before(state.OpenMonthStart) || effective.Before(plan.OpenedOn) ||
+		effective.After(today) || !effective.Before(plan.MaturesOn) {
+		return depositCheck{}, ErrDateOutOfWindow
+	}
+	var monthDeposits money.Agorot
+	for _, e := range entries {
+		if isLive(e) && e.Kind == KindDeposit && calendar.MonthStart(e.EffectiveDate) == calendar.MonthStart(effective) {
+			monthDeposits += e.AmountAgorot
+		}
+	}
+	monthAfter, totalAfter := monthDeposits+amount, state.DepositsTotal+amount
+	if (plan.MonthlyCapAgorot != nil && monthAfter > *plan.MonthlyCapAgorot) ||
+		(plan.TotalCapAgorot != nil && totalAfter > *plan.TotalCapAgorot) {
+		return depositCheck{}, ErrCapExceeded
+	}
+	return depositCheck{state: state, monthAfter: monthAfter, totalAfter: totalAfter}, nil
 }
