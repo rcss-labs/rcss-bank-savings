@@ -49,23 +49,37 @@ type WaitingAward struct {
 func (r *Reports) liabilityBonuses(ctx context.Context, users []store.User, today calendar.Date) (LiabilityBonuses, error) {
 	out := LiabilityBonuses{Kids: []KidBonuses{}}
 	q := r.store.DB()
+	catalog, err := r.loadBonusCatalog(ctx)
+	if err != nil {
+		return LiabilityBonuses{}, err
+	}
 	for _, u := range users {
 		if u.Role != RoleKid {
 			continue
 		}
 		row := KidBonuses{KidID: u.ID, KidName: u.DisplayName}
-		if err := q.QueryRowContext(ctx,
-			`SELECT coalesce(sum(e.amount_agorot), 0),
-				coalesce(sum(e.amount_agorot) FILTER (WHERE e.effective_date >= $2 AND e.effective_date < $3), 0)
-			 FROM ledger_entries e JOIN plans p ON p.id = e.plan_id
-			 WHERE p.kid_id = $1 AND e.kind = 'bonus'
-			   AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses_entry_id = e.id)`,
-			u.ID, calendar.MonthStart(today), calendar.NextMonthStart(today)).Scan(&row.PaidTotal, &row.PaidThisMonth); err != nil {
+		var err error
+		if row.PaidTotal, err = store.BonusesPaidTotal(ctx, q, u.ID); err != nil {
 			return LiabilityBonuses{}, err
 		}
-		if err := q.QueryRowContext(ctx, `SELECT coalesce(sum(bonus_agorot), 0) FROM awards WHERE kid_id = $1 AND status = 'waiting'`,
-			u.ID).Scan(&row.Waiting); err != nil {
+		if row.PaidThisMonth, err = store.BonusesPaidInMonth(ctx, q, u.ID, today); err != nil {
 			return LiabilityBonuses{}, err
+		}
+		awards, err := store.ListAwards(ctx, q, &u.ID, "")
+		if err != nil {
+			return LiabilityBonuses{}, err
+		}
+		earned := earnedSources{challenges: map[int64]bool{}, achievements: map[int64]bool{}}
+		for _, a := range awards {
+			if a.Status == store.AwardWaiting {
+				row.Waiting += a.Bonus
+			}
+			if a.ChallengeID != nil {
+				earned.challenges[*a.ChallengeID] = true
+			}
+			if a.AchievementID != nil {
+				earned.achievements[*a.AchievementID] = true
+			}
 		}
 		effective, err := r.settings.Effective(ctx, q, u.ID)
 		if err != nil {
@@ -73,7 +87,7 @@ func (r *Reports) liabilityBonuses(ctx context.Context, users []store.User, toda
 		}
 		row.MonthlyLimit = effective.MonthlyBonusLimit
 		if u.Active {
-			if row.NextMonthPossible, err = r.nextMonthPossible(ctx, u.ID, effective.Features, today); err != nil {
+			if row.NextMonthPossible, err = r.nextMonthPossible(ctx, u.ID, effective.Features, today, catalog, earned); err != nil {
 				return LiabilityBonuses{}, err
 			}
 			row.NextMonthAutomaticMax = min(row.NextMonthPossible, row.MonthlyLimit)
@@ -90,22 +104,40 @@ func (r *Reports) liabilityBonuses(ctx context.Context, users []store.User, toda
 	return out, nil
 }
 
+// bonusCatalog is what the active rules could pay, loaded once per report.
+type bonusCatalog struct {
+	streakRules  []store.StreakRule
+	achievements []store.Achievement
+}
+
+// earnedSources are the challenges and achievements a kid already has an award for.
+type earnedSources struct{ challenges, achievements map[int64]bool }
+
+func (r *Reports) loadBonusCatalog(ctx context.Context) (bonusCatalog, error) {
+	rules, err := store.ListStreakRules(ctx, r.store.DB())
+	if err != nil {
+		return bonusCatalog{}, err
+	}
+	achievements, err := store.ActiveAchievements(ctx, r.store.DB())
+	if err != nil {
+		return bonusCatalog{}, err
+	}
+	return bonusCatalog{streakRules: rules, achievements: achievements}, nil
+}
+
 // nextMonthPossible is the most the kid's active rules could pay: each streak rule one month from
 // completing, each open challenge that starts by the end of next month, each unearned achievement.
-// A feature switched off for the bank or the kid adds nothing.
-func (r *Reports) nextMonthPossible(ctx context.Context, kidID int64, features Features, today calendar.Date) (money.Agorot, error) {
+// A feature switched off for the bank or the kid adds nothing. A parent_decides challenge that ended
+// before this month began is left out: nobody is deciding it any more.
+func (r *Reports) nextMonthPossible(ctx context.Context, kidID int64, features Features, today calendar.Date,
+	catalog bonusCatalog, earned earnedSources) (money.Agorot, error) {
 	var total money.Agorot
-	q := r.store.DB()
 	if features.Streaks {
-		rules, err := store.ListStreakRules(ctx, q)
-		if err != nil {
-			return 0, err
-		}
-		for _, rule := range rules {
+		for _, rule := range catalog.streakRules {
 			if !rule.Active || !(rule.AppliesToAll || slices.Contains(rule.KidIDs, kidID)) {
 				continue
 			}
-			run, completions, err := store.StreakProgress(ctx, q, rule.ID, kidID)
+			run, completions, err := store.StreakProgress(ctx, r.store.DB(), rule.ID, kidID)
 			if err != nil {
 				return 0, err
 			}
@@ -115,23 +147,15 @@ func (r *Reports) nextMonthPossible(ctx context.Context, kidID int64, features F
 		}
 	}
 	if features.Challenges {
-		bonus, err := r.openChallengeBonuses(ctx, kidID, today)
+		bonus, err := r.openChallengeBonuses(ctx, kidID, today, earned.challenges)
 		if err != nil {
 			return 0, err
 		}
 		total += bonus
 	}
 	if features.Achievements {
-		achievements, err := store.ActiveAchievements(ctx, q)
-		if err != nil {
-			return 0, err
-		}
-		earned, err := r.awardedSources(ctx, kidID, "achievement_id")
-		if err != nil {
-			return 0, err
-		}
-		for _, a := range achievements {
-			if !earned[a.ID] {
+		for _, a := range catalog.achievements {
+			if !earned.achievements[a.ID] {
 				total += a.Bonus
 			}
 		}
@@ -141,12 +165,8 @@ func (r *Reports) nextMonthPossible(ctx context.Context, kidID int64, features F
 
 // openChallengeBonuses sums the bonuses of the kid's active challenges that are not awarded, are not
 // failed and start on or before the last day of next month.
-func (r *Reports) openChallengeBonuses(ctx context.Context, kidID int64, today calendar.Date) (money.Agorot, error) {
+func (r *Reports) openChallengeBonuses(ctx context.Context, kidID int64, today calendar.Date, awarded map[int64]bool) (money.Agorot, error) {
 	challenges, err := store.ChallengesForKid(ctx, r.store.DB(), kidID)
-	if err != nil {
-		return 0, err
-	}
-	awarded, err := r.awardedSources(ctx, kidID, "challenge_id")
 	if err != nil {
 		return 0, err
 	}
@@ -156,6 +176,9 @@ func (r *Reports) openChallengeBonuses(ctx context.Context, kidID int64, today c
 	var total money.Agorot
 	for _, c := range challenges {
 		if awarded[c.ID] || c.StartsOn.After(lastDayOfNextMonth) {
+			continue
+		}
+		if c.Kind == rewards.ChallengeParentDecides && c.EndsOn.Before(calendar.MonthStart(today)) {
 			continue
 		}
 		if !plansLoaded {
@@ -180,24 +203,6 @@ func (r *Reports) openChallengeBonuses(ctx context.Context, kidID int64, today c
 		total += c.Bonus
 	}
 	return total, nil
-}
-
-// awardedSources returns the ids (of the given awards column) the kid already has an award for.
-func (r *Reports) awardedSources(ctx context.Context, kidID int64, column string) (map[int64]bool, error) {
-	rows, err := r.store.DB().QueryContext(ctx, `SELECT `+column+` FROM awards WHERE kid_id = $1 AND `+column+` IS NOT NULL`, kidID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := map[int64]bool{}
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out[id] = true
-	}
-	return out, rows.Err()
 }
 
 // awardsWaiting lists the kid's awards that wait for a parent, with the plan a no-plan award would go into.

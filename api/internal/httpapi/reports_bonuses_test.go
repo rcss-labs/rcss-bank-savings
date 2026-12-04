@@ -219,8 +219,9 @@ func TestLiabilityBonuses_TotalsEqualSumOfKids(t *testing.T) {
 	if sum != b.bonusFigures {
 		t.Fatalf("totals %+v, sum of kids %+v", b.bonusFigures, sum)
 	}
-	// noa: 3500 possible capped at 3000; lev: the same rules and the open challenge, no unearned achievement missing
-	if b.kid(t, lev.UserID).NextMonthAutomaticMax != 1200 || b.kid(t, lev.UserID).PaidTotal != 400 || b.kid(t, lev.UserID).Waiting != 250 {
+	// noa: 3500 possible, capped at 3000. lev has no streak progress, but the open challenge (2000), the
+	// unearned achievement (500) and the achievement only noa earned (4000) are all still open to lev: 6500, capped at 1200.
+	if b.kid(t, lev.UserID).NextMonthPossible != 6500 || b.kid(t, lev.UserID).NextMonthAutomaticMax != 1200 || b.kid(t, lev.UserID).PaidTotal != 400 || b.kid(t, lev.UserID).Waiting != 250 {
 		t.Fatalf("lev row %+v", b.kid(t, lev.UserID))
 	}
 	if b.NextMonthAutomaticMax != 3000+1200 {
@@ -270,5 +271,80 @@ func TestOverview_ListsAwardsWaitingWithReasonAndSuggestedPlan(t *testing.T) {
 	}
 	if overLimit.Reason != "monthly_limit" || overLimit.BonusAgorot != 400 || overLimit.SuggestedPlanID != nil {
 		t.Fatalf("monthly_limit award: %+v", overLimit)
+	}
+}
+
+func TestLiabilityBonuses_InactiveKidAppearsOnlyWithPaidOrWaitingBonuses(t *testing.T) {
+	w := nextMonthWorld(t)
+	setKidLimit(w, w.kid.UserID, 9000)
+	idle := w.api.SeedKid("idle", kidPassword)
+	holder := w.api.SeedKid("holder", kidPassword)
+	holderPlan := w.plan(holder, nil, nil)
+	w.bonusEntry(holderPlan, 300, "2026-06-02")
+	w.sql(`UPDATE users SET active = false WHERE id IN ($1, $2)`, idle.UserID, holder.UserID)
+
+	b := w.bonuses()
+	for _, k := range b.Kids {
+		if k.KidID == idle.UserID {
+			t.Fatalf("inactive kid without bonuses listed: %+v", k)
+		}
+	}
+	row := b.kid(t, holder.UserID)
+	if row.PaidTotal != 300 || row.NextMonthPossible != 0 || row.NextMonthAutomaticMax != 0 {
+		t.Fatalf("inactive kid row %+v", row)
+	}
+	if b.NextMonthPossible != 3500 {
+		t.Fatalf("inactive kid must add nothing: %+v", b.bonusFigures)
+	}
+}
+
+func TestLiabilityBonuses_AwardedChallengeIsNotCounted(t *testing.T) {
+	w := newReportsWorld(t)
+	w.clearStarterRewards()
+	setKidLimit(w, w.kid.UserID, 9000)
+	done := w.challenge("parent_decides", "2026-06-01", "2026-07-31", 2000, w.dad.UserID)
+	w.challenge("parent_decides", "2026-06-01", "2026-07-31", 700, w.dad.UserID)
+	w.sql(`INSERT INTO awards (kid_id, source_kind, challenge_id, title, recap_month, earned_on, bonus_agorot, status)
+	       VALUES ($1, 'challenge', $2, 'done', '2026-06-01', '2026-06-01', 2000, 'declined')`, w.kid.UserID, done)
+	if got := w.bonuses().NextMonthPossible; got != 700 {
+		t.Fatalf("possible %d, want 700", got)
+	}
+}
+
+func TestLiabilityBonuses_RuleForOtherKidIsNotCounted(t *testing.T) {
+	w := newReportsWorld(t)
+	w.clearStarterRewards()
+	lev := w.api.SeedKid("lev", kidPassword)
+	rule := w.streakRule(3, 1000, true, 2, 0, w.kid.UserID)
+	w.sql(`UPDATE streak_rules SET applies_to_all = false WHERE id = $1`, rule)
+	w.sql(`INSERT INTO streak_rule_kids (rule_id, kid_id) VALUES ($1, $2)`, rule, lev.UserID)
+	w.sql(`INSERT INTO streak_progress (rule_id, kid_id, run_count, completions) VALUES ($1, $2, 2, 0)`, rule, lev.UserID)
+	b := w.bonuses()
+	if got := b.kid(t, w.kid.UserID).NextMonthPossible; got != 0 {
+		t.Fatalf("noa %d, want 0", got)
+	}
+	if got := b.kid(t, lev.UserID).NextMonthPossible; got != 1000 {
+		t.Fatalf("lev %d, want 1000", got)
+	}
+}
+
+func TestLiabilityBonuses_ClosedPlanBonusCountsAsPaid(t *testing.T) {
+	w := newReportsWorld(t)
+	plan := w.plan(w.kid, nil, nil)
+	w.bonusEntry(plan, 800, "2026-05-02")
+	w.sql(`UPDATE plans SET status = 'closed' WHERE id = $1`, int64(plan["id"].(float64)))
+	if got := w.bonuses().PaidTotal; got != 800 {
+		t.Fatalf("paid total %d, want 800", got)
+	}
+}
+
+func TestLiabilityBonuses_ParentDecidesChallengeEndedBeforeThisMonthIsNotCounted(t *testing.T) {
+	w := newReportsWorld(t)
+	w.clearStarterRewards()
+	setKidLimit(w, w.kid.UserID, 9000)
+	w.challenge("parent_decides", "2026-04-01", "2026-05-31", 5000, w.dad.UserID) // ended last month
+	w.challenge("parent_decides", "2026-05-01", "2026-06-10", 300, w.dad.UserID)  // ended this month: still open to decide
+	if got := w.bonuses().NextMonthPossible; got != 300 {
+		t.Fatalf("possible %d, want 300", got)
 	}
 }
