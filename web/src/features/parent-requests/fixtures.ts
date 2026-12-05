@@ -31,6 +31,7 @@ export const olderRequest: DepositRequest = {
   amount_agorot: 25000,
   source: 'external',
   note: '',
+  created_at: '2026-12-01T08:00:00Z',
   created_on: '2026-12-01',
   age_days: 4,
 };
@@ -40,6 +41,7 @@ export const todayRequest: DepositRequest = {
   id: 12,
   amount_agorot: 1000,
   note: 'Extra',
+  created_at: '2026-12-05T08:00:00Z',
   created_on: '2026-12-05',
   age_days: 0,
 };

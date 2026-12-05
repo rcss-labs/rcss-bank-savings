@@ -14,6 +14,7 @@ import {
 import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { common, entries, errorMessage, errors, sourceKey, useT } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import { useNavigate, useSearchParam } from '@/lib/router';
 import { Button, ErrorState, LinkButton, LoadingState, Money, Notice, Page, UserText } from '@/ui';
 import NotFound from '../not-found';
@@ -23,7 +24,7 @@ import styles from './parent-requests.module.css';
 
 /** Only a path inside the parent area is a safe place to return to. */
 function safeBack(raw: string | null): string {
-  return raw?.startsWith('/parent') && !raw.startsWith('//') ? raw : paths.parentOverview();
+  return raw === '/parent' || raw?.startsWith('/parent/') ? raw : paths.parentOverview();
 }
 
 /** The route /parent/requests/:requestId/approve. */
@@ -76,11 +77,14 @@ export function ApproveRequest() {
   );
 }
 
+const backLabelOf = (t: (key: 'approve_back_overview' | 'approve_back_plan') => string, back: string) =>
+  back === paths.parentOverview() ? t('approve_back_overview') : t('approve_back_plan');
+
 function BackLink({ back }: { back: string }) {
   const t = useT(parentRequestsMessages);
   return (
     <LinkButton to={back} variant="secondary">
-      {back === paths.parentOverview() ? t('approve_back_overview') : t('approve_back_plan')}
+      {backLabelOf(t, back)}
     </LinkButton>
   );
 }
@@ -117,7 +121,7 @@ function ApproveBody({
   const confirm = async () => {
     const result = await form.confirm();
     if (!result) return;
-    show(t('approve_done', { amount: format.money(result.entry.amount_agorot) }));
+    show(t('approve_done', { amount: isolate(format.money(result.entry.amount_agorot)) }));
     navigate(back);
   };
 
@@ -145,6 +149,7 @@ function ApproveBody({
         summary={summary}
         kidName={kidName}
         cancelTo={back}
+        backLabel={backLabelOf(t, back)}
         confirmLabel={t('approve_confirm')}
         onConfirm={() => void confirm()}
         form={form}
@@ -204,8 +209,8 @@ function ApproveBody({
       <DeclineDialog
         request={declining}
         onClose={() => setDeclining(null)}
-        onChanged={() => {
-          show(t('declined_done'));
+        onChanged={(outcome) => {
+          show(t(outcome === 'declined' ? 'declined_done' : 'approve_already_handled'));
           navigate(back);
         }}
       />

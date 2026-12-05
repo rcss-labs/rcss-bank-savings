@@ -5,33 +5,21 @@ import { UserText } from '@/ui';
 import { parentRequestsMessages } from './messages';
 import styles from './parent-requests.module.css';
 import { RequestList } from './RequestList';
-import { RequestRows } from './RequestRows';
 
 /** The slot parent-overview-requests: the waiting list, and the kids who have not asked this month. */
 export function OverviewRequests({ overview, onChanged }: { overview: Overview; onChanged: () => void }) {
   const t = useT(parentRequestsMessages);
-  const waitingId = useId();
   const silentId = useId();
   const silent = overview.kids.filter((kid) => kid.hasnt_asked);
 
   return (
     <>
-      <RequestList>
-        {(requests, reload) => (
-          <section className={styles.section} aria-labelledby={waitingId}>
-            <h2 id={waitingId}>{t('waiting_heading', { count: requests.length })}</h2>
-            <RequestRows
-              requests={requests}
-              showWho
-              caption={t('waiting_caption')}
-              onChanged={() => {
-                reload();
-                onChanged();
-              }}
-            />
-          </section>
-        )}
-      </RequestList>
+      <RequestList
+        showWho
+        heading={(count) => t('waiting_heading', { count })}
+        caption={t('waiting_caption')}
+        onChanged={onChanged}
+      />
       {silent.length > 0 ? (
         <section className={styles.section} aria-labelledby={silentId}>
           <h2 id={silentId}>{t('hasnt_asked_heading')}</h2>

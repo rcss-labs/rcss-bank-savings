@@ -4,10 +4,13 @@ import type { DepositRequest } from '@/lib/api';
 import { formatMonthName, useFormat } from '@/lib/format';
 import { entries, sourceKey, useLanguage, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
-import { Button, type Column, DataList, LinkButton, Money, Notice, UserText } from '@/ui';
+import { Button, type Column, DataList, LinkButton, Money, UserText } from '@/ui';
 import { DeclineDialog } from './DeclineDialog';
 import { parentRequestsMessages } from './messages';
 import styles from './parent-requests.module.css';
+
+/** The day of the month of a YYYY-MM-DD date, read in UTC so the device time zone cannot move it. */
+const dayOfMonth = (isoDate: string) => new Date(isoDate).getUTCDate();
 
 type Props = {
   requests: DepositRequest[];
@@ -17,7 +20,7 @@ type Props = {
   /** Where Approve should return to afterwards; the overview when absent. */
   backTo?: string;
   /** Reload after a decline or when a request was found already handled. */
-  onChanged: () => void;
+  onChanged: (outcome: 'declined' | 'already_handled') => void;
 };
 
 /** The waiting requests with Approve (a link to the screen) and Decline (a dialog), shared by the overview and a plan. */
@@ -27,7 +30,6 @@ export function RequestRows({ requests, showWho, caption, backTo, onChanged }: P
   const format = useFormat();
   const { lang } = useLanguage();
   const [declining, setDeclining] = useState<DepositRequest | null>(null);
-  const [handled, setHandled] = useState(false);
 
   const columns: Column<DepositRequest>[] = [
     ...(showWho
@@ -70,7 +72,7 @@ export function RequestRows({ requests, showWho, caption, backTo, onChanged }: P
           {request.approve_by ? (
             <span className={styles.marker}>
               {t('approve_by', {
-                day: isolate(String(Number(request.approve_by.slice(8, 10)))),
+                day: isolate(String(dayOfMonth(request.approve_by))),
                 month: isolate(formatMonthName(request.approve_by, lang, false)),
               })}
             </span>
@@ -87,7 +89,6 @@ export function RequestRows({ requests, showWho, caption, backTo, onChanged }: P
 
   return (
     <>
-      {handled ? <Notice tone="info">{t('handled_notice')}</Notice> : null}
       <DataList
         caption={caption}
         columns={columns}
@@ -119,14 +120,7 @@ export function RequestRows({ requests, showWho, caption, backTo, onChanged }: P
           );
         }}
       />
-      <DeclineDialog
-        request={declining}
-        onClose={() => setDeclining(null)}
-        onChanged={(outcome) => {
-          setHandled(outcome === 'already_handled');
-          onChanged();
-        }}
-      />
+      <DeclineDialog request={declining} onClose={() => setDeclining(null)} onChanged={onChanged} />
     </>
   );
 }

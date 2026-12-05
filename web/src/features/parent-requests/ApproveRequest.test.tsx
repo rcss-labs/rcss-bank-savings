@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { FlashProvider } from '@/app/flash';
+import { FlashProvider, useFlash } from '@/app/flash';
 import { RouteParamsContext } from '@/app/params';
 import {
   depositResultFixture,
@@ -18,6 +18,10 @@ function Where() {
   return <output aria-label="where">{useLocation().pathname}</output>;
 }
 
+function FlashProbe() {
+  return <output aria-label="flash">{useFlash().flash?.message ?? ''}</output>;
+}
+
 const SLOW = { timeout: 3000 };
 const result = {
   ...depositResultFixture,
@@ -27,13 +31,20 @@ const result = {
 };
 
 const renderApprove = (
-  options: { requests?: unknown[]; approve?: MockReply; path?: string; lang?: 'en' | 'he' } = {},
+  options: {
+    requests?: unknown[];
+    approve?: MockReply;
+    decline?: MockReply;
+    path?: string;
+    lang?: 'en' | 'he';
+  } = {},
 ) =>
   renderScreen(
     <FlashProvider>
       <RouteParamsContext value={{ requestId: '11' }}>
         <ApproveRequest />
         <Where />
+        <FlashProbe />
       </RouteParamsContext>
     </FlashProvider>,
     {
@@ -44,6 +55,9 @@ const renderApprove = (
         'GET /api/v1/plans/7': { body: planFixture },
         'GET /api/v1/plans/7/summary': { body: summaryFixture },
         'GET /api/v1/users': { body: usersFixture },
+        'POST /api/v1/deposit-requests/11/decline': options.decline ?? {
+          body: { ...pendingRequest, status: 'declined' },
+        },
         'POST /api/v1/deposit-requests/11/approve': options.approve ?? { body: result },
       },
     },
@@ -53,10 +67,47 @@ const posts = (api: ReturnType<typeof renderApprove>['api']) =>
   api.calls.filter((call) => call.method === 'POST');
 
 describe('ApproveRequest', () => {
+  it('names the real target on the back link', async () => {
+    renderApprove();
+    expect(await screen.findByRole('link', { name: 'Back to the overview' })).toHaveAttribute(
+      'href',
+      '/parent',
+    );
+  });
+
+  it('names the plan when the parent came from it', async () => {
+    renderApprove({ path: '/parent/requests/11/approve?back=%2Fparent%2Fplans%2F7' });
+    expect(await screen.findByRole('link', { name: 'Back to the plan' })).toHaveAttribute(
+      'href',
+      '/parent/plans/7',
+    );
+  });
+
+  it('ignores a back target that only starts like the parent area', async () => {
+    renderApprove({ path: '/parent/requests/11/approve?back=%2Fparentx' });
+    expect(await screen.findByRole('link', { name: 'Back to the overview' })).toHaveAttribute(
+      'href',
+      '/parent',
+    );
+  });
+
+  it('declining an already handled request says so, not that it was declined', async () => {
+    const { user } = renderApprove({
+      approve: apiError(409, 'cap_exceeded'),
+      decline: apiError(409, 'request_not_pending'),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Decline' }, SLOW));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Decline' }));
+    await waitFor(() =>
+      expect(screen.getByLabelText('flash')).toHaveTextContent('This request was already handled.'),
+    );
+    expect(screen.getByLabelText('flash')).not.toHaveTextContent('declined');
+  });
+
   it.each(['en', 'he'] as const)('has one confirm and no inputs in %s', async (lang) => {
     renderApprove({ lang });
     await screen.findByRole('heading', { level: 1 });
-    await screen.findByRole('button', { name: lang === 'en' ? 'Approve' : 'אישור' });
+    await screen.findByRole('button', { name: lang === 'en' ? 'Approve' : 'אישור הבקשה' });
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
   });
 
@@ -102,7 +153,10 @@ describe('ApproveRequest', () => {
   it('request_not_pending says it was already handled', async () => {
     renderApprove({ approve: apiError(409, 'request_not_pending') });
     expect(await screen.findByText(/already handled/i, undefined, SLOW)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Back to the overview' })).toHaveAttribute('href', '/parent');
+    expect(screen.getAllByRole('link', { name: 'Back to the overview' }).at(-1)).toHaveAttribute(
+      'href',
+      '/parent',
+    );
   });
 
   it('says it was already handled when the request is not pending', async () => {

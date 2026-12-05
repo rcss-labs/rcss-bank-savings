@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Overview, OverviewKid } from '@/lib/api';
 import type { Message } from '@/lib/i18n';
@@ -35,6 +35,44 @@ const renderList = (
   });
 
 describe('OverviewRequests', () => {
+  it('focus lands on the heading after a decline', async () => {
+    let list = [pendingRequest, olderRequest];
+    const { user } = renderScreen(<OverviewRequests overview={{ kids: [kid({})] }} onChanged={() => {}} />, {
+      lang: 'en',
+      api: {
+        'GET /api/v1/deposit-requests': () => ({ body: list }),
+        'POST /api/v1/deposit-requests/11/decline': () => {
+          list = [olderRequest];
+          return { body: { ...pendingRequest, status: 'declined' } };
+        },
+      },
+    });
+    const buttons = await screen.findAllByRole('button', { name: /Decline the request of/ });
+    await user.click(buttons[1] as HTMLElement);
+    await user.click(await screen.findByRole('button', { name: 'Decline' }));
+    const heading = await screen.findByRole('heading', { name: 'Requests waiting (1)' });
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+
+  it('keeps the notice and focuses it when the last request is declined', async () => {
+    let list = [pendingRequest];
+    const { user } = renderScreen(<OverviewRequests overview={{ kids: [kid({})] }} onChanged={() => {}} />, {
+      lang: 'en',
+      api: {
+        'GET /api/v1/deposit-requests': () => ({ body: list }),
+        'POST /api/v1/deposit-requests/11/decline': () => {
+          list = [];
+          return { body: { ...pendingRequest, status: 'declined' } };
+        },
+      },
+    });
+    await user.click(await screen.findByRole('button', { name: /Decline the request of/ }));
+    await user.click(await screen.findByRole('button', { name: 'Decline' }));
+    const notice = await screen.findByText('The request is declined.');
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    await waitFor(() => expect(notice.closest('[tabindex]')).toHaveFocus());
+  });
+
   it('parity: every message has a Hebrew and an English value, and only the right script', () => {
     const hebrew = /[֐-׿]/;
     expect(Object.keys(parentRequestsMessages.he).sort()).toEqual(
@@ -49,7 +87,8 @@ describe('OverviewRequests', () => {
   });
 
   it('lists waiting requests oldest first with kid, plan, amount, note and age', async () => {
-    const { api } = renderList([olderRequest, pendingRequest, todayRequest]);
+    // The server lists newest first; the screen sorts oldest first.
+    const { api } = renderList([todayRequest, pendingRequest, olderRequest]);
     const table = await screen.findByRole('table');
     const rows = within(table).getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
@@ -123,6 +162,6 @@ describe('OverviewRequests', () => {
     const note = await screen.findByText('שלום <b>x</b>');
     expect(note.closest('bdi')).toHaveAttribute('dir', 'auto');
     expect(screen.getByText('דנה').closest('bdi')).toHaveAttribute('dir', 'auto');
-    expect(isolate('x')).toContain('x');
+    expect(screen.getByText('Bike').closest('bdi')).toHaveAttribute('dir', 'auto');
   });
 });
