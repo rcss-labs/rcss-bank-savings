@@ -6,6 +6,7 @@
   max-block-size: 100%;
   margin: 0;
   padding: 0;
+  overflow: hidden;
   border: 0;
   color: var(--color-text);
   background: var(--color-surface-raised);
@@ -19,8 +20,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  min-block-size: 100%;
+  block-size: 100%;
   padding: var(--space-4);
+}
+
+/* The only part that scrolls, so the head and the footer stay in view. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-block: auto;
 }
 
 .head {
@@ -44,7 +55,7 @@
 }
 
 .foot {
-  margin-block-start: auto;
+  flex: none;
   display: flex;
   gap: var(--space-3);
 }
@@ -58,16 +69,17 @@
     inline-size: 32rem;
     block-size: auto;
     max-block-size: calc(100vh - var(--space-8));
+    margin: auto;
     border-radius: var(--radius-lg);
     box-shadow: var(--elev-2);
   }
 
   .panel {
-    min-block-size: 0;
+    block-size: auto;
+    max-block-size: calc(100vh - var(--space-8));
   }
 
   .foot {
-    margin-block-start: 0;
     justify-content: flex-end;
   }
 

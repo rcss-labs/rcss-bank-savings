@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -45,5 +46,32 @@ describe('Dialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit goal' }));
     await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('puts the content in a scrolling body, apart from the head and the footer', async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit goal' }));
+    const body = screen.getByText('Body text').parentElement;
+    expect(body?.className).toMatch(/body/);
+    expect(body).not.toContainElement(screen.getByRole('button', { name: 'Save' }));
+    expect(body).not.toContainElement(screen.getByRole('heading', { name: 'Rename' }));
+  });
+
+  // Layout is not computed in jsdom, so the rules are read from the stylesheet.
+  describe('stylesheet', () => {
+    const css = readFileSync(`${import.meta.dirname}/Dialog.module.css`, 'utf8');
+    const wide = css.slice(css.indexOf('@media (min-width: 720px)'));
+    const rule = (source: string, selector: string) =>
+      new RegExp(`${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(source)?.[1] ?? '';
+
+    it('centres the panel from 720px', () => {
+      expect(rule(wide, '.dialog')).toMatch(/margin:\s*auto/);
+    });
+
+    it('makes the body the scroll container so the footer stays pinned on phones', () => {
+      expect(rule(css, '.body')).toMatch(/overflow-block:\s*auto|overflow-y:\s*auto/);
+      expect(rule(css, '.body')).toMatch(/min-block-size:\s*0/);
+      expect(rule(css, '.panel')).toMatch(/block-size:\s*100%/);
+    });
   });
 });

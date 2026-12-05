@@ -7,7 +7,7 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const STYLE_OPTIONS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   short: { day: 'numeric', month: 'numeric', year: 'numeric' },
   long: { day: 'numeric', month: 'long', year: 'numeric' },
-  month: { month: 'numeric', year: 'numeric' },
+  month: { month: '2-digit', year: 'numeric' },
 };
 
 /** A calendar date (YYYY-MM-DD) rendered in UTC so the device time zone can never move it by a day. */
@@ -25,7 +25,13 @@ export function formatDate(iso: string, lang: Lang, style: DateStyle = 'short'):
   ) {
     return iso;
   }
-  return new Intl.DateTimeFormat(LOCALE[lang], { ...STYLE_OPTIONS[style], timeZone: 'UTC' }).format(instant);
+  const format = new Intl.DateTimeFormat(LOCALE[lang], { ...STYLE_OPTIONS[style], timeZone: 'UTC' });
+  if (style !== 'month') return format.format(instant);
+  // he-IL ignores the 2-digit option for month and year ("3.2028"), so the month part is padded here.
+  return format
+    .formatToParts(instant)
+    .map((part) => (part.type === 'month' ? part.value.padStart(2, '0') : part.value))
+    .join('');
 }
 
 /** A moment in time (RFC 3339), shown in Israel time. */

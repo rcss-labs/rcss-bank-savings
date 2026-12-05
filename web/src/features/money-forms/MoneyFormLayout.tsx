@@ -44,9 +44,6 @@ export type MoneyFormLayoutProps = {
   errorTexts?: Partial<Record<string, string>>;
 };
 
-/** Failures where it is not certain whether the request was recorded. */
-const UNCERTAIN_CODES = new Set(['network', 'internal', 'unknown', 'request_in_progress']);
-
 /** The shared frame of every money form: heading, inputs, preview, error, and a confirm bar that is the form's last element. */
 export function MoneyFormLayout({
   title,
@@ -80,7 +77,7 @@ export function MoneyFormLayout({
   const showCommitError = commitError && commitError.code !== previewError?.code;
   const textOf = (error: ApiError) => errorTexts?.[error.code] ?? errorMessage(tErrors, error);
   const commitText = commitError
-    ? UNCERTAIN_CODES.has(commitError.code)
+    ? RETRYABLE_CODES.has(commitError.code)
       ? t('check_entries')
       : textOf(commitError)
     : '';

@@ -33,7 +33,10 @@ type InternalPreview<R> = PreviewState<R> & { forKey: string | null };
 
 export const DEFAULT_DEBOUNCE_MS = 300;
 
-/** Failures where the server says nothing about the rules, so the same attempt may simply be retried. */
+/**
+ * Failures where the server says nothing about the rules, so the same attempt may simply be retried;
+ * for a confirm, also those where it is not certain whether the request was recorded.
+ */
 export const RETRYABLE_CODES = new Set<string>(['network', 'request_in_progress', 'internal', 'unknown']);
 
 /**

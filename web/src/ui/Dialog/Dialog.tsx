@@ -83,7 +83,7 @@ export function Dialog({
               <CloseIcon />
             </button>
           </div>
-          {children}
+          <div className={styles.body}>{children}</div>
           {footer ? <div className={styles.foot}>{footer}</div> : null}
         </div>
       ) : null}

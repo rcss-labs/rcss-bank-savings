@@ -20,6 +20,11 @@ describe('formatDate', () => {
     expect(normalize(formatDate('2028-12-31', 'en', 'month'))).toBe('12/2028');
   });
 
+  it('month style zero-pads the month in both languages', () => {
+    expect(normalize(formatDate('2028-03-31', 'en', 'month'))).toBe('03/2028');
+    expect(normalize(formatDate('2028-03-31', 'he', 'month')).startsWith('03')).toBe(true);
+  });
+
   it('long style spells the month', () => {
     expect(normalize(formatDate('2026-12-04', 'en', 'long'))).toMatch(/December/);
   });
