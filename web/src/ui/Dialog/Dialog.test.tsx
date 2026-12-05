@@ -77,5 +77,13 @@ describe('Dialog', () => {
       expect(rule(css, '.body')).toMatch(/min-block-size:\s*0/);
       expect(rule(css, '.panel')).toMatch(/block-size:\s*100%/);
     });
+
+    it('keeps a footer confirm bar inside the panel', () => {
+      expect(css).toMatch(/\.dialog \.foot > div\s*\{[^}]*position:\s*static/);
+    });
+
+    it('caps the panel to the dynamic viewport', () => {
+      expect(rule(css, '.panel')).toMatch(/100dvh/);
+    });
   });
 });
