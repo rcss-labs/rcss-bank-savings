@@ -80,6 +80,7 @@ type KidAchievement struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	Icon        string         `json:"icon"`
+	Kind        string         `json:"kind"`
 	Earned      bool           `json:"earned"`
 	EarnedOn    *calendar.Date `json:"earned_on"`
 	Current     int64          `json:"current"`
@@ -328,7 +329,7 @@ func (v *RewardViews) achievements(ctx context.Context, q Querier, kidID int64, 
 		}
 		current, target := rewards.AchievementProgress(toRewardAchievement(achievement), plans, counts, today)
 		item := KidAchievement{ID: achievement.ID, Name: achievement.Name, Description: achievement.Description,
-			Icon: achievement.Icon, Earned: earned, Current: min(current, target), Target: target, Bonus: achievement.Bonus}
+			Icon: achievement.Icon, Kind: achievement.Kind, Earned: earned, Current: min(current, target), Target: target, Bonus: achievement.Bonus}
 		if earned {
 			item.EarnedOn, item.Current = &date, target
 		}

@@ -23,7 +23,14 @@ export function AchievementBadge({
   const t = useT(rewardMessages);
   const format = useFormat();
   const { earned } = achievement;
-  const showProgress = !earned && achievement.target > 0;
+  const showProgress = !earned && achievement.target > 0 && achievement.kind !== 'parent_awarded';
+  // Current and target are in the unit of the achievement's kind.
+  const amount = (value: number) =>
+    achievement.kind === 'interest_total'
+      ? format.money(value)
+      : achievement.kind === 'balance_multiple'
+        ? format.percent(value * 100)
+        : String(value);
   const showBonus = earned && achievement.bonus_agorot > 0;
   return (
     <div
@@ -61,7 +68,10 @@ export function AchievementBadge({
             <ProgressBar value={achievement.current} max={achievement.target} label={t('badge_progress')} />
             <div className={styles.progressLine}>
               <span>
-                {t('badge_progress_of', { current: achievement.current, target: achievement.target })}
+                {t('badge_progress_of', {
+                  current: amount(achievement.current),
+                  target: amount(achievement.target),
+                })}
               </span>
               <span className={styles.date}>
                 {Math.round((achievement.current / achievement.target) * 100)}%

@@ -9,6 +9,7 @@ const base: AchievementView = {
   name: 'Helped Grandpa',
   description: 'A whole Friday in the garden',
   icon: 'gift',
+  kind: 'goals_reached',
   earned: false,
   earned_on: null,
   current: 0,
@@ -69,5 +70,32 @@ describe('AchievementBadge', () => {
     const { container } = renderWithLang(<AchievementBadge achievement={base} size="small" />, 'he');
     expect(screen.getByText('עוד לא')).toBeTruthy();
     expect(container.firstElementChild?.className).toMatch(/small/);
+  });
+
+  it('formats progress by the achievement kind', () => {
+    const cases: [AchievementView['kind'], number, number, string | null][] = [
+      ['interest_total', 1250, 5000, '12.50'],
+      ['balance_multiple', 150, 200, '150% of 200%'],
+      ['plans_held_to_end', 1, 3, '1 of 3'],
+      ['goals_reached', 1, 3, '1 of 3'],
+      ['streak_completed', 1, 3, '1 of 3'],
+      ['challenges_completed', 2, 5, '2 of 5'],
+      ['parent_awarded', 0, 1, null],
+    ];
+    for (const [kind, current, target, shown] of cases) {
+      const { container, unmount } = renderWithLang(
+        <AchievementBadge achievement={{ ...base, kind, current, target }} />,
+        'en',
+      );
+      const line = (container.textContent ?? '').replace(/[\u00a0\u200e\u200f]/g, ' ');
+      if (shown === null) {
+        expect(screen.queryByRole('progressbar'), kind).toBeNull();
+      } else {
+        expect(line, kind).toContain(shown);
+        expect(screen.getByRole('progressbar'), kind).toBeTruthy();
+      }
+      if (kind === 'interest_total') expect(line).toContain('₪12.50 of ₪50.00');
+      unmount();
+    }
   });
 });

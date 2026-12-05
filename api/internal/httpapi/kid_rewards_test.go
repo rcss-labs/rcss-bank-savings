@@ -44,6 +44,7 @@ type kidRewardsOut struct {
 		ID       int64  `json:"id"`
 		Name     string `json:"name"`
 		Icon     string `json:"icon"`
+		Kind     string `json:"kind"`
 		Earned   bool   `json:"earned"`
 		EarnedOn string `json:"earned_on"`
 		Current  int64  `json:"current"`
@@ -189,6 +190,14 @@ func TestKidRewards_HiddenAchievementAbsentUntilEarned(t *testing.T) {
 	for _, a := range got.Achievements {
 		if a.ID == id && (!a.Earned || a.EarnedOn != "2026-06-15") {
 			t.Fatalf("achievement = %+v, want earned on 2026-06-15", a)
+		}
+		if a.ID == id && a.Kind != "parent_awarded" {
+			t.Fatalf("achievement kind = %q, want parent_awarded", a.Kind)
+		}
+	}
+	for _, a := range got.Achievements {
+		if a.Kind == "" {
+			t.Fatalf("achievement %d has no kind: %s", a.ID, raw)
 		}
 	}
 }
