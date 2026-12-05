@@ -42,6 +42,21 @@ type kidView struct {
 	activePlans []int64
 }
 
+// recapMonthFor is the recap an award earned in this evaluation lands in. While months close it is the
+// last month that has ended by today, not the one closing now: months that close in a catch-up (one by one,
+// from the interest job, or several at once) put what they earn in the recap of the newest month, so it is
+// not tucked away in the oldest. Outside a close it is the current month.
+func (v kidView) recapMonthFor(closing *calendar.Date) calendar.Date {
+	if closing == nil {
+		return calendar.MonthStart(v.Today)
+	}
+	lastEnded := calendar.AddMonthsClamped(calendar.MonthStart(v.Today), -1)
+	if lastEnded.Before(*closing) {
+		return *closing
+	}
+	return lastEnded
+}
+
 // EvaluateKid runs the engine for one kid in its own transaction and then pays what is due.
 func (e *RewardEngine) EvaluateKid(ctx context.Context, kidID int64) error {
 	err := e.store.InTx(ctx, func(tx *store.Store) error { return e.evaluate(ctx, tx.DB(), kidID) })

@@ -432,3 +432,16 @@ func TestMarkCompleted_HonoursTheEnginesGates(t *testing.T) {
 		})
 	}
 }
+
+// When several months close at once (catch-up), a challenge or achievement earned in that run belongs to
+// the recap of the last month closed, not the oldest one.
+func TestEngineChallenge_CatchUpAttributesTheAwardToTheLastClosedMonth(t *testing.T) {
+	w := newEngineWorld(t)
+	id := w.addChallenge(challengeSpec{kind: "deposit_total", starts: "2027-06-01", ends: "2027-08-31", amount: 5000, bonus: 500})
+	w.pocket(w.planID, "2027-06-10", 5000)
+	w.runOn("2027-09-16")
+	got := w.wantAwardCount(id, 1)
+	if got[0].RecapMonth != "2027-08-01" {
+		t.Fatalf("award = %+v, want recap month 2027-08-01 (the last month closed in the catch-up)", got[0])
+	}
+}
