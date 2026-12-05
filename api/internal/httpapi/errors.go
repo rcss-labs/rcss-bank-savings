@@ -38,6 +38,8 @@ const (
 	CodeAwardNotWaiting      = "award_not_waiting"
 	CodeAlreadyAwarded       = "already_awarded"
 	CodeStreakAmountTooLow   = "streak_amount_too_low"
+	CodeRequestNotPending    = "request_not_pending"
+	CodeRequestExceedsCap    = "request_exceeds_cap"
 	CodeInternal             = "internal"
 )
 

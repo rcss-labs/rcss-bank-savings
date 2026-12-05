@@ -17,6 +17,8 @@ var ErrFeatureDisabled = errors.New("this feature is switched off")
 const (
 	minForecastWindowMonths = 1
 	maxForecastWindowMonths = 12
+	minReminderStartDay     = 1
+	maxReminderStartDay     = 28
 )
 
 // Features are the reward switches; each one is on or off for the bank and for each kid.
@@ -28,6 +30,7 @@ type Features struct {
 	Simulator    bool `json:"simulator"`
 	Earnings     bool `json:"earnings"`
 	Recap        bool `json:"recap"`
+	Requests     bool `json:"requests"`
 }
 
 // BankRewardSettings is the bank-wide row: the switches, the default monthly bonus limit that
@@ -37,6 +40,7 @@ type BankRewardSettings struct {
 	DefaultMonthlyBonusLimit money.Agorot
 	ForecastWindowMonths     int
 	ForecastExtra            money.Agorot
+	ReminderStartDay         int // day of the month the reminders start, 1 to 28
 }
 
 // KidRewardSettings is one kid's own switches and monthly bonus limit.
@@ -53,6 +57,7 @@ type EffectiveRewards struct {
 	MonthlyBonusLimit    money.Agorot
 	ForecastWindowMonths int
 	ForecastExtra        money.Agorot
+	ReminderStartDay     int
 }
 
 // RewardSettings holds the reward switches and the monthly bonus limit a parent edits.
@@ -86,6 +91,7 @@ func (r *RewardSettings) Effective(ctx context.Context, q store.Querier, kidID i
 		MonthlyBonusLimit:    limit,
 		ForecastWindowMonths: bank.ForecastWindowMonths,
 		ForecastExtra:        money.Agorot(bank.ForecastExtraAgorot),
+		ReminderStartDay:     bank.ReminderStartDay,
 	}, nil
 }
 
@@ -133,13 +139,17 @@ func (r *RewardSettings) SaveBank(ctx context.Context, actor Principal, in BankR
 	if in.ForecastExtra <= 0 || in.ForecastExtra > money.MaxAmount {
 		return ErrInvalidInput{"forecast extra must be a whole amount from 1 up to the maximum amount"}
 	}
+	if in.ReminderStartDay < minReminderStartDay || in.ReminderStartDay > maxReminderStartDay {
+		return ErrInvalidInput{"reminder start day must be from 1 to 28"}
+	}
 	return r.store.InTx(ctx, func(tx *store.Store) error {
 		if err := store.UpdateBankRewardRow(ctx, tx.DB(), bankRowOf(in)); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx.Tx(), actor.UserID, "reward_settings.update_bank", "reward_settings", 0,
 			map[string]any{"features": in.Features, "default_monthly_bonus_limit_agorot": int64(in.DefaultMonthlyBonusLimit),
-				"forecast_window_months": in.ForecastWindowMonths, "forecast_extra_agorot": int64(in.ForecastExtra)})
+				"forecast_window_months": in.ForecastWindowMonths, "forecast_extra_agorot": int64(in.ForecastExtra),
+				"reminder_start_day": in.ReminderStartDay})
 	})
 }
 
@@ -172,7 +182,7 @@ func validateRewardLimit(limit money.Agorot) error {
 }
 
 func allFeatures(on bool) Features {
-	return Features{Streaks: on, Challenges: on, Achievements: on, Forecast: on, Simulator: on, Earnings: on, Recap: on}
+	return Features{Streaks: on, Challenges: on, Achievements: on, Forecast: on, Simulator: on, Earnings: on, Recap: on, Requests: on}
 }
 
 func andFeatures(a, b Features) Features {
@@ -180,17 +190,19 @@ func andFeatures(a, b Features) Features {
 		Streaks: a.Streaks && b.Streaks, Challenges: a.Challenges && b.Challenges,
 		Achievements: a.Achievements && b.Achievements, Forecast: a.Forecast && b.Forecast,
 		Simulator: a.Simulator && b.Simulator, Earnings: a.Earnings && b.Earnings, Recap: a.Recap && b.Recap,
+		Requests: a.Requests && b.Requests,
 	}
 }
 
 func featuresOf(row store.RewardSettingsRow) Features {
 	return Features{Streaks: row.Streaks, Challenges: row.Challenges, Achievements: row.Achievements,
-		Forecast: row.Forecast, Simulator: row.Simulator, Earnings: row.Earnings, Recap: row.Recap}
+		Forecast: row.Forecast, Simulator: row.Simulator, Earnings: row.Earnings, Recap: row.Recap, Requests: row.Requests}
 }
 
 func bankSettingsOf(row store.RewardSettingsRow) BankRewardSettings {
 	return BankRewardSettings{Features: featuresOf(row), DefaultMonthlyBonusLimit: money.Agorot(row.MonthlyBonusLimitAgorot),
-		ForecastWindowMonths: row.ForecastWindowMonths, ForecastExtra: money.Agorot(row.ForecastExtraAgorot)}
+		ForecastWindowMonths: row.ForecastWindowMonths, ForecastExtra: money.Agorot(row.ForecastExtraAgorot),
+		ReminderStartDay: row.ReminderStartDay}
 }
 
 func kidSettingsOf(row store.RewardSettingsRow) KidRewardSettings {
@@ -199,13 +211,13 @@ func kidSettingsOf(row store.RewardSettingsRow) KidRewardSettings {
 
 func bankRowOf(in BankRewardSettings) store.RewardSettingsRow {
 	return store.RewardSettingsRow{Streaks: in.Streaks, Challenges: in.Challenges, Achievements: in.Achievements,
-		Forecast: in.Forecast, Simulator: in.Simulator, Earnings: in.Earnings, Recap: in.Recap,
+		Forecast: in.Forecast, Simulator: in.Simulator, Earnings: in.Earnings, Recap: in.Recap, Requests: in.Requests,
 		MonthlyBonusLimitAgorot: int64(in.DefaultMonthlyBonusLimit), ForecastWindowMonths: in.ForecastWindowMonths,
-		ForecastExtraAgorot: int64(in.ForecastExtra)}
+		ForecastExtraAgorot: int64(in.ForecastExtra), ReminderStartDay: in.ReminderStartDay}
 }
 
 func kidRowOf(in KidRewardSettings) store.RewardSettingsRow {
 	return store.RewardSettingsRow{KidID: in.KidID, Streaks: in.Streaks, Challenges: in.Challenges,
 		Achievements: in.Achievements, Forecast: in.Forecast, Simulator: in.Simulator, Earnings: in.Earnings,
-		Recap: in.Recap, MonthlyBonusLimitAgorot: int64(in.MonthlyBonusLimit)}
+		Recap: in.Recap, Requests: in.Requests, MonthlyBonusLimitAgorot: int64(in.MonthlyBonusLimit)}
 }

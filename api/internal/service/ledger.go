@@ -191,6 +191,19 @@ func checkNote(note string) error {
 }
 
 func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) (DepositResult, error) {
+	return l.DepositWith(ctx, actor, in, DepositHooks{})
+}
+
+// DepositHooks run inside the deposit's transaction. Either may be nil. A hook error fails and
+// rolls back the whole deposit.
+type DepositHooks struct {
+	AfterLock   func(tx *store.Store, plan Plan) error              // plan row locked and settled; before any check
+	AfterInsert func(tx *store.Store, plan Plan, entry Entry) error // entry and audit row written; never on a dry run
+}
+
+// DepositWith is Deposit with hooks that take part in the deposit's transaction. AfterChange still
+// fires once, after commit, and never on a dry run.
+func (l *Ledger) DepositWith(ctx context.Context, actor Principal, in DepositInput, hooks DepositHooks) (DepositResult, error) {
 	if err := checkNote(in.Note); err != nil {
 		return DepositResult{}, err
 	}
@@ -209,6 +222,11 @@ func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) 
 		}
 		if plan, err = l.settle(ctx, tx, plan); err != nil {
 			return err
+		}
+		if hooks.AfterLock != nil {
+			if err := hooks.AfterLock(tx, plan); err != nil {
+				return err
+			}
 		}
 		if plan.Status != "active" {
 			return ErrPlanNotActive
@@ -246,6 +264,11 @@ func (l *Ledger) Deposit(ctx context.Context, actor Principal, in DepositInput) 
 			})
 			if err != nil {
 				return err
+			}
+			if hooks.AfterInsert != nil {
+				if err := hooks.AfterInsert(tx, plan, entry); err != nil {
+					return err
+				}
 			}
 			changedKid = plan.KidID
 		}
