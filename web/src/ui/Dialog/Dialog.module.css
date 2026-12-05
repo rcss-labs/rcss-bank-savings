@@ -67,7 +67,7 @@
 @media (min-width: 720px) {
   .dialog {
     inline-size: 32rem;
-    block-size: auto;
+    block-size: fit-content;
     max-block-size: calc(100vh - var(--space-8));
     margin: auto;
     border-radius: var(--radius-lg);

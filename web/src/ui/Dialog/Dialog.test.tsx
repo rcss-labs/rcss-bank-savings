@@ -68,6 +68,10 @@ describe('Dialog', () => {
       expect(rule(wide, '.dialog')).toMatch(/margin:\s*auto/);
     });
 
+    it('sizes the desktop panel to its content from 720px', () => {
+      expect(rule(wide, '.dialog')).toMatch(/block-size:\s*fit-content/);
+    });
+
     it('makes the body the scroll container so the footer stays pinned on phones', () => {
       expect(rule(css, '.body')).toMatch(/overflow-block:\s*auto|overflow-y:\s*auto/);
       expect(rule(css, '.body')).toMatch(/min-block-size:\s*0/);
