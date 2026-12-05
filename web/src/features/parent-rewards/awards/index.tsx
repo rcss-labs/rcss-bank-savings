@@ -128,7 +128,7 @@ export default function AwardsTab({ onChanged }: { onChanged(): void }) {
   const waitingActions = (award: Award) => (
     <>
       <Button onClick={() => openDecision('approve', award)}>{t('action_approve')}</Button>
-      <Button variant="danger" onClick={() => openDecision('decline', award)}>
+      <Button variant="secondary" onClick={() => openDecision('decline', award)}>
         {t('action_decline')}
       </Button>
     </>

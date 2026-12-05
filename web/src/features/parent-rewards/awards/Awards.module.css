@@ -1,10 +1,13 @@
 .sections {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-6);
+  min-inline-size: 0;
 }
 
 .section {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-3);
   min-inline-size: 0;
 }
@@ -14,13 +17,14 @@
 }
 
 .stack {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-1);
-  justify-items: start;
 }
 
 .strong {
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-strong);
 }
 
 .muted {
@@ -30,14 +34,19 @@
 }
 
 .dialogForm {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
+  min-inline-size: 0;
 }
 
 .inlineLink {
   display: inline-flex;
   align-items: center;
   min-block-size: var(--target-min);
+  min-inline-size: var(--target-min);
+  margin-block: -0.625rem;
+  overflow-wrap: break-word;
   color: var(--color-accent);
 }
 
