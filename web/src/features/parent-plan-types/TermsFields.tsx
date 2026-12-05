@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { Terms, WithdrawalRule } from '@/lib/api';
-import { parseMoney, parsePercentToBP } from '@/lib/format';
+import { amountText, parseMoney, parsePercentToBP } from '@/lib/format';
 import {
   terms as termsCatalog,
   termsHintKey,
@@ -78,6 +78,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
           <PercentInput
             value={parsePercentToBP(draft.bonus_rate_bp)}
             parse={parsePercentToBP}
+            toText={amountText}
             onChange={(_, raw) => set('bonus_rate_bp', raw)}
             disabled={locked('bonus_rate_bp')}
           />
@@ -95,6 +96,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
           <PercentInput
             value={parsePercentToBP(draft.base_rate_bp)}
             parse={parsePercentToBP}
+            toText={amountText}
             onChange={(_, raw) => set('base_rate_bp', raw)}
             disabled={locked('base_rate_bp')}
           />
@@ -121,6 +123,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
             <MoneyInput
               value={parseMoney(draft.monthly_cap_agorot)}
               parse={parseMoney}
+              toText={amountText}
               onChange={(_, raw) => set('monthly_cap_agorot', raw)}
               disabled={locked('monthly_cap_agorot') || draft.monthly_cap_none}
             />
@@ -143,6 +146,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
             <MoneyInput
               value={parseMoney(draft.total_cap_agorot)}
               parse={parseMoney}
+              toText={amountText}
               onChange={(_, raw) => set('total_cap_agorot', raw)}
               disabled={locked('total_cap_agorot') || draft.total_cap_none}
             />
@@ -190,6 +194,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
         <PercentInput
           value={parsePercentToBP(draft.tax_rate_bp)}
           parse={parsePercentToBP}
+          toText={amountText}
           onChange={(_, raw) => set('tax_rate_bp', raw)}
           disabled={locked('tax_rate_bp')}
         />

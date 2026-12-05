@@ -1,2 +1,2 @@
 export { matchPath } from './match';
-export { Link, RouterProvider, Routes, useLocation, useNavigate, useSearchParam } from './router';
+export { RouterProvider, useLocation, useNavigate, useSearchParam } from './router';

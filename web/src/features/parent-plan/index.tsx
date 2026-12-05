@@ -20,7 +20,8 @@ import {
   updatePlan,
 } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
-import { type Formatter, parseMoney, useFormat } from '@/lib/format';
+import { orderEntries } from '@/lib/entries/entryOrder';
+import { amountText, type Formatter, parseMoney, useFormat } from '@/lib/format';
 import {
   common,
   entries as entriesCatalog,
@@ -33,6 +34,7 @@ import {
   useLanguage,
   useT,
 } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import {
   Button,
   Card,
@@ -54,7 +56,6 @@ import {
   UserText,
 } from '@/ui';
 import NotFound from '../not-found';
-import { orderEntries } from './entryOrder';
 import { parentPlanMessages } from './messages';
 import styles from './ParentPlan.module.css';
 
@@ -139,16 +140,17 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
   return (
     <Page
       title={plan.name}
+      titleIsUserText
       back={
         kid
-          ? { to: paths.parentKid(plan.kid_id), label: t('back_kid', { name: kidName }) }
+          ? { to: paths.parentKid(plan.kid_id), label: t('back_kid', { name: isolate(kidName) }) }
           : { to: paths.parentOverview(), label: t('back_overview') }
       }
     >
       <div className={styles.tags}>
         {kid ? (
           <AppLink to={paths.parentKid(plan.kid_id)} className={styles.kidLink}>
-            {t('kid_link', { name: kidName })}
+            {t('kid_link', { name: isolate(kidName) })}
           </AppLink>
         ) : null}
         <Tag tone={STATUS_TONE[plan.status]}>{t(`status_${plan.status}`)}</Tag>
@@ -456,7 +458,12 @@ function RenameForm({
             label={t('field_goal_amount')}
             {...(submitted && amountMissing ? { error: t('goal_amount_required') } : {})}
           >
-            <MoneyInput value={goalAmount} onChange={(value) => setGoalAmount(value)} parse={parseMoney} />
+            <MoneyInput
+              value={goalAmount}
+              onChange={(value) => setGoalAmount(value)}
+              parse={parseMoney}
+              toText={amountText}
+            />
           </Field>
         </>
       ) : null}

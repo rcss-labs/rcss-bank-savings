@@ -8,6 +8,7 @@ import { parentPlanMessages } from '@/features/parent-plan/messages';
 import { planTypesMessages } from '@/features/parent-plan-types/messages';
 import { securityMessages } from '@/features/parent-security/messages';
 import { errors } from '@/lib/i18n/errors';
+import { isolate } from '@/lib/i18n/isolate';
 import { terms } from '@/lib/i18n/terms';
 import { expectNormalizedText, expectPageBasics, kidIdOf, signInQuietly } from '../helpers/app';
 import { shortDate } from '../helpers/checks';
@@ -113,7 +114,7 @@ test('creates a plan type and stops offering it', async ({ page, accounts, phone
 
   await page.goto('/parent/plan-types');
   await page
-    .getByRole('button', { name: list('stop_offering_named', { name: typeName }), exact: true })
+    .getByRole('button', { name: list('stop_offering_named', { name: isolate(typeName) }), exact: true })
     .click();
   await page
     .getByRole('dialog')
@@ -121,7 +122,7 @@ test('creates a plan type and stops offering it', async ({ page, accounts, phone
     .click();
   await expect(card).toContainText(list('not_offered'));
   await expect(
-    page.getByRole('button', { name: list('offer_again_named', { name: typeName }), exact: true }),
+    page.getByRole('button', { name: list('offer_again_named', { name: isolate(typeName) }), exact: true }),
   ).toBeVisible();
 
   await page.goto('/parent/open-plan');
@@ -231,7 +232,9 @@ test("edits a plan type's description and rate and sees the change in the list",
 
   await page.goto('/parent/plan-types');
   await expectNormalizedText(row(), '3.5%');
-  await page.getByRole('link', { name: list('edit_named', { name: typeName }), exact: true }).click();
+  await page
+    .getByRole('link', { name: list('edit_named', { name: isolate(typeName) }), exact: true })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/parent/plan-types/${typeId}$`));
   await page
     .getByRole('textbox', { name: list('description_label'), exact: true })

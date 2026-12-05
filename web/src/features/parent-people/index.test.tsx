@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Lang, Policy, User } from '@/lib/api';
 import { DIR, translate } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_PARENT } from '@/test/render';
 import { peopleMessages } from './messages';
@@ -243,7 +244,7 @@ describe('the people screen', () => {
     });
     await loaded();
     await user.click(within(rowOf(parentsTable(), 'Yuval')).getByRole('button', { name: 'Deactivate' }));
-    const dialog = screen.getByRole('dialog', { name: 'Deactivate Yuval?' });
+    const dialog = screen.getByRole('dialog', { name: `Deactivate ${isolate('Yuval')}?` });
     await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'At least one active parent must remain.',
@@ -256,7 +257,7 @@ describe('the people screen', () => {
     });
     await loaded();
     await user.click(within(rowOf(parentsTable(), 'Yuval')).getByRole('button', { name: 'Deactivate' }));
-    const dialog = screen.getByRole('dialog', { name: 'Deactivate Yuval?' });
+    const dialog = screen.getByRole('dialog', { name: `Deactivate ${isolate('Yuval')}?` });
     expect(api.calls.some((call) => call.method === 'PATCH')).toBe(false);
 
     await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
@@ -271,11 +272,11 @@ describe('the people screen', () => {
     });
     await loaded();
     await user.click(within(rowOf(kidsTable(), 'Noa')).getByRole('button', { name: 'Reset password' }));
-    const dialog = screen.getByRole('dialog', { name: 'Reset password for Noa' });
+    const dialog = screen.getByRole('dialog', { name: `Reset password for ${isolate('Noa')}` });
     await user.type(within(dialog).getByLabelText('Temporary password'), 'river-Lamp-5521');
     await user.click(within(dialog).getByRole('button', { name: 'Reset password' }));
 
-    expect(await screen.findByText(/Noa's password was reset/)).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(`${isolate('Noa')}'s password was reset`))).toBeInTheDocument();
     expect(api.calls.find((call) => call.method === 'POST')?.body).toEqual({ password: 'river-Lamp-5521' });
   });
 
@@ -293,19 +294,19 @@ describe('the people screen', () => {
 
     // A browser moves focus into a modal dialog when it opens; jsdom does not, so do it here.
     await user.click(resetNoa);
-    const opened = screen.getByRole('dialog', { name: 'Reset password for Noa' });
+    const opened = screen.getByRole('dialog', { name: `Reset password for ${isolate('Noa')}` });
     await user.click(within(opened).getByLabelText('Temporary password'));
     await user.keyboard('{Escape}');
     expect(resetNoa).toHaveFocus();
 
     await user.click(resetNoa);
-    const dialog = screen.getByRole('dialog', { name: 'Reset password for Noa' });
+    const dialog = screen.getByRole('dialog', { name: `Reset password for ${isolate('Noa')}` });
     await user.click(within(dialog).getByLabelText('Temporary password'));
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(resetNoa).toHaveFocus();
 
     await user.click(resetNoa);
-    const reopened = screen.getByRole('dialog', { name: 'Reset password for Noa' });
+    const reopened = screen.getByRole('dialog', { name: `Reset password for ${isolate('Noa')}` });
     await user.click(within(reopened).getByLabelText('Temporary password'));
     await user.type(within(reopened).getByLabelText('Temporary password'), 'river-Lamp-5521');
     await user.click(within(reopened).getByRole('button', { name: 'Reset password' }));

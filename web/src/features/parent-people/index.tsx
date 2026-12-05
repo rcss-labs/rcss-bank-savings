@@ -6,6 +6,7 @@ import { useMe, useSession } from '@/app/session';
 import { listPolicies, listUsers, type Policy, type Role, type User } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import {
   Button,
   type Column,
@@ -198,7 +199,7 @@ export default function ParentPeople() {
             policy={resetPolicy}
             closeLabel={t('close')}
             onClose={close}
-            onReset={() => finish(t('reset_done', { name: target.display_name }))}
+            onReset={() => finish(t('reset_done', { name: isolate(target.display_name) }))}
           />
         ) : null}
         {target ? (

@@ -4,6 +4,7 @@ import { listPlanTypes, type PlanType, updatePlanType } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
 import { type Formatter, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, type Translator, terms as termsCatalog, useT } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import {
   Button,
   type Column,
@@ -187,14 +188,14 @@ export function PlanTypesList() {
               <LinkButton
                 variant="secondary"
                 to={paths.parentPlanType(type.id)}
-                aria-label={t('edit_named', { name: type.name })}
+                aria-label={t('edit_named', { name: isolate(type.name) })}
               >
                 {t('edit')}
               </LinkButton>
               <Button
                 variant="secondary"
                 aria-label={t(type.offered ? 'stop_offering_named' : 'offer_again_named', {
-                  name: type.name,
+                  name: isolate(type.name),
                 })}
                 onClick={() => setConfirming(type)}
               >
@@ -209,7 +210,9 @@ export function PlanTypesList() {
         open={confirming !== null}
         onClose={closeDialog}
         title={
-          confirming ? t(confirming.offered ? 'stop_title' : 'offer_title', { name: confirming.name }) : ''
+          confirming
+            ? t(confirming.offered ? 'stop_title' : 'offer_title', { name: isolate(confirming.name) })
+            : ''
         }
         closeLabel={t('close')}
         footer={

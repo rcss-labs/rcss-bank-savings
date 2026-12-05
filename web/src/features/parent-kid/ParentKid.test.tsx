@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Home, Lang, Plan, Policy, User } from '@/lib/api';
 import { formatDate, formatMoney, formatPercentBP } from '@/lib/format';
 import { DIR, errors, translate } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_PARENT } from '@/test/render';
 import { parentKidMessages } from './messages';
@@ -171,7 +172,7 @@ describe('parent kid screen', () => {
     expect(bike).toHaveAttribute('href', '/parent/plans/7');
     expect(screen.getByRole('link', { name: "Grandma's gift" })).toHaveAttribute('href', '/parent/plans/8');
     expect(pageText()).toContain(formatMoney(31260, 'en'));
-    expect(screen.getByRole('link', { name: 'Open a plan for Noa' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: `Open a plan for ${isolate('Noa')}` })).toHaveAttribute(
       'href',
       '/parent/open-plan?kid=2',
     );
@@ -241,12 +242,25 @@ describe('parent kid screen', () => {
     expect(patches(api)).toHaveLength(0);
   });
 
+  it('isolates a Hebrew name inside an English sentence, in the heading and in the dialog', async () => {
+    const hebrewKid = { ...kid, display_name: 'נועה' };
+    const { user } = renderKid({ users: [parent, hebrewKid] });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'נועה' });
+    expect(heading).not.toHaveAttribute('dir');
+    expect(heading.querySelector('bdi')).toHaveAttribute('dir', 'auto');
+
+    await user.click(screen.getByRole('button', { name: 'Deactivate account' }));
+    expect(
+      screen.getByRole('dialog', { name: `Deactivate the account of ${isolate('נועה')}?` }),
+    ).toBeInTheDocument();
+  });
+
   it('deactivating asks for confirmation and then sends active: false', async () => {
     const { api, user } = renderKid();
     await loaded();
     await user.click(screen.getByRole('button', { name: 'Deactivate account' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Deactivate the account of Noa?' });
+    const dialog = screen.getByRole('dialog', { name: `Deactivate the account of ${isolate('Noa')}?` });
     expect(dialog).toHaveTextContent('will no longer be able to sign in');
     expect(dialog).toHaveTextContent('keep earning');
     expect(patches(api)).toHaveLength(0);
@@ -262,7 +276,7 @@ describe('parent kid screen', () => {
     api.set('POST /api/v1/users/2/password', apiError(400, 'password_policy_failed', { rules: ['lower'] }));
     await user.click(screen.getByRole('button', { name: 'Reset password' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Reset the password of Noa' });
+    const dialog = screen.getByRole('dialog', { name: `Reset the password of ${isolate('Noa')}` });
     expect(dialog).toHaveTextContent(tErr('en', 'rule_min_length', { count: 8 }));
     expect(dialog).toHaveTextContent(tErr('en', 'rule_lower'));
     expect(dialog).not.toHaveTextContent('At least 12 characters'); // the parents' policy
@@ -285,14 +299,14 @@ describe('parent kid screen', () => {
     await loaded();
     api.set('POST /api/v1/users/2/password', { status: 204 });
     await user.click(screen.getByRole('button', { name: 'Reset password' }));
-    const dialog = screen.getByRole('dialog', { name: 'Reset the password of Noa' });
+    const dialog = screen.getByRole('dialog', { name: `Reset the password of ${isolate('Noa')}` });
     expect(dialog).toHaveTextContent('will have to choose their own password at the next sign-in');
 
     await user.type(within(dialog).getByLabelText('New temporary password'), 'kite-moon');
     await user.click(within(dialog).getByRole('button', { name: 'Reset the password' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await screen.findByText(t('en', 'reset_done', { name: 'Noa' }))).toBeInTheDocument();
+    expect(await screen.findByText(t('en', 'reset_done', { name: isolate('Noa') }))).toBeInTheDocument();
     const post = api.calls.find((c) => c.method === 'POST');
     expect(post?.body).toEqual({ password: 'kite-moon' });
   });

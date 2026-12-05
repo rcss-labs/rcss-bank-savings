@@ -18,6 +18,7 @@ function Harness({ onChange }: { onChange: (value: number | null, raw: string) =
       aria-label="Amount"
       value={value}
       parse={parse}
+      toText={toText}
       onChange={(next, raw) => {
         onChange(next, raw);
         setValue(next);
@@ -25,6 +26,10 @@ function Harness({ onChange }: { onChange: (value: number | null, raw: string) =
     />
   );
 }
+
+// Stand-in for lib/format amountText: 4000 -> "40.00".
+const toText = (minorUnits: number) =>
+  `${Math.trunc(minorUnits / 100)}.${String(minorUnits % 100).padStart(2, '0')}`;
 
 describe('MoneyInput', () => {
   it('reports parsed agorot and keeps what was typed', async () => {
@@ -38,19 +43,19 @@ describe('MoneyInput', () => {
 
   it('reports null for text the parser refuses', async () => {
     const onChange = vi.fn();
-    render(<MoneyInput aria-label="Amount" value={null} parse={parse} onChange={onChange} />);
+    render(<MoneyInput aria-label="Amount" value={null} parse={parse} toText={toText} onChange={onChange} />);
     await userEvent.type(screen.getByLabelText('Amount'), 'abc');
     expect(onChange).toHaveBeenLastCalledWith(null, 'abc');
   });
 
   it('has a decimal keyboard hint and a shekel adornment', () => {
-    render(<MoneyInput aria-label="Amount" value={null} parse={parse} onChange={() => {}} />);
+    render(<MoneyInput aria-label="Amount" value={null} parse={parse} toText={toText} onChange={() => {}} />);
     expect(screen.getByLabelText('Amount')).toHaveAttribute('inputmode', 'decimal');
     expect(screen.getByText('₪')).toBeInTheDocument();
   });
 
   it('shows an amount supplied from outside', () => {
-    render(<MoneyInput aria-label="Amount" value={4000} parse={parse} onChange={() => {}} />);
+    render(<MoneyInput aria-label="Amount" value={4000} parse={parse} toText={toText} onChange={() => {}} />);
     expect(screen.getByLabelText('Amount')).toHaveValue('40.00');
   });
 });

@@ -10,6 +10,7 @@ import { common } from '@/lib/i18n/common';
 import { isolate } from '@/lib/i18n/isolate';
 import { useNavigate } from '@/lib/router';
 import { ErrorState, LoadingState, Money, Page, UserText } from '@/ui';
+import NotFound from '../not-found';
 import { NoteField } from './fields';
 import { MoneyFormLayout, PlanLoader } from './MoneyFormLayout';
 import { moneyFormMessages } from './messages';
@@ -58,16 +59,7 @@ function EntryLoader(props: {
     );
   }
   const target = loaded.data.find((entry) => entry.id === props.entryId);
-  if (!target) {
-    return (
-      <Page
-        title={t('reverse_title')}
-        back={{ to: paths.parentPlan(props.plan.id), label: t('back_to_plan') }}
-      >
-        <ErrorState title={t('reverse_entry_missing')} />
-      </Page>
-    );
-  }
+  if (!target) return <NotFound />;
   return <ReversalFormBody {...props} target={target} planEntries={loaded.data} />;
 }
 

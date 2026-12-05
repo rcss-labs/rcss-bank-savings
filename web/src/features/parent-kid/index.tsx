@@ -16,8 +16,9 @@ import {
   updateUser,
 } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
-import { type Formatter, parseMoney, useFormat } from '@/lib/format';
+import { amountText, type Formatter, parseMoney, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, type Lang, policyRuleMessage, useT } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import {
   Button,
   Card,
@@ -118,16 +119,17 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
   return (
     <Page
       title={kid.display_name}
+      titleIsUserText
       back={{ to: paths.parentOverview(), label: t('back') }}
       actions={
         <LinkButton to={paths.parentOpenPlan(kid.id)} variant="secondary">
-          {t('open_plan', { name: kid.display_name })}
+          {t('open_plan', { name: isolate(kid.display_name) })}
         </LinkButton>
       }
     >
       {resetDone ? (
         <Notice tone="success" className={styles.notice}>
-          {t('reset_done', { name: kid.display_name })}
+          {t('reset_done', { name: isolate(kid.display_name) })}
         </Notice>
       ) : null}
       <div className={styles.tags}>
@@ -185,7 +187,7 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
             </Button>
           </div>
           <h2 className={styles.cardTitle}>{t('password_title')}</h2>
-          <p className={styles.muted}>{t('password_hint', { name: kid.display_name })}</p>
+          <p className={styles.muted}>{t('password_hint', { name: isolate(kid.display_name) })}</p>
           <div className={styles.actionRow}>
             <Button
               variant="secondary"
@@ -203,7 +205,7 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
       <Dialog
         open={confirmingActive}
         onClose={closeConfirm}
-        title={t(kid.active ? 'deactivate_title' : 'reactivate_title', { name: kid.display_name })}
+        title={t(kid.active ? 'deactivate_title' : 'reactivate_title', { name: isolate(kid.display_name) })}
         closeLabel={t('close')}
         footer={
           <ConfirmBar>
@@ -225,7 +227,7 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
             {errorMessage(tErrors, toggleActive.error)}
           </Notice>
         ) : null}
-        <p>{t(kid.active ? 'deactivate_body' : 'reactivate_body', { name: kid.display_name })}</p>
+        <p>{t(kid.active ? 'deactivate_body' : 'reactivate_body', { name: isolate(kid.display_name) })}</p>
       </Dialog>
 
       <ResetDialog
@@ -410,14 +412,24 @@ function SettingsForm({ kid, onSaved }: { kid: User; onSaved: (kid: User) => voi
           hint={t('field_pocket_money_hint')}
           {...(submitted && pocketError ? { error: pocketError } : {})}
         >
-          <MoneyInput value={values.pocket} parse={parseMoney} onChange={(pocket) => edit({ pocket })} />
+          <MoneyInput
+            value={values.pocket}
+            parse={parseMoney}
+            toText={amountText}
+            onChange={(pocket) => edit({ pocket })}
+          />
         </Field>
         <Field
           label={t('field_min_saving')}
           hint={t('field_min_saving_hint')}
           {...(submitted && minimumError ? { error: minimumError } : {})}
         >
-          <MoneyInput value={values.minimum} parse={parseMoney} onChange={(minimum) => edit({ minimum })} />
+          <MoneyInput
+            value={values.minimum}
+            parse={parseMoney}
+            toText={amountText}
+            onChange={(minimum) => edit({ minimum })}
+          />
         </Field>
         <div>
           <Button type="submit" pending={save.pending} disabled={unchanged}>
@@ -477,7 +489,7 @@ function ResetDialog({
     <Dialog
       open={open}
       onClose={close}
-      title={t('reset_title', { name: kid.display_name })}
+      title={t('reset_title', { name: isolate(kid.display_name) })}
       closeLabel={t('close')}
       footer={
         <ConfirmBar>
@@ -492,7 +504,7 @@ function ResetDialog({
     >
       <form id={formId} className={styles.form} onSubmit={submit} noValidate>
         {failure ? <Notice tone="error">{errorMessage(tErrors, failure)}</Notice> : null}
-        <p>{t('reset_note', { name: kid.display_name })}</p>
+        <p>{t('reset_note', { name: isolate(kid.display_name) })}</p>
         <Field label={t('reset_field')} {...(missing ? { error: t('reset_required') } : {})}>
           <TextInput
             className={styles.temporary}

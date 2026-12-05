@@ -1,37 +1,9 @@
+import { SERVER_ERROR_CODES } from '../api/errors';
 import type { PolicyRule } from '../api/types';
 import { defineMessages, type Translator } from './messages';
 
 /** Every code the web app translates: the API's codes plus the two the client adds itself. */
-export const API_ERROR_CODES = [
-  'invalid_input',
-  'invalid_credentials',
-  'account_locked',
-  'password_change_required',
-  'password_policy_failed',
-  'password_unchanged',
-  'unauthenticated',
-  'forbidden',
-  'not_found',
-  'conflict',
-  'username_taken',
-  'cannot_deactivate_self',
-  'last_parent',
-  'plan_not_active',
-  'plan_locked',
-  'source_not_accepted',
-  'cap_exceeded',
-  'date_out_of_window',
-  'negative_balance',
-  'nothing_to_roll_over',
-  'not_reversible',
-  'already_reversed',
-  'plan_type_not_offered',
-  'idempotency_key_reused',
-  'request_in_progress',
-  'internal',
-  'network',
-  'unknown',
-] as const;
+export const API_ERROR_CODES = [...SERVER_ERROR_CODES, 'network', 'unknown'] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
 

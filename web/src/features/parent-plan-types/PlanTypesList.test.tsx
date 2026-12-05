@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { PlanType } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { isolate } from '@/lib/i18n/isolate';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_PARENT } from '@/test/render';
 import { planTypesMessages } from './messages';
@@ -105,7 +106,7 @@ describe.each(['phone', 'desktop'] as const)('plan types list (%s)', (viewport) 
       'href',
       '/parent/plan-types/new',
     );
-    expect(screen.getByRole('link', { name: 'Edit: Goal saver' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: `Edit: ${isolate('Goal saver')}` })).toHaveAttribute(
       'href',
       '/parent/plan-types/1',
     );
@@ -118,8 +119,12 @@ describe('plan types list', () => {
     await loaded();
     expect(screen.getAllByText('Offered')).toHaveLength(1);
     expect(screen.getAllByText('Not offered')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Stop offering: Goal saver' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Offer again: Long-term saver' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: `Stop offering: ${isolate('Goal saver')}` }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: `Offer again: ${isolate('Long-term saver')}` }),
+    ).toBeInTheDocument();
   });
 
   it('stop offering asks first and then sends offered: false', async () => {
@@ -127,7 +132,7 @@ describe('plan types list', () => {
     api.set('PATCH /api/v1/plan-types/1', { body: { ...goalSaver, offered: false } });
     await loaded();
 
-    await user.click(screen.getByRole('button', { name: 'Stop offering: Goal saver' }));
+    await user.click(screen.getByRole('button', { name: `Stop offering: ${isolate('Goal saver')}` }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Plans that are already open are not affected/)).toBeInTheDocument();
     expect(api.calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
@@ -146,7 +151,7 @@ describe('plan types list', () => {
   it('cancelling the confirmation sends nothing', async () => {
     const { api, user } = renderList();
     await loaded();
-    await user.click(screen.getByRole('button', { name: 'Stop offering: Goal saver' }));
+    await user.click(screen.getByRole('button', { name: `Stop offering: ${isolate('Goal saver')}` }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     expect(api.calls.filter((call) => call.method === 'PATCH')).toHaveLength(0);
   });
@@ -155,7 +160,7 @@ describe('plan types list', () => {
     const { api, user } = renderList();
     api.set('PATCH /api/v1/plan-types/2', { body: { ...longTerm, offered: true } });
     await loaded();
-    await user.click(screen.getByRole('button', { name: 'Offer again: Long-term saver' }));
+    await user.click(screen.getByRole('button', { name: `Offer again: ${isolate('Long-term saver')}` }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/not affected/)).toBeInTheDocument();
     api.set('GET /api/v1/plan-types', { body: [goalSaver, { ...longTerm, offered: true }] });
@@ -168,7 +173,7 @@ describe('plan types list', () => {
     const { api, user } = renderList();
     api.set('PATCH /api/v1/plan-types/1', apiError(500, 'internal'));
     await loaded();
-    await user.click(screen.getByRole('button', { name: 'Stop offering: Goal saver' }));
+    await user.click(screen.getByRole('button', { name: `Stop offering: ${isolate('Goal saver')}` }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Stop offering' }));
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument();

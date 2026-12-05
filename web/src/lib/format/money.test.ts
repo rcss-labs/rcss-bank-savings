@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalize } from '@/test/normalize';
-import { formatMoney, parseMoney } from './money';
+import { amountText, formatMoney, parseMoney } from './money';
 
 describe('formatMoney', () => {
   it('formats Hebrew with the shekel sign and two decimals', () => {
@@ -73,5 +73,28 @@ describe('parseMoney', () => {
   ];
   it.each(invalid)('refuses %j', (raw) => {
     expect(parseMoney(raw)).toBeNull();
+  });
+});
+
+describe('amountText', () => {
+  it.each([
+    [0, '0.00'],
+    [5, '0.05'],
+    [10, '0.10'],
+    [99, '0.99'],
+    [100, '1.00'],
+    [41260, '412.60'],
+    [10_000_000_000, '100000000.00'],
+    [Number.MAX_SAFE_INTEGER, '90071992547409.91'],
+    [-5, '-0.05'],
+    [-41260, '-412.60'],
+  ])('writes %i agorot as %s', (agorot, text) => {
+    expect(amountText(agorot)).toBe(text);
+  });
+
+  it('round-trips through parseMoney', () => {
+    for (const agorot of [0, 1, 7, 100, 12345, 10_000_000_000]) {
+      expect(parseMoney(amountText(agorot))).toBe(agorot);
+    }
   });
 });

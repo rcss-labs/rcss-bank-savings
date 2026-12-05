@@ -97,7 +97,6 @@ export const moneyFormMessages = defineMessages({
     reverse_confirm: 'אישור ביטול',
     reverse_done: 'הרשומה בוטלה.',
     reverse_negative_balance: 'הכסף מהרשומה הזו כבר שימש, ולכן ביטולה יוריד את היתרה מתחת לאפס.',
-    reverse_entry_missing: 'הרשומה לא נמצאה בתוכנית הזו.',
   },
   en: {
     back_to_plan: 'Back to the plan',
@@ -205,7 +204,6 @@ export const moneyFormMessages = defineMessages({
     reverse_done: 'The entry was reversed.',
     reverse_negative_balance:
       'The money from this entry has already been used, so reversing it would take the balance below zero.',
-    reverse_entry_missing: 'This entry was not found in the plan.',
   },
 });
 

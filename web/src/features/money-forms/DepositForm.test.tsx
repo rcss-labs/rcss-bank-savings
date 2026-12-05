@@ -48,6 +48,12 @@ describe('DepositForm', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the not-found page, without a retry, when the plan does not exist', async () => {
+    renderForm({ api: { 'GET /api/v1/plans/7': apiError(404, 'not_found') } });
+    expect(await screen.findByRole('heading', { level: 1, name: "We can't find that" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
   it('offers only the sources the plan accepts', async () => {
     renderForm({ plan: { accepts_external: false } });
     const group = await screen.findByRole('radiogroup', { name: 'Source' });

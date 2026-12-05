@@ -15,6 +15,7 @@ import {
   Page,
   UserText,
 } from '@/ui';
+import NotFound from '../not-found';
 import styles from './MoneyFormLayout.module.css';
 import { moneyFormMessages } from './messages';
 import { PreviewPanel, type PreviewRow } from './PreviewPanel';
@@ -42,9 +43,6 @@ export type MoneyFormLayoutProps = {
   /** Words for particular error codes in place of the catalog's, where the form can say more. */
   errorTexts?: Partial<Record<string, string>>;
 };
-
-/** Failures where it is not certain whether the request was recorded. */
-const UNCERTAIN_CODES = new Set(['network', 'internal', 'unknown', 'request_in_progress']);
 
 /** The shared frame of every money form: heading, inputs, preview, error, and a confirm bar that is the form's last element. */
 export function MoneyFormLayout({
@@ -79,7 +77,7 @@ export function MoneyFormLayout({
   const showCommitError = commitError && commitError.code !== previewError?.code;
   const textOf = (error: ApiError) => errorTexts?.[error.code] ?? errorMessage(tErrors, error);
   const commitText = commitError
-    ? UNCERTAIN_CODES.has(commitError.code)
+    ? RETRYABLE_CODES.has(commitError.code)
       ? t('check_entries')
       : textOf(commitError)
     : '';
@@ -161,6 +159,7 @@ export function PlanLoader({
   if (loaded.status === 'ready' && loaded.data) {
     return <>{children(loaded.data.plan, loaded.data.summary, loaded.data.kidName)}</>;
   }
+  if (loaded.status === 'error' && loaded.error?.code === 'not_found') return <NotFound />;
   return (
     <Page title={title}>
       {loaded.status === 'error' && loaded.error ? (
