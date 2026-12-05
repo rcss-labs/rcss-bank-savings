@@ -120,4 +120,13 @@ describe('StreakProgress', () => {
       'Month 3: still to go',
     ]);
   });
+
+  it('compact drops the bonus line but keeps the marks and the sentence', () => {
+    renderWithLang(<StreakProgress streak={{ ...streak, completions: 1 }} compact />, 'en');
+    const card = screen.getByRole('article');
+    expect(text(card)).toContain('2 of 3 months at ₪30.00 or more.');
+    expect(screen.getByText('Month 3: this month, not there yet')).toBeTruthy();
+    expect(text(card)).not.toContain('A full streak pays');
+    expect(text(card)).not.toContain('Completed once');
+  });
 });
