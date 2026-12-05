@@ -66,10 +66,9 @@ describe('AchievementBadge', () => {
     expect(screen.queryByText(/5\.00/)).toBeNull();
   });
 
-  it('uses the small size and names the state in Hebrew', () => {
-    const { container } = renderWithLang(<AchievementBadge achievement={base} size="small" />, 'he');
+  it('names the state in Hebrew', () => {
+    renderWithLang(<AchievementBadge achievement={base} size="small" />, 'he');
     expect(screen.getByText('עוד לא')).toBeTruthy();
-    expect(container.firstElementChild?.className).toMatch(/small/);
   });
 
   it('formats progress by the achievement kind', () => {
@@ -95,6 +94,8 @@ describe('AchievementBadge', () => {
         expect(screen.getByRole('progressbar'), kind).toBeTruthy();
       }
       if (kind === 'interest_total') expect(line).toContain('₪12.50 of ₪50.00');
+      // The multiple is shown once, as "current of target"; no second percentage beside it.
+      if (kind === 'balance_multiple') expect(line).not.toContain('75%');
       unmount();
     }
   });

@@ -108,6 +108,12 @@ export function StreakMarksKey() {
         {t('key_now')}
       </span>
       <span>
+        <span className={`${styles.mark} ${styles.now} ${styles.full} ${styles.keyMark}`} aria-hidden="true">
+          <Tick />
+        </span>
+        {t('key_now_counts')}
+      </span>
+      <span>
         <span className={`${styles.mark} ${styles.todo} ${styles.keyMark}`} aria-hidden="true" />
         {t('key_todo')}
       </span>

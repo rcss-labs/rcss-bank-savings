@@ -73,9 +73,11 @@ export function AchievementBadge({
                   target: amount(achievement.target),
                 })}
               </span>
-              <span className={styles.date}>
-                {Math.round((achievement.current / achievement.target) * 100)}%
-              </span>
+              {achievement.kind !== 'balance_multiple' && (
+                <span className={styles.date}>
+                  {format.percent(Math.round((achievement.current / achievement.target) * 10000))}
+                </span>
+              )}
             </div>
           </div>
         )}

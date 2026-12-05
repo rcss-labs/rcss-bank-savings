@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { StreakView } from '@/lib/api/types';
 import { renderWithLang } from '@/test/render';
-import { StreakProgress } from './StreakProgress';
+import { StreakMarksKey, StreakProgress } from './StreakProgress';
 
 const streak: StreakView = {
   rule_id: 1,
@@ -46,6 +46,28 @@ describe('StreakProgress', () => {
     expect(screen.getByText('Month 3: this month, already counts')).toBeTruthy();
   });
 
+  it('says the month already counts in Hebrew, with a tick on its mark', () => {
+    renderWithLang(
+      <StreakProgress streak={{ ...streak, month_so_far_agorot: 3000, needed_agorot: 0 }} />,
+      'he',
+    );
+    expect(screen.getByText('החודש הזה כבר נספר.')).toBeTruthy();
+    const mark = screen.getByText('חודש 3: החודש הנוכחי, כבר נספר').closest('li');
+    expect(mark?.querySelector('svg')).not.toBeNull();
+  });
+
+  it('the key names all four kinds of mark in words', () => {
+    renderWithLang(<StreakMarksKey />, 'en');
+    for (const label of [
+      'A month that counted',
+      'This month so far',
+      'This month, already counts',
+      'Still to go',
+    ]) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+  });
+
   it('asks for the full amount when the run is 0', () => {
     renderWithLang(
       <StreakProgress streak={{ ...streak, run: 0, month_so_far_agorot: 0, needed_agorot: 3000 }} />,
@@ -85,8 +107,8 @@ describe('StreakProgress', () => {
       'Month 2: counted',
       'Month 3: this month, not there yet',
     ]);
-    // Counted and still-to-go also differ in shape, not only in colour.
-    expect(items[0]?.className).not.toBe(items[2]?.className);
+    // A counted month carries a tick; this month and a month to go do not.
+    expect(items.map((item) => item.querySelector('svg') !== null)).toEqual([true, true, false]);
   });
 
   it('marks months still to go', () => {
