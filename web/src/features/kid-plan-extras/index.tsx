@@ -26,7 +26,7 @@ export default function KidPlanExtras({ plan, summary }: SlotProps['kid-plan-ext
   return (
     <div className={styles.extras}>
       <div className={styles.pair}>
-        <EarningsCard plan={plan} state={earnings} />
+        <EarningsCard plan={plan} summary={summary} state={earnings} />
         <ForecastCard plan={plan} state={forecast} />
       </div>
       {simulatorReady ? (

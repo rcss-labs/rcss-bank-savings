@@ -9,6 +9,7 @@ export function addMonthsClamped(iso: string, months: number): string {
   return `${targetYear}-${pad(targetMonth + 1)}-${pad(Math.min(day, lastDay))}`;
 }
 
+// Mirrors simulationMonthsLeft in api/internal/service/insights.go; keep the two in step.
 export const MAX_SIMULATION_MONTHS = 600;
 
 /** Whole months from `today` to `maturesOn`, at least 1: the longest run the simulator will use (as the server counts it). */

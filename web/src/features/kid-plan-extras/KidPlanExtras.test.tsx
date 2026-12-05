@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Earnings, Forecast, Lang, Plan, PlanSummary, Simulation } from '@/lib/api';
 import { formatDate, formatMoney, formatPercentBP } from '@/lib/format';
@@ -119,23 +119,33 @@ const depositOf = (request: MockRequest) =>
   Number(new URLSearchParams(request.query).get('monthly_deposit_agorot'));
 
 function renderExtras(
-  options: { lang?: Lang; viewport?: 'phone' | 'desktop'; plan?: Partial<Plan>; replies?: Replies } = {},
+  options: {
+    lang?: Lang;
+    viewport?: 'phone' | 'desktop';
+    plan?: Partial<Plan>;
+    summary?: Partial<PlanSummary>;
+    replies?: Replies;
+  } = {},
 ) {
   const shownPlan = { ...plan, ...options.plan };
   const replies = options.replies ?? {};
-  return renderScreen(<KidPlanExtras plan={shownPlan} summary={{ ...summary, status: shownPlan.status }} />, {
-    me: TEST_KID,
-    lang: options.lang ?? 'en',
-    viewport: options.viewport ?? 'desktop',
-    api: {
-      'GET /api/v1/plans/7/forecast': replies.forecast ?? { body: forecast },
-      'GET /api/v1/plans/7/simulation':
-        replies.simulation ?? ((request) => ({ body: simulationFor(depositOf(request)) })),
-      'GET /api/v1/kids/2/earnings': replies.earnings ?? { body: earnings },
+  return renderScreen(
+    <KidPlanExtras plan={shownPlan} summary={{ ...summary, status: shownPlan.status, ...options.summary }} />,
+    {
+      me: TEST_KID,
+      lang: options.lang ?? 'en',
+      viewport: options.viewport ?? 'desktop',
+      api: {
+        'GET /api/v1/plans/7/forecast': replies.forecast ?? { body: forecast },
+        'GET /api/v1/plans/7/simulation':
+          replies.simulation ?? ((request) => ({ body: simulationFor(depositOf(request)) })),
+        'GET /api/v1/kids/2/earnings': replies.earnings ?? { body: earnings },
+      },
     },
-  });
+  );
 }
 
+const figureOf = (term: string) => normalize(screen.getByText(term).nextElementSibling?.textContent ?? '');
 const text = () => normalize(document.body.textContent ?? '').replace(/\s+/g, ' ');
 const money = (agorot: number, lang: Lang) => normalize(formatMoney(agorot, lang)).replace(/\s+/g, ' ');
 const date = (iso: string, lang: Lang) => formatDate(iso, lang);
@@ -155,13 +165,51 @@ describe('EarningsCard', () => {
       expect(body).toContain(money(590, lang));
       expect(body).toContain(planExtrasMessages[lang].earnings_on_interest as string);
       expect(body).not.toContain(money(999, lang));
+      // The single plan-2 figure is replaced, never repeated.
+      expect(body).not.toContain(planExtrasMessages[lang].earnings_interest_only as string);
     },
   );
 
-  it('is absent when the feature is off', async () => {
-    renderExtras({ replies: { earnings: apiError(409, 'feature_disabled') } });
-    await heading('What if?');
-    expect(screen.queryByRole('heading', { name: 'Your money worked for you' })).toBeNull();
+  it('speaks in the first person in Hebrew', async () => {
+    renderExtras({ lang: 'he' });
+    await heading('הכסף שלי עבד בשבילי');
+  });
+
+  it('adds a bonuses row only when the plan earned bonuses', async () => {
+    renderExtras({
+      replies: {
+        earnings: {
+          body: { ...earnings, plans: [{ ...(earnings.plans[0] as object), bonuses_total: 700 }] },
+        },
+      },
+    });
+    await heading('Your money worked for you');
+    expect(figureOf('Bonuses')).toBe(money(700, 'en'));
+  });
+
+  it('has no bonuses row without bonuses', async () => {
+    renderExtras();
+    await heading('Your money worked for you');
+    expect(text()).not.toContain('Bonuses');
+  });
+
+  it.each([
+    ['is off', apiError(409, 'feature_disabled')],
+    ['failed', apiError(500, 'internal')],
+  ] as const)('shows the single plan figure when the feature %s', async (_name, reply) => {
+    renderExtras({ summary: { interest_earned_agorot: 4321 }, replies: { earnings: reply } });
+    await heading('Your money worked for you');
+    await waitFor(() => expect(screen.queryByText('Interest earned')).not.toBeNull());
+    expect(figureOf('Interest earned')).toBe(money(4321, 'en'));
+    expect(text()).not.toContain('Interest this month');
+    expect(text().split(money(4321, 'en'))).toHaveLength(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('never repeats a figure when the feature is on', async () => {
+    renderExtras({ summary: { interest_earned_agorot: 5060 } });
+    await heading('Your money worked for you');
+    expect(text().split(money(5060, 'en')).length - 1).toBe(1);
   });
 
   it('is absent when the plan earned no interest', async () => {
@@ -207,13 +255,12 @@ describe('ForecastCard', () => {
       [1, 'he', 'בערך ביום'],
     ];
     for (const [days, lang, phrase] of cases) {
-      const view = renderExtras({
+      renderExtras({
         lang,
         replies: { forecast: { body: { ...forecast, days_sooner: days } } },
       });
       await waitFor(() => expect(text()).toContain(phrase));
-      document.body.replaceChildren();
-      view.api.calls.length = 0;
+      cleanup();
     }
   });
 
@@ -426,7 +473,8 @@ describe('Simulator', () => {
         }),
       },
     });
-    expect(await screen.findByText("The plan's deposit limit stops deposits here.")).toBeTruthy();
+    const note = await screen.findByText("The plan's deposit limit stops deposits here.");
+    expect(note.closest('[role="status"]')).not.toBeNull();
   });
 
   it('does not mention the cap when it does not bind', async () => {
@@ -448,6 +496,51 @@ describe('Simulator', () => {
     document.body.replaceChildren();
     renderExtras({ replies: { forecast: { body: { ...forecast, average_monthly_deposit: 1000 } } } });
     expect(((await depositSlider()) as HTMLInputElement).max).toBe('500');
+  });
+
+  it('keeps what is typed above the most, sends the most and says so', async () => {
+    const { api, user } = renderExtras();
+    const slider = (await depositSlider()) as HTMLInputElement;
+    const field = screen.getByRole('textbox', { name: 'Monthly deposit, exact amount' }) as HTMLInputElement;
+    await screen.findByText(/You would have/);
+    await user.clear(field);
+    await user.type(field, '900.56');
+    expect(field.value).toBe('900.56');
+    expect(slider.value).toBe('800');
+    expect(screen.getByText(/The most is .*800\.00.* a month/)).toBeTruthy();
+    await waitFor(() => expect(depositOf(simulationCalls(api.calls).at(-1) as MockRequest)).toBe(80000), {
+      timeout: 1500,
+    });
+    // Leaving the field shows the value that is really used.
+    await user.tab();
+    expect(field.value).toBe('800.00');
+    expect(screen.queryByText(/The most is/)).toBeNull();
+  });
+
+  it('keeps the months typed above the most, sends the most and says so', async () => {
+    const { api, user } = renderExtras();
+    const slider = (await monthsSlider()) as HTMLInputElement;
+    const field = screen.getByRole('spinbutton', {
+      name: 'Time in months, exact number',
+    }) as HTMLInputElement;
+    await screen.findByText(/You would have/);
+    await user.clear(field);
+    await user.type(field, '40');
+    expect(field.value).toBe('40');
+    expect(slider.value).toBe('6');
+    expect(screen.getByText(/The most is 6 months/)).toBeTruthy();
+    expect(new URLSearchParams(simulationCalls(api.calls).at(-1)?.query).get('months')).toBe('6');
+    await user.tab();
+    expect(field.value).toBe('6');
+    expect(screen.queryByText(/The most is/)).toBeNull();
+  });
+
+  it('labels the end of the deposit slider with the highest value it can reach', async () => {
+    renderExtras({ plan: { monthly_cap_agorot: 15050 } });
+    const slider = (await depositSlider()) as HTMLInputElement;
+    expect(slider.max).toBe('150');
+    expect(text()).toContain(money(15000, 'en'));
+    expect(text()).not.toContain(money(15050, 'en'));
   });
 
   it('says it is only a what-if', async () => {
@@ -491,7 +584,9 @@ describe('the slot', () => {
     });
     await heading('What if?');
     expect(screen.queryByRole('heading', { name: 'Goal forecast' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Your money worked for you' })).toBeNull();
+    // With the earnings feature off only the plan's single figure remains.
+    await screen.findByText('Interest earned');
+    expect(screen.queryByText('Interest this month')).toBeNull();
     // Without a forecast the simulator starts at 0.
     expect(((await screen.findByRole('slider', { name: 'Monthly deposit' })) as HTMLInputElement).value).toBe(
       '0',
@@ -499,9 +594,9 @@ describe('the slot', () => {
   });
 
   it('shows an error for one card and keeps the others', async () => {
-    renderExtras({ replies: { earnings: apiError(500, 'internal') } });
+    renderExtras({ replies: { forecast: apiError(500, 'internal') } });
     await heading('What if?');
-    await heading('Goal forecast');
+    await heading('Your money worked for you');
     expect(await screen.findByText(planExtrasMessages.en.load_failed as string)).toBeTruthy();
   });
 

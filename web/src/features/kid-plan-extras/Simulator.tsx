@@ -41,13 +41,16 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
   const ids = { deposit: useId(), months: useId() };
 
   const depositMax = depositMaxAgorot(plan, averageAgorot);
-  const [deposit, setDeposit] = useState(() => clamp(averageAgorot, 0, depositMax));
+  // What the field holds may exceed the most; the request and the slider use the clamped value.
+  const [depositTyped, setDepositTyped] = useState(() => clamp(averageAgorot, 0, depositMax));
+  const deposit = clamp(depositTyped, 0, depositMax);
+  const depositSliderMax = Math.floor(depositMax / DEPOSIT_STEP_AGOROT) * DEPOSIT_STEP_AGOROT;
   const [months, setMonths] = useState(() => wholeMonthsLeft(summary.today, plan.matures_on));
   const [monthsDraft, setMonthsDraft] = useState<string | null>(null);
   const [result, setResult] = useState<Simulation | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
-  const haveResult = useRef(false);
+  const attempted = useRef(false);
 
   const monthsMax = result?.max_months ?? wholeMonthsLeft(summary.today, plan.matures_on);
   const monthsUsed = Math.min(months, monthsMax);
@@ -58,10 +61,10 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
     setLoading(true);
     const timer = setTimeout(
       () => {
+        attempted.current = true;
         getSimulation(plan.id, deposit, monthsUsed, controller.signal).then(
           (answer) => {
             if (controller.signal.aborted) return;
-            haveResult.current = true;
             setResult(answer);
             setError(null);
             setLoading(false);
@@ -73,7 +76,7 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
           },
         );
       },
-      haveResult.current ? DEBOUNCE_MS : 0,
+      attempted.current ? DEBOUNCE_MS : 0,
     );
     return () => {
       clearTimeout(timer);
@@ -85,6 +88,8 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
 
   if (error?.code === 'feature_disabled') return null;
 
+  const depositOver = depositTyped > depositMax;
+  const monthsOver = months > monthsMax;
   const depositText = t('sim_deposit_value', { amount: isolate(f.money(deposit)) });
   const monthsText = t('sim_months_value', {
     months: f.months(monthsUsed),
@@ -114,26 +119,31 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
               type="range"
               className={styles.slider}
               min={0}
-              max={depositMax / 100}
+              max={depositSliderMax / 100}
               step={DEPOSIT_STEP_SHEKELS}
               value={deposit / 100}
               aria-valuetext={depositText}
-              onChange={(event) =>
-                setDeposit(clamp(Math.round(Number(event.target.value) * 100), 0, depositMax))
-              }
+              onChange={(event) => setDepositTyped(Math.round(Number(event.target.value) * 100))}
             />
             <MoneyInput
               aria-label={t('sim_deposit_exact')}
-              value={deposit}
+              value={depositTyped}
               parse={parseDeposit}
+              aria-describedby={depositOver ? `${ids.deposit}-most` : undefined}
               onChange={(value) => {
-                if (value !== null) setDeposit(clamp(value, 0, depositMax));
+                if (value !== null) setDepositTyped(value);
               }}
+              onBlur={() => setDepositTyped(deposit)}
             />
           </div>
+          {depositOver ? (
+            <p id={`${ids.deposit}-most`} className={styles.most}>
+              {t('sim_deposit_most', { max: isolate(f.money(depositMax)) })}
+            </p>
+          ) : null}
           <div className={styles.ends}>
             <span>{f.money(0)}</span>
-            <span>{f.money(depositMax)}</span>
+            <span>{f.money(depositSliderMax)}</span>
           </div>
         </div>
 
@@ -173,13 +183,20 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
               onChange={(event) => {
                 setMonthsDraft(event.target.value);
                 const typed = Number(event.target.value);
-                if (event.target.value !== '' && Number.isInteger(typed) && typed >= 1) {
-                  setMonths(Math.min(typed, monthsMax));
-                }
+                if (event.target.value !== '' && Number.isInteger(typed) && typed >= 1) setMonths(typed);
               }}
-              onBlur={() => setMonthsDraft(null)}
+              onBlur={() => {
+                setMonthsDraft(null);
+                setMonths(monthsUsed);
+              }}
+              aria-describedby={monthsOver ? `${ids.months}-most` : undefined}
             />
           </div>
+          {monthsOver ? (
+            <p id={`${ids.months}-most`} className={styles.most}>
+              {t('sim_months_most', { max: f.months(monthsMax) })}
+            </p>
+          ) : null}
           <div className={styles.ends}>
             <span>{f.months(1)}</span>
             <span>{f.months(monthsMax)}</span>
@@ -200,6 +217,8 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
             projection={result.points}
             goal={plan.goal_amount_agorot ?? undefined}
             maturesOn={plan.matures_on}
+            legend={{ projection: t('sim_legend') }}
+            description={t('sim_chart_description')}
           />
           <div className={`${styles.result} ${loading ? styles.stale : ''}`} aria-busy={loading}>
             <p className={styles.resultMain}>
@@ -219,8 +238,8 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
                 })}
               </p>
             ) : null}
-            {result.limited_by_cap ? <p className={styles.text}>{t('sim_capped')}</p> : null}
           </div>
+          {result.limited_by_cap ? <Notice tone="info">{t('sim_capped')}</Notice> : null}
         </>
       ) : error ? null : (
         <LoadingState label={t('loading')} />
