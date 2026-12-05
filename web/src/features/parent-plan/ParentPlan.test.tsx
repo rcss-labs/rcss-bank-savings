@@ -44,6 +44,7 @@ const summary: PlanSummary = {
   deposits_total_agorot: 26000,
   profit_agorot: 5260,
   interest_earned_agorot: 5060,
+  bonuses_earned_agorot: 0,
   current_rate_bp: 7959,
   net_if_ended_today_agorot: 30754,
   earliest_deposit_date: '2026-12-01',
@@ -203,6 +204,19 @@ describe('parent plan', () => {
       expect(link).toHaveAttribute('href', '/parent/kids/2');
     }
     expect(screen.getByRole('slider')).toBeInTheDocument();
+  });
+
+  it('shows bonuses as their own line, and no line without bonuses', async () => {
+    renderPlan({ summary: { interest_earned_agorot: 5060, bonuses_earned_agorot: 700 } });
+    await loaded();
+    expect(pageText()).toContain(squash(`Interest earned${formatMoney(5060, 'en')}`));
+    expect(pageText()).toContain(squash(`Bonuses earned${formatMoney(700, 'en')}`));
+  });
+
+  it('has no bonuses line when there are no bonuses', async () => {
+    renderPlan();
+    await loaded();
+    expect(pageText()).not.toContain('Bonuses earned');
   });
 
   it('shows no caps block when the plan has none', async () => {

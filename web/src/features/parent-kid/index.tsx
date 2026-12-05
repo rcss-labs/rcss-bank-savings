@@ -155,6 +155,17 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
             tone="plain"
           />
         </div>
+        {home.total_bonuses_earned > 0 ? (
+          <div className={styles.stat}>
+            <span className={styles.label}>{t('bonuses_earned')}</span>
+            <Money
+              className={styles.figure}
+              agorot={home.total_bonuses_earned}
+              format={f.money}
+              tone="plain"
+            />
+          </div>
+        ) : null}
       </Card>
 
       <section className={styles.section} aria-labelledby="kid-plans">

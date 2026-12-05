@@ -164,6 +164,9 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
             <Stat label={t('deposits_total')} agorot={summary.deposits_total_agorot} f={f} />
             <Stat label={t('profit')} agorot={summary.profit_agorot} f={f} />
             <Stat label={t('interest_earned')} agorot={summary.interest_earned_agorot} f={f} />
+            {summary.bonuses_earned_agorot > 0 ? (
+              <Stat label={t('bonuses_earned')} agorot={summary.bonuses_earned_agorot} f={f} />
+            ) : null}
             {plan.status !== 'closed' ? (
               <Stat label={t('net_if_ended')} agorot={summary.net_if_ended_today_agorot} f={f} />
             ) : null}

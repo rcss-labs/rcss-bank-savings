@@ -42,6 +42,7 @@ const summary: PlanSummary = {
   deposits_total_agorot: 26000,
   profit_agorot: 5260,
   interest_earned_agorot: 5060,
+  bonuses_earned_agorot: 0,
   current_rate_bp: 7959,
   net_if_ended_today_agorot: 30754,
   earliest_deposit_date: '2026-12-01',
@@ -204,6 +205,31 @@ describe('EarningsCard', () => {
     expect(text()).not.toContain('Interest this month');
     expect(text().split(money(4321, 'en'))).toHaveLength(2);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows bonuses beside the interest figure when the feature is off', async () => {
+    renderExtras({
+      summary: { interest_earned_agorot: 4321, bonuses_earned_agorot: 600 },
+      replies: { earnings: apiError(409, 'feature_disabled') },
+    });
+    await heading('Your money worked for you');
+    expect(figureOf('Interest earned')).toBe(money(4321, 'en'));
+    expect(figureOf('Bonuses')).toBe(money(600, 'en'));
+  });
+
+  it('is shown when the plan earned bonuses but no interest', async () => {
+    renderExtras({
+      replies: {
+        earnings: {
+          body: {
+            ...earnings,
+            plans: [{ ...earnings.plans[0], interest_total: 0, interest_this_month: 0, bonuses_total: 800 }],
+          },
+        },
+      },
+    });
+    await heading('Your money worked for you');
+    expect(figureOf('Bonuses')).toBe(money(800, 'en'));
   });
 
   it('never repeats a figure when the feature is on', async () => {

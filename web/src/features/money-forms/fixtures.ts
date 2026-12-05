@@ -34,6 +34,7 @@ export const summaryFixture: PlanSummary = {
   deposits_total_agorot: 90000,
   profit_agorot: 10000,
   interest_earned_agorot: 10000,
+  bonuses_earned_agorot: 0,
   current_rate_bp: 600,
   net_if_ended_today_agorot: 97500,
   earliest_deposit_date: '2026-12-01',
