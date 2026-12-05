@@ -244,6 +244,24 @@ func TestApprove_CapUsedUpSinceTheRequest_StaysPending(t *testing.T) {
 	}
 }
 
+// waitUntilBlockedBy polls until some backend waits on a lock held by the given backend, or fails after 10 seconds.
+func (w depositWorld) waitUntilBlockedBy(holderPID int) {
+	w.api.T.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var blocked bool
+		if err := w.api.DB.QueryRow(`SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))`,
+			holderPID).Scan(&blocked); err != nil {
+			w.api.T.Fatal(err)
+		}
+		if blocked {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	w.api.T.Fatalf("no backend became blocked by pid %d within 10s", holderPID)
+}
+
 func TestApprove_PlanEndedSinceTheRequest_ExpiresIt(t *testing.T) {
 	t.Run("matured by the date", func(t *testing.T) {
 		w := newDepositWorld(t, noCaps)
@@ -251,9 +269,7 @@ func TestApprove_PlanEndedSinceTheRequest_ExpiresIt(t *testing.T) {
 		setToday(t, w.api, 2027, time.June, 15)
 		dad := w.api.LoginAs("dad", parentPassword) // the old session ended with the year
 		res := w.approve(dad, req.ID, "", nil)
-		if res.Status != http.StatusConflict || (res.ErrorCode() != httpapi.CodePlanNotActive && res.ErrorCode() != httpapi.CodeRequestNotPending) {
-			t.Fatalf("approve: %d %s", res.Status, res.Body)
-		}
+		expectRefused(t, res, http.StatusConflict, httpapi.CodePlanNotActive)
 		if status, entry := w.requestRow(req.ID); status != "expired" || entry != nil || w.entryCount() != 0 {
 			t.Errorf("request = %s %v, entries %d", status, entry, w.entryCount())
 		}
@@ -265,15 +281,14 @@ func TestApprove_PlanEndedSinceTheRequest_ExpiresIt(t *testing.T) {
 		req := w.mustAsk(700, "external")
 		w.exec(`UPDATE plans SET status = 'closed' WHERE id = $1`, w.planID())
 		res := w.approve(w.dad, req.ID, "", nil)
-		if res.Status != http.StatusConflict || (res.ErrorCode() != httpapi.CodePlanNotActive && res.ErrorCode() != httpapi.CodeRequestNotPending) {
-			t.Fatalf("approve: %d %s", res.Status, res.Body)
-		}
+		expectRefused(t, res, http.StatusConflict, httpapi.CodePlanNotActive)
 		if status, _ := w.requestRow(req.ID); status != "expired" || w.entryCount() != 0 {
 			t.Errorf("request = %s, entries %d", status, w.entryCount())
 		}
 	})
-	// The plan is closed after approve's own sweep has passed: approve waits on the plan row lock that this
-	// test holds, then finds the plan closed inside the deposit. The expiry must survive that rollback.
+	// The plan row is locked by this test before approve starts. Approve's own sweep does not touch the plan
+	// row, so it passes; the deposit then blocks on the lock. The test closes the plan once approve is
+	// confirmed blocked, so the deposit finds the plan closed. The expiry must survive that rollback.
 	t.Run("plan closed after the sweep, inside the deposit", func(t *testing.T) {
 		w := newDepositWorld(t, noCaps)
 		req := w.mustAsk(700, "external")
@@ -282,12 +297,16 @@ func TestApprove_PlanEndedSinceTheRequest_ExpiresIt(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer tx.Rollback()
+		var holderPID int
+		if err := tx.QueryRow(`SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := tx.Exec(`SELECT id FROM plans WHERE id = $1 FOR UPDATE`, w.planID()); err != nil {
 			t.Fatal(err)
 		}
 		done := make(chan *testutil.Response, 1)
 		go func() { done <- w.approve(w.dad, req.ID, "", nil) }()
-		time.Sleep(500 * time.Millisecond)
+		w.waitUntilBlockedBy(holderPID)
 		if _, err := tx.Exec(`UPDATE plans SET status = 'closed' WHERE id = $1`, w.planID()); err != nil {
 			t.Fatal(err)
 		}
