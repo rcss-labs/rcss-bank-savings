@@ -24,6 +24,7 @@ const allOn: Features = {
   simulator: true,
   earnings: true,
   recap: true,
+  requests: true,
 };
 const allOff: Features = Object.fromEntries(Object.keys(allOn).map((name) => [name, false])) as Features;
 

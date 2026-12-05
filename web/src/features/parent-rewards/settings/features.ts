@@ -1,7 +1,7 @@
 import type { FeatureName } from '@/lib/api';
 import type { SettingsKey } from './messages';
 
-/** The seven switches, in the order the screen shows them. */
+/** The eight switches, in the order the screen shows them. */
 export const FEATURE_NAMES: readonly FeatureName[] = [
   'streaks',
   'challenges',
@@ -10,6 +10,7 @@ export const FEATURE_NAMES: readonly FeatureName[] = [
   'simulator',
   'earnings',
   'recap',
+  'requests',
 ];
 
 export const FEATURE_TEXT: Record<FeatureName, { name: SettingsKey; note: SettingsKey }> = {
@@ -20,4 +21,5 @@ export const FEATURE_TEXT: Record<FeatureName, { name: SettingsKey; note: Settin
   simulator: { name: 'simulator_name', note: 'simulator_note' },
   earnings: { name: 'earnings_name', note: 'earnings_note' },
   recap: { name: 'recap_name', note: 'recap_note' },
+  requests: { name: 'requests_name', note: 'requests_note' },
 };

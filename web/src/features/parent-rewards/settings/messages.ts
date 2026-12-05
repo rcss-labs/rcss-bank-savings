@@ -19,6 +19,9 @@ export const settingsMessages = defineMessages({
     earnings_note: 'כבוי: הילד לא רואה את פירוט הריבית שהרוויח.',
     recap_name: 'סיכום חודשי',
     recap_note: 'כבוי: הסיכום לא נפתח, והרשימה של סיכומים קודמים מוסתרת.',
+    requests_name: 'בקשות הפקדה ותזכורות',
+    requests_note:
+      'כבוי: ילדים לא יכולים לבקש, והתזכורת ופרסי הבקשות מוסתרים. בקשות שכבר ממתינות נשארות אצלך.',
     on: 'פועל',
     off: 'כבוי',
     off_for_bank: 'כבוי לכל הבנק',
@@ -61,6 +64,9 @@ export const settingsMessages = defineMessages({
     earnings_note: 'Off: the kid does not see the interest breakdown.',
     recap_name: 'Monthly recap',
     recap_note: 'Off: the recap does not open and the list of past recaps is hidden.',
+    requests_name: 'Deposit requests and reminders',
+    requests_note:
+      'Off: kids cannot ask, and the reminder and request rewards are hidden. Requests already waiting stay with you.',
     on: 'On',
     off: 'Off',
     off_for_bank: 'Off for the whole bank',

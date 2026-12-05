@@ -202,6 +202,8 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
     balance_at_least: 'plan_label_balance_at_least',
     goal_reached: 'plan_label_goal_reached',
     parent_decides: 'plan_label_goal_reached',
+    // Compile-keeping only: task B7 adds the kind to the editor.
+    requests_every_month: 'plan_label_goal_reached',
   } as const;
   const kindText = {
     deposit_total: ['kind_deposit_total', 'kind_deposit_total_text'],
@@ -209,6 +211,7 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
     goal_reached: ['kind_goal_reached', 'kind_goal_reached_text'],
     balance_at_least: ['kind_balance_at_least', 'kind_balance_at_least_text'],
     parent_decides: ['kind_parent_decides', 'kind_parent_decides_text'],
+    requests_every_month: ['kind_requests_every_month', 'kind_requests_every_month_text'],
   } as const;
 
   const formId = 'challenge-form';

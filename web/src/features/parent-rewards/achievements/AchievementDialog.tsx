@@ -68,6 +68,9 @@ const KIND_TEXT = {
   streak_completed: { label: 'kind_streak_completed', note: 'kind_streak_completed_note' },
   challenges_completed: { label: 'kind_challenges_completed', note: 'kind_challenges_completed_note' },
   parent_awarded: { label: 'kind_parent_awarded', note: 'kind_parent_awarded_note' },
+  // Compile-keeping only: task B6 adds these two kinds to the editor.
+  requests_deposited: { label: 'kind_requests_deposited', note: 'kind_requests_deposited_note' },
+  requests_on_time: { label: 'kind_requests_on_time', note: 'kind_requests_on_time_note' },
 } as const satisfies Record<AchievementKind, { label: MessageKey; note: MessageKey }>;
 
 const COUNT_LABEL = {

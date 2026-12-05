@@ -22,6 +22,7 @@ function achievement(overrides: Pick<Achievement, 'id' | 'name'> & Partial<Achie
     multiple_percent: null,
     target_count: null,
     streak_rule_id: null,
+    day_of_month: null,
     bonus_agorot: 0,
     hidden: false,
     active: true,

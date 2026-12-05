@@ -22,6 +22,7 @@ function challenge(overrides: Pick<Challenge, 'id' | 'name' | 'kind'> & Partial<
     condition_plan_id: null,
     bonus_agorot: 0,
     bonus_plan_id: null,
+    day_of_month: null,
     active: true,
     ...overrides,
   };

@@ -6,6 +6,8 @@ export type BankValues = {
   limit: number | null;
   window: string;
   extra: number | null;
+  /** Edited on the settings screen by task B5; carried through unchanged until then. */
+  reminderStartDay: number;
 };
 
 export type KidValues = {
@@ -25,6 +27,7 @@ function featuresOf(source: Features): Features {
     simulator: source.simulator,
     earnings: source.earnings,
     recap: source.recap,
+    requests: source.requests,
   };
 }
 
@@ -34,6 +37,7 @@ export function bankValues(bank: BankRewardSettings): BankValues {
     limit: bank.default_monthly_bonus_limit_agorot,
     window: String(bank.forecast_window_months),
     extra: bank.forecast_extra_agorot,
+    reminderStartDay: bank.reminder_start_day,
   };
 }
 
@@ -66,6 +70,7 @@ export function bankRequest(values: BankValues): BankRewardSettings | null {
     default_monthly_bonus_limit_agorot: values.limit,
     forecast_window_months: window,
     forecast_extra_agorot: values.extra,
+    reminder_start_day: values.reminderStartDay,
   };
 }
 
@@ -81,6 +86,7 @@ export function defaultKidSettings(kidId: number, bank: BankRewardSettings): Kid
     simulator: true,
     earnings: true,
     recap: true,
+    requests: true,
     monthly_bonus_limit_agorot: bank.default_monthly_bonus_limit_agorot,
   };
 }

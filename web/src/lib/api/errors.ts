@@ -31,6 +31,8 @@ export const SERVER_ERROR_CODES = [
   'streak_amount_too_low',
   'idempotency_key_reused',
   'request_in_progress',
+  'request_not_pending',
+  'request_exceeds_cap',
   'internal',
 ] as const;
 

@@ -8,6 +8,10 @@
   min-inline-size: 0;
 }
 
+.wide:empty {
+  display: none;
+}
+
 .tags {
   display: flex;
   flex-wrap: wrap;
