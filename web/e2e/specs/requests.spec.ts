@@ -62,7 +62,7 @@ async function newAsker(
 ): Promise<Asker> {
   const project = test.info().project.name;
   const username = `ask-${tag}-${project}-${runId}`;
-  const displayName = `Asker ${tag} ${project}`;
+  const displayName = `Asker ${tag} ${project} ${runId}`;
   const planName = `Plan ${tag} ${project}`;
   const kidId = await createSettledKid(parentApi, username, displayName, lang);
   const plan = await openPlanOf(parentApi, kidId, 'Pocket', planName, {
@@ -563,9 +563,13 @@ test("the parent plan screen lists that plan's waiting request with both actions
   // Approving from here returns to this plan.
   await press(approveLink(rows), phone, page);
   await expect(page).toHaveURL(/\/approve/);
+  const confirm = page.getByRole('button', { name: t('approve_confirm'), exact: true });
+  await expect(confirm).toBeVisible();
   await expectPageBasics(page, lang, phone);
-  await press(page.getByRole('button', { name: t('approve_confirm'), exact: true }), phone, page);
+  await press(confirm, phone, page);
   await expect(page).toHaveURL(new RegExp(`/parent/plans/${asker.planId}$`));
+  await expect(page.locator('h1')).toBeVisible();
+  await page.waitForLoadState('networkidle');
   await expect(waitingRegion(page, t('plan_waiting_heading', { count: 1 }))).toHaveCount(0);
   await expectPageBasics(page, lang, phone);
 });
