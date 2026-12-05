@@ -330,6 +330,7 @@ describe('kid rewards', () => {
       within(dialog).getByText(plainSpaces(formatMoney(29350, 'en')), { exact: false }),
     ).toBeInTheDocument();
     expect(api.calls.some((call) => call.path.endsWith('/seen'))).toBe(false);
+    expect(api.calls.every((call) => call.method === 'GET')).toBe(true);
   });
 
   it('a streak whose count reset shows the sentence only, with no month marks', async () => {

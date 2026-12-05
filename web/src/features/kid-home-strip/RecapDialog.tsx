@@ -1,9 +1,9 @@
 import type { Recap } from '@/lib/api';
 import { useLanguage, useT } from '@/lib/i18n';
 import { LOCALE } from '@/lib/i18n/messages';
+import { RecapView } from '@/rewards';
 import { Button, Dialog } from '@/ui';
 import { kidHomeStripMessages } from './messages';
-import { RecapView } from './RecapView';
 
 export type RecapDialogProps = {
   recap: Recap | undefined;
