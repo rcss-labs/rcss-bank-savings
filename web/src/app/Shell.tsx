@@ -111,7 +111,9 @@ export function Shell({ children, formPage = false }: { children: ReactNode; for
   const { flash, settle } = useFlash();
   const items = navItems(me.role).filter((item) => item.enabled);
 
-  useEffect(() => settle(pathname), [pathname, settle]);
+  // `flash` is a dependency on purpose: a notice shown without navigating must be marked as seen on this page, not the next.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the flash changes
+  useEffect(() => settle(pathname), [pathname, flash, settle]);
 
   return (
     <div className={styles.shell}>

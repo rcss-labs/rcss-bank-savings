@@ -1,4 +1,4 @@
-import { parseMoney } from '@/lib/format';
+import { amountText, parseMoney } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { Field, MoneyInput, TextInput } from '@/ui';
 import { moneyFormMessages } from './messages';
@@ -38,6 +38,7 @@ export function AmountField({
       <MoneyInput
         value={amount.value}
         parse={parseMoney}
+        toText={amountText}
         onChange={(value, raw) => onChange({ value, raw })}
       />
     </Field>

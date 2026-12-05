@@ -20,7 +20,7 @@ import {
   updatePlan,
 } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
-import { type Formatter, parseMoney, useFormat } from '@/lib/format';
+import { amountText, type Formatter, parseMoney, useFormat } from '@/lib/format';
 import {
   common,
   entries as entriesCatalog,
@@ -456,7 +456,12 @@ function RenameForm({
             label={t('field_goal_amount')}
             {...(submitted && amountMissing ? { error: t('goal_amount_required') } : {})}
           >
-            <MoneyInput value={goalAmount} onChange={(value) => setGoalAmount(value)} parse={parseMoney} />
+            <MoneyInput
+              value={goalAmount}
+              onChange={(value) => setGoalAmount(value)}
+              parse={parseMoney}
+              toText={amountText}
+            />
           </Field>
         </>
       ) : null}

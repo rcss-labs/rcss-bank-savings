@@ -3,7 +3,7 @@ import { useFlash } from '@/app/flash';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
 import { type Plan, type PlanSummary, payOut, type TakeOutInput, type TakeOutResult } from '@/lib/api';
-import { useFormat } from '@/lib/format';
+import { amountText, useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { useNavigate } from '@/lib/router';
 import { Money } from '@/ui';
@@ -41,7 +41,7 @@ function PayoutFormBody({
   // A payout normally hands over everything, so the whole balance is where the parent starts.
   const [amount, setAmount] = useState<AmountState>({
     value: summary.balance_agorot,
-    raw: (summary.balance_agorot / 100).toFixed(2),
+    raw: amountText(summary.balance_agorot),
   });
   const [note, setNote] = useState('');
 

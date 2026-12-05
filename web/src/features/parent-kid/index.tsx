@@ -16,7 +16,7 @@ import {
   updateUser,
 } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
-import { type Formatter, parseMoney, useFormat } from '@/lib/format';
+import { amountText, type Formatter, parseMoney, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, type Lang, policyRuleMessage, useT } from '@/lib/i18n';
 import {
   Button,
@@ -410,14 +410,24 @@ function SettingsForm({ kid, onSaved }: { kid: User; onSaved: (kid: User) => voi
           hint={t('field_pocket_money_hint')}
           {...(submitted && pocketError ? { error: pocketError } : {})}
         >
-          <MoneyInput value={values.pocket} parse={parseMoney} onChange={(pocket) => edit({ pocket })} />
+          <MoneyInput
+            value={values.pocket}
+            parse={parseMoney}
+            toText={amountText}
+            onChange={(pocket) => edit({ pocket })}
+          />
         </Field>
         <Field
           label={t('field_min_saving')}
           hint={t('field_min_saving_hint')}
           {...(submitted && minimumError ? { error: minimumError } : {})}
         >
-          <MoneyInput value={values.minimum} parse={parseMoney} onChange={(minimum) => edit({ minimum })} />
+          <MoneyInput
+            value={values.minimum}
+            parse={parseMoney}
+            toText={amountText}
+            onChange={(minimum) => edit({ minimum })}
+          />
         </Field>
         <div>
           <Button type="submit" pending={save.pending} disabled={unchanged}>

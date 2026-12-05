@@ -13,7 +13,7 @@ import {
 } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { unexpected } from '@/lib/async/unexpected';
-import { useFormat } from '@/lib/format';
+import { amountText, useFormat } from '@/lib/format';
 import { errorMessage, errors, useT } from '@/lib/i18n';
 import { common } from '@/lib/i18n/common';
 import { isolate } from '@/lib/i18n/isolate';
@@ -164,7 +164,7 @@ function RolloverFormBody({
     errorTexts[error.code as keyof typeof errorTexts] ?? errorMessage(tErrors, error);
   const [amount, setAmount] = useState<AmountState>({
     value: summary.balance_agorot,
-    raw: (summary.balance_agorot / 100).toFixed(2),
+    raw: amountText(summary.balance_agorot),
   });
   const [taxChoice, setTaxChoice] = useState<TaxChoice>('');
   const [note, setNote] = useState('');

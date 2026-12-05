@@ -27,6 +27,12 @@ function currencyFormat(lang: Lang, signDisplay: 'auto' | 'exceptZero'): Intl.Nu
   });
 }
 
+/** Amount text with two decimals ("412.60", "-0.05") by string work on minor units; no division, so no float drift. */
+export function amountText(minorUnits: number): string {
+  const digits = String(Math.abs(minorUnits)).padStart(3, '0');
+  return `${minorUnits < 0 ? '-' : ''}${digits.slice(0, -2)}.${digits.slice(-2)}`;
+}
+
 function toAgorot(wholePart: string, fractionPart: string): number | null {
   const digits = wholePart.replaceAll(',', '');
   if (digits.length > 12) return null; // far above the limit, and keeps Number() exact
