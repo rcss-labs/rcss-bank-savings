@@ -9,8 +9,8 @@ import {
   updateChallenge,
 } from '@/lib/api';
 import { useAction } from '@/lib/async';
-import { amountText, parseMoney } from '@/lib/format';
-import { common, errorMessage, errors, useT } from '@/lib/i18n';
+import { amountText, formatMonthName, parseMoney } from '@/lib/format';
+import { common, errorMessage, errors, useLanguage, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
 import {
   Button,
@@ -27,7 +27,7 @@ import {
 } from '@/ui';
 import { MAX_NAME_LENGTH } from '../limits';
 import styles from './Challenges.module.css';
-import { KIND_FIELDS, KINDS, todayIso } from './kinds';
+import { fullMonths, KIND_FIELDS, KINDS, todayIso } from './kinds';
 import { challengesMessages } from './messages';
 
 const MAX_DESCRIPTION_LENGTH = 500;
@@ -49,6 +49,7 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
   const t = useT(challengesMessages);
   const tCommon = useT(common);
   const tErrors = useT(errors);
+  const { lang } = useLanguage();
 
   const [name, setName] = useState(challenge?.name ?? '');
   const [description, setDescription] = useState(challenge?.description ?? '');
@@ -62,6 +63,7 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
   const [conditionPlan, setConditionPlan] = useState(String(challenge?.condition_plan_id ?? ''));
   const [bonus, setBonus] = useState<number | null>(challenge?.bonus_agorot ?? null);
   const [bonusPlan, setBonusPlan] = useState(String(challenge?.bonus_plan_id ?? ''));
+  const [day, setDay] = useState(challenge?.day_of_month == null ? '' : String(challenge.day_of_month));
   const [active, setActive] = useState(challenge?.active ?? true);
   const [submitted, setSubmitted] = useState(false);
 
@@ -136,6 +138,15 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
   if (submitted && endsOn === '') endsError = t('date_required');
   else if (submitted && startsOn !== '' && endsOn < startsOn) endsError = t('ends_before_start');
   else if (submitted && endChanged && endsOn < today) endsError = t('ends_in_past');
+  const months = fields.day && startsOn !== '' && endsOn !== '' ? fullMonths(startsOn, endsOn) : [];
+  const periodOrdered = startsOn !== '' && endsOn !== '' && endsOn >= startsOn;
+  const noFullMonth = fields.day && periodOrdered && months.length === 0;
+  // The server also refuses a period with no full month; its invalid_input is shown on the dates.
+  const periodRefused = fields.day && save.error?.code === 'invalid_input';
+  if (endsError === '' && ((submitted && noFullMonth) || periodRefused)) endsError = t('no_full_month');
+  const dayNumber = /^\d+$/.test(day.trim()) ? Number(day.trim()) : 0;
+  const dayValid = dayNumber >= 1 && dayNumber <= 28;
+  const dayError = submitted && fields.day && !dayValid ? t('day_error') : '';
   const startsError = submitted && startsOn === '' ? t('date_required') : '';
   const nameError = submitted && (name.trim() === '' || name.length > MAX_NAME_LENGTH) ? t('name_error') : '';
   const kidsError = submitted && !everyone && chosen.length === 0 ? t('kids_error') : '';
@@ -157,6 +168,7 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
       endsOn < startsOn ||
       (endChanged && endsOn < today) ||
       (fields.amount && (amount === null || amount <= 0)) ||
+      (fields.day && (!dayValid || noFullMonth)) ||
       (fields.plan === 'required' && conditionPlan === '') ||
       bonus === null;
     if (invalid || bonus === null) return;
@@ -176,6 +188,7 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
       amount_agorot: fields.amount ? amount : null,
       source: fields.source && (source === 'pocket_money' || source === 'external') ? source : null,
       condition_plan_id: fields.plan !== 'none' && conditionPlan !== '' ? Number(conditionPlan) : null,
+      day_of_month: fields.day ? dayNumber : null,
       bonus_agorot: bonus,
       // With no bonus the plan field is hidden; keep the stored plan so the terms do not look changed,
       // but only while the kids are the same: the stored plan belongs to the old kid scope.
@@ -202,7 +215,6 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
     balance_at_least: 'plan_label_balance_at_least',
     goal_reached: 'plan_label_goal_reached',
     parent_decides: 'plan_label_goal_reached',
-    // Compile-keeping only: task B7 adds the kind to the editor.
     requests_every_month: 'plan_label_goal_reached',
   } as const;
   const kindText = {
@@ -279,6 +291,13 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
             <DateInput value={endsOn} {...(startsOn ? { min: startsOn } : {})} onChange={setEndsOn} />
           </Field>
         </div>
+        {fields.day && periodOrdered && months.length > 0 ? (
+          <Notice tone="info">
+            {t('months_count', {
+              months: months.map((month) => formatMonthName(month, lang, true)).join(', '),
+            })}
+          </Notice>
+        ) : null}
         <RadioGroup
           legend={t('kind_legend')}
           value={kind}
@@ -292,6 +311,11 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
         {fields.amount ? (
           <Field label={t('field_amount')} error={amountError}>
             <MoneyInput value={amount} parse={parseMoney} toText={amountText} onChange={setAmount} />
+          </Field>
+        ) : null}
+        {fields.day ? (
+          <Field label={t('field_day')} error={dayError}>
+            <TextInput inputMode="numeric" value={day} onChange={(event) => setDay(event.target.value)} />
           </Field>
         ) : null}
         {fields.source ? (
@@ -341,7 +365,7 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
           onChange={(event) => setActive(event.target.checked)}
         />
         {conflictOnEdit ? <Notice tone="error">{t('locked_terms')}</Notice> : null}
-        {save.error && !conflictOnEdit ? (
+        {save.error && !conflictOnEdit && !periodRefused ? (
           <Notice tone="error">{errorMessage(tErrors, save.error)}</Notice>
         ) : null}
       </form>

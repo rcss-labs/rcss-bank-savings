@@ -8,6 +8,7 @@ import { apiError, type MockApi } from '@/test/mockApi';
 import { renderScreen, TEST_PARENT } from '@/test/render';
 import { AMIT, award, bankSettings, NOA, plan, rewardSettings, YUVAL } from '../fixtures';
 import Challenges from './index';
+import { fullMonths } from './kinds';
 import { challengesMessages } from './messages';
 
 function challenge(overrides: Pick<Challenge, 'id' | 'name' | 'kind'> & Partial<Challenge>): Challenge {
@@ -80,7 +81,13 @@ const oldChore = challenge({
   ends_on: '2020-02-01',
   bonus_agorot: 300,
 });
-const allChallenges = [bikeMoney, handsOff, tidyRoom, saveFifty, bikeGoal, autumn, oldChore];
+const askMonthly = challenge({
+  id: 8,
+  name: 'Ask monthly',
+  kind: 'requests_every_month',
+  day_of_month: 22,
+});
+const allChallenges = [bikeMoney, handsOff, tidyRoom, saveFifty, bikeGoal, autumn, oldChore, askMonthly];
 
 const bike: Plan = plan({ id: 5, kid_id: NOA.id, name: 'Bike', is_goal: true, goal_amount_agorot: 50000 });
 const trip: Plan = plan({ id: 8, kid_id: NOA.id, name: 'Trip' });
@@ -153,6 +160,16 @@ const pickKind = (user: User, dialog: HTMLElement, label: string) =>
 const setDate = (dialog: HTMLElement, label: string, value: string) =>
   fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
 
+async function fillAsk(user: User, dialog: HTMLElement, from: string, to: string, day: string) {
+  await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Monthly ask');
+  setDate(dialog, 'Starts on', from);
+  setDate(dialog, 'Ends on', to);
+  await user.type(within(dialog).getByRole('textbox', { name: 'Bonus' }), '10');
+  const dayBox = within(dialog).getByRole('textbox', { name: 'On or before day' });
+  await user.clear(dayBox);
+  if (day !== '') await user.type(dayBox, day);
+}
+
 async function fillBasics(user: User, dialog: HTMLElement, name: string) {
   await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), name);
   setDate(dialog, 'Starts on', '2099-01-01');
@@ -185,6 +202,7 @@ describe('parent rewards challenges tab', () => {
       [/Save fifty/, `Deposit at least ${money(5000)}`],
       [/Bike goal/, `Reach the goal of ${isolate('Bike')} by the end date`],
       [/Autumn balance/, `Hold a balance of at least ${money(30000)} on the end date`],
+      [/Ask monthly/, 'Ask for a deposit by day 22 of each month'],
     ];
     for (const [name, sentence] of expected) {
       expect(within(await rowOf(name)).getByText(sentence)).toBeInTheDocument();
@@ -206,12 +224,21 @@ describe('parent rewards challenges tab', () => {
     expect(within(await rowOf(/Bike goal/)).getByText('Off')).toBeInTheDocument();
   });
 
-  const FIELDS: [ChallengeKind, string, { amount: boolean; source: boolean; plan: string | null }][] = [
+  const FIELDS: [
+    ChallengeKind,
+    string,
+    { amount: boolean; source: boolean; plan: string | null; day?: boolean },
+  ][] = [
     ['deposit_total', 'Deposit an amount', { amount: true, source: true, plan: 'Into the plan' }],
     ['no_withdrawals', 'No early withdrawal', { amount: false, source: false, plan: 'From the plan' }],
     ['goal_reached', "Reach a plan's goal", { amount: false, source: false, plan: 'Plan with a goal' }],
     ['balance_at_least', 'Hold a balance', { amount: true, source: false, plan: 'Balance in the plan' }],
     ['parent_decides', 'A parent decides', { amount: false, source: false, plan: null }],
+    [
+      'requests_every_month',
+      'Ask on time every month',
+      { amount: false, source: false, plan: null, day: true },
+    ],
   ];
   it.each(FIELDS)('each kind shows only its own fields: %s', async (_kind, label, expected) => {
     const { user } = setup();
@@ -221,9 +248,96 @@ describe('parent rewards challenges tab', () => {
       within(dialog).queryByRole(role, { name }) !== null;
     expect(has('textbox', 'Amount')).toBe(expected.amount);
     expect(has('combobox', 'Deposit source')).toBe(expected.source);
+    expect(has('textbox', 'On or before day')).toBe(expected.day === true);
     for (const planLabel of ['Into the plan', 'From the plan', 'Plan with a goal', 'Balance in the plan']) {
       expect(has('combobox', planLabel), planLabel).toBe(planLabel === expected.plan);
     }
+  });
+
+  it.each([
+    ['2026-07-01', '2026-08-31', ['2026-07-01', '2026-08-01']],
+    ['2026-07-15', '2026-09-10', ['2026-08-01']],
+    ['2026-07-02', '2026-07-31', []],
+    ['2027-02-01', '2027-02-28', ['2027-02-01']],
+    ['2028-02-01', '2028-02-28', []],
+    ['2026-11-01', '2027-01-31', ['2026-11-01', '2026-12-01', '2027-01-01']],
+  ])('fullMonths %s..%s', (from, to, expected) => {
+    expect(fullMonths(from, to)).toEqual(expected);
+  });
+
+  async function openAskMonthly(user: User) {
+    const dialog = await openNew(user);
+    await pickKind(user, dialog, 'Ask on time every month');
+    return dialog;
+  }
+  const saveButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Save' });
+  const post = (api: MockApi) => callsTo(api, 'POST', '/api/v1/rewards/challenges');
+
+  it('lists the months that count', async () => {
+    const { user } = setup();
+    const dialog = await openAskMonthly(user);
+    expect(
+      within(dialog).getByText(
+        'In every full calendar month of the period, a request made by the day below and deposited in that month.',
+      ),
+    ).toBeInTheDocument();
+    setDate(dialog, 'Starts on', '2099-07-15');
+    setDate(dialog, 'Ends on', '2099-09-10');
+    expect(within(dialog).getByText('Counts: August 2099')).toBeInTheDocument();
+    setDate(dialog, 'Starts on', '2099-07-01');
+    setDate(dialog, 'Ends on', '2099-08-31');
+    expect(within(dialog).getByText('Counts: July 2099, August 2099')).toBeInTheDocument();
+  });
+
+  it('refuses a period with no full month at the field and sends nothing', async () => {
+    const { api, user } = setup();
+    const dialog = await openAskMonthly(user);
+    await fillAsk(user, dialog, '2099-07-02', '2099-07-31', '15');
+    await user.click(saveButton(dialog));
+    expect(
+      within(dialog).getByText('Pick dates that include at least one full calendar month'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Ends on')).toBeInvalid();
+    expect(post(api)).toHaveLength(0);
+  });
+
+  it.each(['0', '29', ''])('refuses day %j', async (day) => {
+    const { api, user } = setup();
+    const dialog = await openAskMonthly(user);
+    await fillAsk(user, dialog, '2099-07-01', '2099-08-31', day);
+    await user.click(saveButton(dialog));
+    expect(within(dialog).getByText('Enter a day from 1 to 28.')).toBeInTheDocument();
+    expect(post(api)).toHaveLength(0);
+  });
+
+  it('sends day_of_month and no amount, source or plan', async () => {
+    const { api, user } = setup();
+    const dialog = await openAskMonthly(user);
+    await fillAsk(user, dialog, '2099-07-01', '2099-08-31', '22');
+    await user.click(saveButton(dialog));
+    await waitFor(() => expect(post(api)).toHaveLength(1));
+    expect(post(api)[0]?.body).toMatchObject({
+      kind: 'requests_every_month',
+      day_of_month: 22,
+      amount_agorot: null,
+      source: null,
+      condition_plan_id: null,
+    });
+  });
+
+  it("the server's invalid_input for the period is shown on the dates", async () => {
+    const { user } = setup({
+      'POST /api/v1/rewards/challenges': apiError(400, 'invalid_input'),
+    });
+    const dialog = await openAskMonthly(user);
+    await fillAsk(user, dialog, '2099-07-01', '2099-08-31', '22');
+    await user.click(saveButton(dialog));
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText('Pick dates that include at least one full calendar month'),
+      ).toBeInTheDocument(),
+    );
+    expect(within(dialog).getByLabelText('Ends on')).toBeInvalid();
   });
 
   it('choosing a plan limits the challenge to its kid', async () => {
