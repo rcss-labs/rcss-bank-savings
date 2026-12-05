@@ -52,14 +52,16 @@ func (w reportsWorld) insertRequest(kidID, planID int64, status, depositedOn str
 
 func TestOverview_HasntAsked(t *testing.T) {
 	cases := []struct {
-		name   string
-		status string // empty means no request at all
-		on     string // deposit date for a deposited request
-		want   bool
+		name     string
+		status   string // empty means no request at all
+		on       string // deposit date for a deposited request
+		reversed bool   // a reversal cancels the deposit
+		want     bool
 	}{
 		{name: "no requests", want: true},
 		{name: "pending", status: "pending", want: false},
 		{name: "deposited this month", status: "deposited", on: "2026-06-10", want: false},
+		{name: "deposited this month, then reversed", status: "deposited", on: "2026-06-10", reversed: true, want: true},
 		{name: "declined only", status: "declined", want: true},
 		{name: "cancelled only", status: "cancelled", want: true},
 		{name: "deposited in May", status: "deposited", on: "2026-05-20", want: true},
@@ -71,6 +73,12 @@ func TestOverview_HasntAsked(t *testing.T) {
 			plan := w.plan(kid, nil, nil)
 			if tc.status != "" {
 				w.insertRequest(kid.UserID, planID(plan), tc.status, tc.on)
+			}
+			if tc.reversed {
+				w.sql(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, effective_date, reverses_entry_id)
+					VALUES ($1, 'reversal', -1000, $2,
+					(SELECT id FROM ledger_entries WHERE plan_id = $1 AND kind = 'deposit' ORDER BY id DESC LIMIT 1))`,
+					planID(plan), tc.on)
 			}
 			if got := hasntAskedFor(t, w.dad, kid.UserID); got != tc.want {
 				t.Fatalf("hasnt_asked = %v, want %v", got, tc.want)
@@ -141,5 +149,27 @@ func TestOverview_HasntAsked_NotForAKidWhoCannotAsk(t *testing.T) {
 		if hasntAskedFor(t, w.dad, kid) {
 			t.Fatalf("hasnt_asked is true for a kid who cannot ask (%s)", name)
 		}
+	}
+}
+
+// A pending request on a plan that has ended does not count as asking, so the kid is still listed as not asking.
+// The kid keeps a second, active plan, so the only thing that could make the flag false is that request.
+func TestOverview_HasntAsked_PendingOnEndedPlanDoesNotCount(t *testing.T) {
+	cases := map[string]string{
+		"matured status":         `UPDATE plans SET status = 'matured' WHERE id = $1`,
+		"maturity date has come": `UPDATE plans SET matures_on = '2026-06-15' WHERE id = $1`,
+	}
+	for name, endSQL := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := newReportsWorld(t)
+			kid := w.api.SeedKid("lev", kidPassword)
+			w.plan(kid, nil, nil)
+			ended := w.plan(kid, nil, nil)
+			w.insertRequest(kid.UserID, planID(ended), "pending", "")
+			w.sql(endSQL, planID(ended))
+			if !hasntAskedFor(t, w.dad, kid.UserID) {
+				t.Fatal("hasnt_asked is false although the only pending request is on an ended plan")
+			}
+		})
 	}
 }
