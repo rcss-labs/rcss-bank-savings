@@ -27,6 +27,12 @@ type Awards struct {
 	loc      *time.Location
 	plans    *Plans
 	settings *RewardSettings
+
+	// AfterChange, when set, is called after the transaction of a non-dry-run ManualBonus or Approve has
+	// committed, so a bonus that reaches a goal or a balance multiple is noticed at once. It runs outside
+	// every lock of this package, so the engine can take the kid lock. payOne never calls it: the engine
+	// pays through PayDue and re-evaluates itself (see RewardEngine.EvaluateKid), which avoids recursion.
+	AfterChange func(ctx context.Context, kidID int64)
 }
 
 func NewAwards(s *store.Store, clk clock.Clock, loc *time.Location, plans *Plans, settings *RewardSettings) *Awards {
@@ -291,6 +297,9 @@ func (a *Awards) Approve(ctx context.Context, actor Principal, awardID int64, pl
 	if err != nil {
 		return Award{}, err
 	}
+	if a.AfterChange != nil {
+		a.AfterChange(ctx, award.KidID)
+	}
 	return store.AwardByID(ctx, a.store.DB(), awardID)
 }
 
@@ -369,6 +378,9 @@ func (a *Awards) ManualBonus(ctx context.Context, actor Principal, in ManualBonu
 	})
 	if err = endDryRun(err); err != nil {
 		return ManualBonusResult{}, err
+	}
+	if !in.DryRun && a.AfterChange != nil {
+		a.AfterChange(ctx, result.Award.KidID)
 	}
 	return result, nil
 }

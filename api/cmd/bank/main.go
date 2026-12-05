@@ -98,6 +98,7 @@ func serve(cfg config.Config) {
 	interestJob.AfterMonthClosed = engine.AfterMonthClosed
 	interestJob.AfterRun = engine.AfterRun
 	ledger.AfterChange = engine.AfterLedgerChange
+	awards.AfterChange = engine.AfterLedgerChange
 	interestDone := make(chan struct{})
 	go func() {
 		defer close(interestDone)

@@ -57,14 +57,25 @@ func (v kidView) recapMonthFor(closing *calendar.Date) calendar.Date {
 	return lastEnded
 }
 
-// EvaluateKid runs the engine for one kid in its own transaction and then pays what is due.
+// maxEvaluationPasses bounds the evaluate-and-pay loop of EvaluateKid. Each extra pass needs a bonus
+// that was paid in the pass before it, so the loop ends on its own; the bound is a safety net.
+const maxEvaluationPasses = 5
+
+// EvaluateKid runs the engine for one kid in its own transaction and then pays what is due. A bonus it
+// pays can itself reach a goal or a balance multiple, so it evaluates again after paying until nothing is
+// paid. Paying goes through PayDue, which never calls an after-change hook, so this does not recurse.
 func (e *RewardEngine) EvaluateKid(ctx context.Context, kidID int64) error {
-	err := e.store.InTx(ctx, func(tx *store.Store) error { return e.evaluate(ctx, tx.DB(), kidID) })
-	if err != nil {
-		return err
+	for pass := 0; pass < maxEvaluationPasses; pass++ {
+		err := e.store.InTx(ctx, func(tx *store.Store) error { return e.evaluate(ctx, tx.DB(), kidID) })
+		if err != nil {
+			return err
+		}
+		paid, err := e.awards.PayDue(ctx, &kidID)
+		if err != nil || paid == 0 {
+			return err
+		}
 	}
-	_, err = e.awards.PayDue(ctx, &kidID)
-	return err
+	return nil
 }
 
 // AfterMonthClosed is the InterestJob hook. It runs inside every month-close transaction, which
@@ -92,8 +103,21 @@ func (e *RewardEngine) AfterRun(ctx context.Context, summary RunSummary) error {
 			errs = append(errs, fmt.Errorf("kid %d: %w", kidID, err))
 		}
 	}
-	if _, err := e.awards.PayDue(ctx, nil); err != nil {
+	paid, err := e.awards.PayDue(ctx, nil)
+	if err != nil {
 		errs = append(errs, fmt.Errorf("pay awards: %w", err))
+	}
+	if paid > 0 {
+		// A bonus just paid may have reached a goal or a balance multiple: look again at every kid (EvaluateKid pays too).
+		for _, kidID := range kidIDs {
+			if err := ctx.Err(); err != nil {
+				errs = append(errs, err)
+				break
+			}
+			if err := e.EvaluateKid(ctx, kidID); err != nil {
+				errs = append(errs, fmt.Errorf("kid %d: %w", kidID, err))
+			}
+		}
 	}
 	return errors.Join(errs...)
 }
