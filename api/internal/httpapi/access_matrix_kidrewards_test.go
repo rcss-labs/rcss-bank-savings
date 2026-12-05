@@ -1,9 +1,22 @@
 package httpapi_test
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
-// kidrewardsMatrixRows lists this area's routes for the access matrix; the area's task fills it in.
-func kidrewardsMatrixRows() []matrixRow { return nil }
+func kidrewardsMatrixRows() []matrixRow {
+	return []matrixRow{
+		{pattern: "GET /api/v1/kids/{id}/rewards", access: accessAnyone, scoped: true, parentStatus: 200, kidStatus: 200,
+			path: func(ids matrixIDs, other bool) string {
+				id := ids.kidA
+				if other {
+					id = ids.kidB
+				}
+				return fmt.Sprintf("/api/v1/kids/%d/rewards", id)
+			}},
+	}
+}
 
-// seedKidrewardsMatrix creates this area's data in the shared matrix world; the area's task fills it in.
+// seedKidrewardsMatrix needs no data: the view reads the world the other areas seed.
 func seedKidrewardsMatrix(t *testing.T, w *matrixWorld) {}
