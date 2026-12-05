@@ -267,6 +267,7 @@ function Stat({ label, agorot, f, large }: { label: string; agorot: number; f: F
         agorot={agorot}
         format={f.money}
         tone="plain"
+        figure={large ?? false}
       />
     </div>
   );
