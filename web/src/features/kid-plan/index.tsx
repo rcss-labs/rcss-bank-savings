@@ -115,7 +115,7 @@ function PlanView({ plan, summary, series, entries }: PlanViewProps) {
   const taxPaid = summary.balance_agorot - summary.net_if_ended_today_agorot;
 
   return (
-    <Page title={plan.name} back={{ to: paths.kidHome(), label: t('back_home') }}>
+    <Page title={plan.name} titleIsUserText back={{ to: paths.kidHome(), label: t('back_home') }}>
       <div className={styles.tags}>
         {hasGoal ? <Tag tone="accent">{t('tag_goal')}</Tag> : null}
         <Tag tone={STATUS_TONE[plan.status]}>{t(`status_${plan.status}`)}</Tag>

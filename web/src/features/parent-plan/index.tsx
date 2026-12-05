@@ -33,6 +33,7 @@ import {
   useLanguage,
   useT,
 } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import {
   Button,
   Card,
@@ -139,16 +140,17 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
   return (
     <Page
       title={plan.name}
+      titleIsUserText
       back={
         kid
-          ? { to: paths.parentKid(plan.kid_id), label: t('back_kid', { name: kidName }) }
+          ? { to: paths.parentKid(plan.kid_id), label: t('back_kid', { name: isolate(kidName) }) }
           : { to: paths.parentOverview(), label: t('back_overview') }
       }
     >
       <div className={styles.tags}>
         {kid ? (
           <AppLink to={paths.parentKid(plan.kid_id)} className={styles.kidLink}>
-            {t('kid_link', { name: kidName })}
+            {t('kid_link', { name: isolate(kidName) })}
           </AppLink>
         ) : null}
         <Tag tone={STATUS_TONE[plan.status]}>{t(`status_${plan.status}`)}</Tag>

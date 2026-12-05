@@ -14,6 +14,7 @@ import {
 import { useAction, useLoad } from '@/lib/async';
 import { amountText, type Formatter, parseMoney, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, type Translator, terms as termsCatalog, useT } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import { useNavigate, useSearchParam } from '@/lib/router';
 import {
   Button,
@@ -31,7 +32,7 @@ import {
   TextInput,
 } from '@/ui';
 import { draftToTerms, type TermsDraft, TermsFields, termsToDraft } from '../parent-plan-types';
-import { isolate } from './isolate';
+
 import { type OpenPlanKey, openPlanMessages } from './messages';
 import styles from './OpenPlan.module.css';
 import { termOverrides } from './overrides';

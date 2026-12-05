@@ -10,6 +10,24 @@ describe('Page', () => {
     expect(document.title).toBe('Overview');
   });
 
+  it('isolates a user-typed title in a bdi without putting dir on the h1', () => {
+    render(
+      <Page title="שרה" titleIsUserText>
+        x
+      </Page>,
+    );
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).not.toHaveAttribute('dir');
+    const isolated = heading.querySelector('bdi');
+    expect(isolated).toHaveAttribute('dir', 'auto');
+    expect(isolated).toHaveTextContent('שרה');
+  });
+
+  it('renders an ordinary title as plain text', () => {
+    render(<Page title="Overview">x</Page>);
+    expect(screen.getByRole('heading', { level: 1 }).querySelector('bdi')).toBeNull();
+  });
+
   it('updates document.title when the title changes', () => {
     const { rerender } = render(<Page title="One">x</Page>);
     rerender(<Page title="Two">x</Page>);

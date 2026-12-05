@@ -18,6 +18,7 @@ import {
 import { useAction, useLoad } from '@/lib/async';
 import { amountText, type Formatter, parseMoney, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, type Lang, policyRuleMessage, useT } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import {
   Button,
   Card,
@@ -118,16 +119,17 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
   return (
     <Page
       title={kid.display_name}
+      titleIsUserText
       back={{ to: paths.parentOverview(), label: t('back') }}
       actions={
         <LinkButton to={paths.parentOpenPlan(kid.id)} variant="secondary">
-          {t('open_plan', { name: kid.display_name })}
+          {t('open_plan', { name: isolate(kid.display_name) })}
         </LinkButton>
       }
     >
       {resetDone ? (
         <Notice tone="success" className={styles.notice}>
-          {t('reset_done', { name: kid.display_name })}
+          {t('reset_done', { name: isolate(kid.display_name) })}
         </Notice>
       ) : null}
       <div className={styles.tags}>
@@ -185,7 +187,7 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
             </Button>
           </div>
           <h2 className={styles.cardTitle}>{t('password_title')}</h2>
-          <p className={styles.muted}>{t('password_hint', { name: kid.display_name })}</p>
+          <p className={styles.muted}>{t('password_hint', { name: isolate(kid.display_name) })}</p>
           <div className={styles.actionRow}>
             <Button
               variant="secondary"
@@ -203,7 +205,7 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
       <Dialog
         open={confirmingActive}
         onClose={closeConfirm}
-        title={t(kid.active ? 'deactivate_title' : 'reactivate_title', { name: kid.display_name })}
+        title={t(kid.active ? 'deactivate_title' : 'reactivate_title', { name: isolate(kid.display_name) })}
         closeLabel={t('close')}
         footer={
           <ConfirmBar>
@@ -225,7 +227,7 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
             {errorMessage(tErrors, toggleActive.error)}
           </Notice>
         ) : null}
-        <p>{t(kid.active ? 'deactivate_body' : 'reactivate_body', { name: kid.display_name })}</p>
+        <p>{t(kid.active ? 'deactivate_body' : 'reactivate_body', { name: isolate(kid.display_name) })}</p>
       </Dialog>
 
       <ResetDialog
@@ -487,7 +489,7 @@ function ResetDialog({
     <Dialog
       open={open}
       onClose={close}
-      title={t('reset_title', { name: kid.display_name })}
+      title={t('reset_title', { name: isolate(kid.display_name) })}
       closeLabel={t('close')}
       footer={
         <ConfirmBar>
@@ -502,7 +504,7 @@ function ResetDialog({
     >
       <form id={formId} className={styles.form} onSubmit={submit} noValidate>
         {failure ? <Notice tone="error">{errorMessage(tErrors, failure)}</Notice> : null}
-        <p>{t('reset_note', { name: kid.display_name })}</p>
+        <p>{t('reset_note', { name: isolate(kid.display_name) })}</p>
         <Field label={t('reset_field')} {...(missing ? { error: t('reset_required') } : {})}>
           <TextInput
             className={styles.temporary}
