@@ -19,6 +19,7 @@ if (!HTMLDialogElement.prototype.close) {
 
 beforeEach(() => {
   setViewport('desktop');
+  localStorage.clear();
 });
 
 afterEach(() => {

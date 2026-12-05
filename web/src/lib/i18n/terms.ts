@@ -1,20 +1,8 @@
+import type { Terms, WithdrawalRule } from '../api/types';
 import { defineMessages } from './messages';
 
-export type WithdrawalRule = 'locked' | 'penalty' | 'free';
-export type TermsField =
-  | 'accepts_pocket_money'
-  | 'accepts_external'
-  | 'accepts_rollover'
-  | 'bonus_rate_bp'
-  | 'bonus_months'
-  | 'base_rate_bp'
-  | 'term_months'
-  | 'monthly_cap_agorot'
-  | 'total_cap_agorot'
-  | 'withdrawal_rule'
-  | 'penalty_months'
-  | 'tax_rate_bp'
-  | 'is_goal';
+/** Every field of the plan terms needs a label and a hint, so a new `Terms` field fails the build here. */
+export type TermsField = keyof Terms;
 
 /**
  * Labels and plain-words sentences for plan terms. Sentence parameters are already formatted text:

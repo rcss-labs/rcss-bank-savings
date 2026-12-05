@@ -1,0 +1,39 @@
+.form {
+  display: grid;
+  gap: var(--space-6);
+  max-inline-size: 48rem;
+}
+
+.section {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.section h2 {
+  margin: 0;
+}
+
+.intro {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.summary {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+
+.note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

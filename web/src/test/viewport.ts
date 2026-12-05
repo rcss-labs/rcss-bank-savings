@@ -1,4 +1,5 @@
-const DESKTOP_QUERY = '(min-width: 720px)';
+// Both breakpoints of the design (tables from 720 px, side bar from 1024 px) follow the one test viewport.
+const DESKTOP_QUERIES = ['(min-width: 720px)', '(min-width: 1024px)'];
 
 type Listener = (event: MediaQueryListEvent) => void;
 
@@ -6,7 +7,7 @@ let currentSize: 'phone' | 'desktop' = 'desktop';
 const listeners = new Map<string, Set<Listener>>();
 
 function matches(query: string): boolean {
-  return query === DESKTOP_QUERY ? currentSize === 'desktop' : false;
+  return DESKTOP_QUERIES.includes(query) ? currentSize === 'desktop' : false;
 }
 
 function listenersFor(query: string): Set<Listener> {
@@ -44,7 +45,7 @@ export function clearViewportListeners(): void {
   listeners.clear();
 }
 
-/** Makes `(min-width: 720px)` true ('desktop') or false ('phone') and notifies change listeners. */
+/** Makes `(min-width: 720px)` and `(min-width: 1024px)` true ('desktop') or false ('phone') and notifies change listeners. */
 export function setViewport(size: 'phone' | 'desktop'): void {
   currentSize = size;
   installMatchMedia();

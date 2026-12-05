@@ -1,3 +1,4 @@
+import type { PolicyRule } from '../api/types';
 import { defineMessages, type Translator } from './messages';
 
 /** Every code the web app translates: the API's codes plus the two the client adds itself. */
@@ -33,7 +34,6 @@ export const API_ERROR_CODES = [
 ] as const;
 
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
-export type PolicyRule = 'min_length' | 'lower' | 'upper' | 'digit' | 'symbol' | 'contains_username';
 
 export const errors = defineMessages({
   he: {

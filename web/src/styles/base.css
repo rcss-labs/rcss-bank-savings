@@ -89,3 +89,8 @@ svg.icon {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The page heading takes focus after navigation for screen readers; it needs no ring. */
+main h1[tabindex="-1"]:focus-visible {
+  outline: none;
+}
