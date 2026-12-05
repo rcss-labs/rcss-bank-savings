@@ -115,7 +115,7 @@ function KidStrip({ kidId }: { kidId: number }) {
               {streak ? (
                 <div className={styles.item}>
                   <span className={styles.kicker}>{t('strip_streak')}</span>
-                  <StreakProgress streak={streak} />
+                  <StreakProgress streak={streak} compact />
                 </div>
               ) : null}
               {challenge ? (

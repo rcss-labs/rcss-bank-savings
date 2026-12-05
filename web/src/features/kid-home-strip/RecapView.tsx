@@ -2,18 +2,10 @@ import type { Recap } from '@/lib/api';
 import { useFormat } from '@/lib/format';
 import { common, useLanguage, useT } from '@/lib/i18n';
 import { LOCALE } from '@/lib/i18n/messages';
-import { RewardIcon, rewardMessages } from '@/rewards';
+import { RewardIcon, StreakMarks } from '@/rewards';
 import { CheckIcon, Money, ProgressBar, Tag, UserText } from '@/ui';
 import { kidHomeStripMessages } from './messages';
 import styles from './RecapView.module.css';
-
-function Tick() {
-  return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M5 12l5 5 9-10" />
-    </svg>
-  );
-}
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -27,7 +19,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
 /** The recap body: five short sections; a section with nothing to say is left out. */
 export function RecapView({ recap }: { recap: Recap }) {
   const t = useT(kidHomeStripMessages);
-  const tMarks = useT(rewardMessages);
   const tCommon = useT(common);
   const format = useFormat();
   const { lang } = useLanguage();
@@ -69,21 +60,7 @@ export function RecapView({ recap }: { recap: Recap }) {
                   <strong>
                     <UserText>{streak.name}</UserText>
                   </strong>
-                  {streak.qualified ? (
-                    <ol className={styles.marks}>
-                      {Array.from({ length: streak.months }, (_, index) => index + 1).map((month) => (
-                        <li
-                          key={month}
-                          className={`${styles.mark} ${month <= counted ? styles.counted : styles.todo}`}
-                        >
-                          {month <= counted ? <Tick /> : null}
-                          <span className="sr-only">
-                            {tMarks(month <= counted ? 'mark_counted' : 'mark_todo', { n: month })}
-                          </span>
-                        </li>
-                      ))}
-                    </ol>
-                  ) : null}
+                  {streak.qualified ? <StreakMarks months={streak.months} run={counted} /> : null}
                   <div>
                     {!streak.qualified ? (
                       t('recap_streak_reset', { month: monthName, months: streak.months })

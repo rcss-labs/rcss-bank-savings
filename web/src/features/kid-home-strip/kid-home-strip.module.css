@@ -39,13 +39,6 @@
   color: var(--color-muted);
 }
 
-/* The shared reward pieces draw their own card; inside the strip they sit flat on its card. */
-.item :global([role="article"]) {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
 .interest {
   margin: 0;
   padding-block-start: var(--space-3);
