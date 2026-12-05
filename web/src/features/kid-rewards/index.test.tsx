@@ -318,8 +318,8 @@ describe('kid rewards', () => {
   it('lists recaps newest first and opens one with its figures without marking it seen', async () => {
     const { api, user } = screenWith(rewards, { lang: 'en' });
 
-    const openNovember = await screen.findByRole('button', { name: 'Open the recap for November 2026' });
-    const openOctober = screen.getByRole('button', { name: 'Open the recap for October 2026' });
+    const openNovember = await screen.findByRole('button', { name: 'View the recap for November 2026' });
+    const openOctober = screen.getByRole('button', { name: 'View the recap for October 2026' });
     expect(openNovember.compareDocumentPosition(openOctober) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await user.click(openNovember);
@@ -336,7 +336,7 @@ describe('kid rewards', () => {
   it('a streak whose count reset shows the sentence only, with no month marks', async () => {
     const { user } = screenWith(rewards, { lang: 'en' });
 
-    await user.click(await screen.findByRole('button', { name: 'Open the recap for November 2026' }));
+    await user.click(await screen.findByRole('button', { name: 'View the recap for November 2026' }));
     const dialog = await screen.findByRole('dialog', { name: 'Your savings in November 2026' });
     expect(
       within(dialog).getByText('November did not count. The count starts again, 0 of 6 months.'),
@@ -348,13 +348,13 @@ describe('kid rewards', () => {
   it('renders no button or link that changes money', async () => {
     const { api, user } = screenWith(rewards, { lang: 'en' });
 
-    await user.click(await screen.findByRole('button', { name: 'Open the recap for November 2026' }));
+    await user.click(await screen.findByRole('button', { name: 'View the recap for November 2026' }));
     await screen.findByRole('dialog', { name: 'Your savings in November 2026' });
     const names = screen
       .getAllByRole('button')
       .map((button) => button.getAttribute('aria-label') ?? button.textContent);
     for (const name of names) {
-      expect(name).toMatch(/^(Open the recap for|Close|Got it|Open$)/);
+      expect(name).toMatch(/^(View the recap for|Close|Got it|View$)/);
     }
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(api.calls.every((call) => call.method === 'GET')).toBe(true);

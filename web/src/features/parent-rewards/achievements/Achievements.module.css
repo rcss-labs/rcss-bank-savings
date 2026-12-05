@@ -97,10 +97,14 @@
 }
 
 .radioInput {
+  /* Invisible, but as big as the whole tile, so the input itself is a full-size touch target. */
   position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
   opacity: 0;
+  cursor: pointer;
 }
 
 .tick {

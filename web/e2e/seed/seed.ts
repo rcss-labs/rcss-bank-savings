@@ -187,11 +187,17 @@ export async function seed(): Promise<void> {
     ['exec', '-T', 'db', 'psql', '-U', 'bank', '-d', 'bank', '-v', 'ON_ERROR_STOP=1', '--quiet'],
     readFileSync(resolve(here, 'history.sql'), 'utf8'),
   );
+  // Reward history goes in before the restart too, so the start-up job closes every month with the rules in force.
+  compose(
+    ['exec', '-T', 'db', 'psql', '-U', 'bank', '-d', 'bank', '-v', 'ON_ERROR_STOP=1', '--quiet'],
+    readFileSync(resolve(here, 'rewards.sql'), 'utf8'),
+  );
 
   // The interest job runs when the api starts: restart it so it credits every missed month.
   compose(['restart', 'api']);
   await waitForHealthy();
   await assertInterestWasCredited(admin);
+  await assertRewardsWereSettled(admin);
   await admin.dispose();
 }
 
@@ -255,4 +261,56 @@ async function interestProblem(parent: APIRequestContext): Promise<string> {
     }
   }
   return '';
+}
+
+type UserRow = { id: number; username: string; role: string };
+type AwardRow = { kid_id: number; source_kind: string; status: string; waiting_reason: string | null };
+
+/**
+ * The start-up job must also have closed the past months with the seeded streak rules: every project kid then
+ * has a streak award waiting on the monthly limit (the default limit is 0) and at least one monthly recap.
+ */
+async function assertRewardsWereSettled(parent: APIRequestContext): Promise<void> {
+  const deadline = Date.now() + 30_000;
+  let problem = '';
+  do {
+    problem = await rewardsProblem(parent);
+    if (!problem) return;
+    await new Promise((resolveWait) => setTimeout(resolveWait, 500));
+  } while (Date.now() < deadline);
+  throw new Error(problem);
+}
+
+async function rewardsProblem(parent: APIRequestContext): Promise<string> {
+  const users = await readOk<UserRow[]>(parent, '/api/v1/users');
+  for (const project of PROJECTS) {
+    const { kid } = accountsFor(project);
+    const user = users.find((candidate) => candidate.username === kid.username);
+    if (!user) return `seed check: there is no kid ${kid.username}`;
+    const awards = await readOk<AwardRow[]>(
+      parent,
+      `/api/v1/rewards/awards?kid_id=${user.id}&status=waiting`,
+    );
+    const waiting = awards.filter(
+      (award) => award.source_kind === 'streak' && award.waiting_reason === 'monthly_limit',
+    );
+    if (waiting.length === 0) {
+      return `seed check: ${kid.username} has no streak award waiting on the monthly limit; the start-up job did not settle the seeded streak rule`;
+    }
+    const recaps = await readOk<unknown[]>(parent, `/api/v1/kids/${user.id}/recaps`);
+    if (recaps.length === 0) return `seed check: ${kid.username} has no monthly recap`;
+  }
+  return '';
+}
+
+/**
+ * Makes every monthly recap of a kid unseen again, so the "first visit after a month closed" test can run on a kid
+ * whose recaps an earlier run (the WebKit smoke run shares the phone-he kid) already dismissed. This is the one
+ * UPDATE the specs make; nothing in the api can bring a recap back.
+ */
+export function makeRecapsUnseen(kidId: number): void {
+  compose(
+    ['exec', '-T', 'db', 'psql', '-U', 'bank', '-d', 'bank', '-v', 'ON_ERROR_STOP=1', '--quiet'],
+    `UPDATE monthly_recaps SET seen_at = NULL WHERE kid_id = ${Math.trunc(kidId)};\n`,
+  );
 }
