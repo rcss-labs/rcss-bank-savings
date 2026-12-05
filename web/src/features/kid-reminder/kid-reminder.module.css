@@ -1,21 +1,25 @@
 .reminder {
-  display: grid;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
-  justify-items: start;
-  margin-block-start: var(--space-6);
+  margin-block-start: var(--space-4);
 }
 
 .text {
+  flex: 1 1 14rem;
   margin: 0;
   overflow-wrap: anywhere;
 }
 
 /* Only the last two days get the warning tone; it is a colour plus the sentence, never the error tone. */
 .warning {
-  border-color: var(--color-warning);
+  border-color: rgb(122 82 0 / 0.35);
   background: var(--color-warning-soft);
 }
 
 .action {
-  justify-self: start;
+  flex: none;
 }

@@ -31,7 +31,7 @@ export default function KidHome() {
           <Card className={styles.totals}>
             <div className={styles.stat}>
               <span className={styles.label}>{t('total_saved')}</span>
-              <Money className={styles.figure} agorot={home.data.total_saved} format={format.money} />
+              <Money className={styles.figure} figure agorot={home.data.total_saved} format={format.money} />
             </div>
             <div className={styles.stat}>
               <span className={styles.label}>{t('interest_earned')}</span>
@@ -91,6 +91,7 @@ function PlanCard({ plan }: { plan: HomePlan }) {
             label={t('goal_progress')}
             value={plan.goal_reached ? (plan.goal_amount ?? 0) : plan.balance}
             max={plan.goal_amount ?? 0}
+            tone={plan.goal_reached ? 'done' : 'goal'}
           />
           {plan.goal_reached ? (
             <p>{t('goal_reached')}</p>
