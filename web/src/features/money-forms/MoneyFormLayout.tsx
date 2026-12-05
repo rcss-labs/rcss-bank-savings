@@ -36,6 +36,8 @@ export type MoneyFormLayoutProps = {
   confirmLabel: string;
   onConfirm(): void;
   cancelTo: string;
+  /** The back link's text where the target is not the plan (default "Back to the plan"). */
+  backLabel?: string;
   /** Replaces the preview heading, for a form whose preview is about one chosen outcome. */
   previewTitle?: string;
   /** A line about this preview (for example "this closes the plan"), shown above the standing note. */
@@ -57,6 +59,7 @@ export function MoneyFormLayout({
   confirmLabel,
   onConfirm,
   cancelTo,
+  backLabel,
   previewTitle,
   previewNote,
   errorTexts,
@@ -83,7 +86,7 @@ export function MoneyFormLayout({
     : '';
 
   return (
-    <Page title={title} back={{ to: cancelTo, label: t('back_to_plan') }}>
+    <Page title={title} back={{ to: cancelTo, label: backLabel ?? t('back_to_plan') }}>
       <p className={styles.context}>
         <UserText>{plan.name}</UserText> ·{' '}
         {kidName ? (
