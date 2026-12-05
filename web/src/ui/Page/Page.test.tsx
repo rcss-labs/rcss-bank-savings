@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { Page } from './Page';
@@ -27,5 +28,13 @@ describe('Page', () => {
     );
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to Avi' })).toHaveAttribute('href', '/kids/1');
+  });
+
+  // Layout is not computed in jsdom, so the rule is read from the stylesheet.
+  it('lets a long unbroken title wrap instead of widening the page', () => {
+    const css = readFileSync(`${import.meta.dirname}/Page.module.css`, 'utf8');
+    const heading = /\.head h1\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(heading).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(heading).toMatch(/min-inline-size:\s*0/);
   });
 });

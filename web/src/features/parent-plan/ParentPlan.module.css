@@ -20,6 +20,8 @@
   display: inline-flex;
   align-items: center;
   min-block-size: var(--target-min);
+  /* Hebrew shows only the name, which can be narrower than a finger. */
+  min-inline-size: var(--target-min);
 }
 
 .heading {
