@@ -1,7 +1,6 @@
 import type { Recap } from '@/lib/api';
-import { useFormat } from '@/lib/format';
+import { formatMonthName, useFormat } from '@/lib/format';
 import { common, useLanguage, useT } from '@/lib/i18n';
-import { LOCALE } from '@/lib/i18n/messages';
 import { CheckIcon, Money, ProgressBar, Tag, UserText } from '@/ui';
 import { RewardIcon } from './icons';
 import styles from './RecapView.module.css';
@@ -24,9 +23,7 @@ export function RecapView({ recap }: { recap: Recap }) {
   const format = useFormat();
   const { lang } = useLanguage();
   const { data } = recap;
-  const monthName = new Intl.DateTimeFormat(LOCALE[lang], { month: 'long', timeZone: 'UTC' }).format(
-    Date.parse(recap.month),
-  );
+  const monthName = formatMonthName(recap.month, lang, false);
   const money = (agorot: number) => <Money agorot={agorot} format={format.money} tone="plain" />;
 
   return (

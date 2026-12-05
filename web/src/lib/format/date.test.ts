@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { normalize } from '@/test/normalize';
-import { formatDate, formatDateTime } from './date';
+import { formatDate, formatDateTime, formatMonthName } from './date';
 
 function numbersIn(text: string): number[] {
   return (normalize(text).match(/\d+/g) ?? []).map(Number);
@@ -60,5 +60,19 @@ describe('formatDateTime', () => {
 
   it('shows midnight as 00:xx, never 24:xx', () => {
     expect(normalize(formatDateTime('2026-12-04T22:05:00Z', 'en'))).not.toContain('24:');
+  });
+});
+
+describe('formatMonthName', () => {
+  it('names the month in the page language, with or without the year', () => {
+    expect(formatMonthName('2026-11-01', 'en', true)).toBe('November 2026');
+    expect(formatMonthName('2026-11-01', 'en', false)).toBe('November');
+    expect(normalize(formatMonthName('2026-11-01', 'he', true))).toContain('נובמבר');
+    expect(formatMonthName('2026-11', 'en', false)).toBe('November');
+  });
+
+  it('does not move to another month with the device time zone', () => {
+    expect(formatMonthName('2026-12-01', 'en', false)).toBe('December');
+    expect(formatMonthName('2027-01-01', 'en', false)).toBe('January');
   });
 });

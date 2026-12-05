@@ -34,6 +34,16 @@ export function formatDate(iso: string, lang: Lang, style: DateStyle = 'short'):
     .join('');
 }
 
+/** The month of a YYYY-MM or YYYY-MM-DD string spelled out ("November 2026", or "November" without the year), in UTC. */
+export function formatMonthName(month: string, lang: Lang, withYear: boolean): string {
+  const [year = 0, monthNumber = 1] = month.split('-').map(Number);
+  return new Intl.DateTimeFormat(LOCALE[lang], {
+    month: 'long',
+    ...(withYear ? { year: 'numeric' } : {}),
+    timeZone: 'UTC',
+  }).format(Date.UTC(year, monthNumber - 1, 1));
+}
+
 /** A moment in time (RFC 3339), shown in Israel time. */
 export function formatDateTime(instant: string, lang: Lang): string {
   const time = Date.parse(instant);

@@ -1,22 +1,13 @@
 import { useMemo, useState } from 'react';
 import { listRecaps, type Recap } from '@/lib/api';
 import { useLoad } from '@/lib/async';
-import { common, errorMessage, errors, type Lang, LOCALE, useLanguage, useT } from '@/lib/i18n';
+import { formatMonthName } from '@/lib/format';
+import { common, errorMessage, errors, type Lang, useLanguage, useT } from '@/lib/i18n';
 import { RecapView } from '@/rewards';
 import { Button, Dialog, ErrorState, LoadingState } from '@/ui';
 import styles from './kid-rewards.module.css';
 import { kidRewardsMessages } from './messages';
 import { SectionEmpty } from './SectionEmpty';
-
-/** "November 2026", or "November" without the year, in the page language. */
-export function monthName(month: string, lang: Lang, withYear: boolean): string {
-  const [year = 0, monthNumber = 1] = month.split('-').map(Number);
-  return new Intl.DateTimeFormat(LOCALE[lang], {
-    month: 'long',
-    ...(withYear ? { year: 'numeric' } : {}),
-    timeZone: 'UTC',
-  }).format(Date.UTC(year, monthNumber - 1, 1));
-}
 
 /** The monthly recap list (newest first) and the recap dialog it opens. Reading a recap never marks it seen. */
 export function Recaps({ kidId }: { kidId: number }) {
@@ -49,7 +40,7 @@ export function Recaps({ kidId }: { kidId: number }) {
       {newestFirst.length > 0 ? (
         <ul className={styles.card}>
           {newestFirst.map((recap) => {
-            const name = monthName(recap.month, lang, true);
+            const name = formatMonthName(recap.month, lang, true);
             return (
               <li key={recap.month} className={styles.recapRow}>
                 <span className={styles.strong}>{name}</span>
@@ -73,7 +64,7 @@ export function Recaps({ kidId }: { kidId: number }) {
 /** Kept mounted so the dialog can return focus to its opener when it closes. */
 function RecapDialog({ recap, lang, onClose }: { recap: Recap | null; lang: Lang; onClose: () => void }) {
   const t = useT(kidRewardsMessages);
-  const title = recap ? t('recap_dialog_title', { month: monthName(recap.month, lang, true) }) : '';
+  const title = recap ? t('recap_dialog_title', { month: formatMonthName(recap.month, lang, true) }) : '';
   return (
     <Dialog
       open={recap !== null}

@@ -146,6 +146,7 @@ async function snapshotOf(page: Page, withNavigation: boolean): Promise<Snapshot
       text.replace(/[‎‏؜‪-‮⁦-⁩]/g, '').replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim();
     const shown = (element: Element) => (element as HTMLElement).checkVisibility();
     const nameOf = (element: Element) =>
+      // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
       clean(element.getAttribute('aria-label') ?? (element as HTMLElement).innerText ?? '');
     const main = document.querySelector('main');
     // A screen with sections reaches them by a tab bar on a desktop and by a select on a phone. They are the same
@@ -175,6 +176,7 @@ async function snapshotOf(page: Page, withNavigation: boolean): Promise<Snapshot
           .map((element) => `${(element as HTMLAnchorElement).getAttribute('href') ?? ''} ${nameOf(element)}`)
           .sort()
       : [];
+    // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
     const text = clean(main?.innerText ?? '');
     const figures = [
       ...new Set([

@@ -25,11 +25,11 @@ import {
   TextArea,
   TextInput,
 } from '@/ui';
+import { MAX_NAME_LENGTH } from '../limits';
 import styles from './Challenges.module.css';
 import { KIND_FIELDS, KINDS, todayIso } from './kinds';
 import { challengesMessages } from './messages';
 
-const MAX_NAME_LENGTH = 100;
 const MAX_DESCRIPTION_LENGTH = 500;
 
 type PlanFieldKey = 'conditionPlan' | 'bonusPlan';
