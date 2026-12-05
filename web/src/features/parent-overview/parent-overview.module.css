@@ -22,14 +22,18 @@
   white-space: nowrap;
 }
 
-/* Names may wrap between words at 800 px instead of breaking mid-word. */
-.nameLink {
+/* Names read as cell links: flush with the header, underlined, and the 44 px target
+   overhangs the row instead of making it taller. They may wrap between words. */
+.section .nameLink {
+  justify-content: flex-start;
   min-inline-size: 10ch;
-}
-
-/* The kid name sits flush with the column header. */
-.section .kidLink {
-  padding-inline: 0;
+  min-block-size: var(--target-min);
+  margin-block: -0.625rem;
+  padding: 0;
+  font-weight: var(--weight-regular);
+  text-decoration: underline;
+  text-align: start;
+  overflow-wrap: break-word;
 }
 
 .readyList {

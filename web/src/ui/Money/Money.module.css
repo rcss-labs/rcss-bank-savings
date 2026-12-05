@@ -24,3 +24,7 @@
 .unit {
   margin-inline: 0.15em;
 }
+
+.amount:lang(he) .unit {
+  margin-inline-start: -0.12em;
+}

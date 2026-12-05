@@ -38,7 +38,7 @@ export function RequestRows({ requests, showWho, caption, backTo, onChanged }: P
             key: 'kid',
             header: t('col_kid'),
             primary: true,
-            cell: (request: DepositRequest) => <UserText>{request.kid_name}</UserText>,
+            cell: (request: DepositRequest) => <UserText className={styles.kid}>{request.kid_name}</UserText>,
           },
           {
             key: 'plan',

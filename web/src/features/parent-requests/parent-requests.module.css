@@ -15,9 +15,21 @@
   white-space: nowrap;
 }
 
-.link {
-  padding-inline: 0;
+a.link {
+  justify-content: flex-start;
   min-inline-size: 10ch;
+  min-block-size: var(--target-min);
+  margin-block: -0.625rem;
+  padding: 0;
+  font-weight: var(--weight-regular);
+  text-decoration: underline;
+  text-align: start;
+  overflow-wrap: break-word;
+}
+
+.kid {
+  display: inline-block;
+  min-inline-size: 6ch;
 }
 
 .marker {
