@@ -40,3 +40,13 @@
   min-block-size: var(--target-min);
   color: var(--color-accent);
 }
+
+/* The h2 above each table names it; the caption stays the accessible name but is not drawn. */
+.section caption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

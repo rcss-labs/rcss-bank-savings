@@ -3,7 +3,7 @@ import type userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Award, Plan } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
-import { apiError, type MockApi } from '@/test/mockApi';
+import { apiError, type MockApi, type MockRequest } from '@/test/mockApi';
 import { renderScreen, TEST_PARENT } from '@/test/render';
 import { AMIT, award, NOA, plan, rewardSettings, YUVAL } from '../fixtures';
 import ParentRewards from '../index';
@@ -69,11 +69,21 @@ const historyAwards: Award[] = [
     bonus_agorot: 1000,
     ledger_entry_id: 10,
   }),
+  award({
+    id: 17,
+    kid_id: NOA.id,
+    title: 'Paying soon',
+    status: 'due',
+    waiting_reason: null,
+    bonus_agorot: 800,
+  }),
 ];
 
 const bike: Plan = plan({ id: 5, kid_id: NOA.id, name: 'Bike' });
 const savings: Plan = plan({ id: 6, kid_id: AMIT.id, name: 'Savings' });
 const closedSavings: Plan = plan({ id: 7, kid_id: AMIT.id, name: 'Old savings', status: 'closed' });
+const trip: Plan = plan({ id: 8, kid_id: NOA.id, name: 'Trip' });
+const closedBike: Plan = plan({ id: 5, kid_id: NOA.id, name: 'Bike', status: 'closed' });
 
 type Overrides = Record<string, unknown>;
 
@@ -93,7 +103,7 @@ function setup(overrides: Overrides = {}): { api: MockApi; user: ReturnType<type
           { kid_id: YUVAL.id, monthly_bonus_limit_agorot: 5000 },
         ]),
       },
-      'GET /api/v1/plans?kid_id=2': { body: [bike] },
+      'GET /api/v1/plans?kid_id=2': { body: [bike, trip] },
       'GET /api/v1/plans?kid_id=3': { body: [savings, closedSavings] },
       'POST /api/v1/rewards/awards/10/approve': { body: award({ id: 10, kid_id: NOA.id, status: 'paid' }) },
       'POST /api/v1/rewards/awards/11/approve': { body: award({ id: 11, kid_id: AMIT.id, status: 'paid' }) },
@@ -107,6 +117,13 @@ function setup(overrides: Overrides = {}): { api: MockApi; user: ReturnType<type
 
 const waitingTable = async () => screen.findByRole('table', { name: 'Waiting for you' });
 const historyTable = async () => screen.findByRole('table', { name: 'History' });
+const userClickApprove = async (
+  table: HTMLElement,
+  name: RegExp,
+  user: ReturnType<typeof userEvent.setup>,
+) => {
+  await user.click(within(within(table).getByRole('row', { name })).getByRole('button', { name: 'Approve' }));
+};
 const postsTo = (api: MockApi, path: string) =>
   api.calls.filter((call) => call.method === 'POST' && call.path === path);
 
@@ -214,10 +231,67 @@ describe('parent rewards awards tab', () => {
     expect(listCallsAfter).toBeGreaterThan(listCallsBefore);
   });
 
+  it('a due award is paid by the server, so it is not waiting and the tab count leaves it out', async () => {
+    setup();
+    const table = await waitingTable();
+    expect(within(table).queryByRole('row', { name: /Paying soon/ })).not.toBeInTheDocument();
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(screen.getByRole('link', { name: /Waiting bonuses 2 waiting/ })).toBeInTheDocument();
+  });
+
+  it('a target plan that is no longer active asks for a plan before approval', async () => {
+    const { api, user } = setup({ 'GET /api/v1/plans?kid_id=2': { body: [closedBike, trip] } });
+    const table = await waitingTable();
+    await user.click(
+      within(within(table).getByRole('row', { name: /Helped Grandpa/ })).getByRole('button', {
+        name: 'Approve',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Approve the bonus' });
+    const planSelect = await within(dialog).findByRole('combobox', { name: /Plan the bonus goes into/ });
+    expect(within(dialog).queryByText('Bike')).not.toBeInTheDocument();
+    await user.selectOptions(planSelect, '8');
+    await user.click(within(dialog).getByRole('button', { name: 'Approve and pay' }));
+    await waitFor(() => expect(postsTo(api, '/api/v1/rewards/awards/10/approve')).toHaveLength(1));
+    expect(postsTo(api, '/api/v1/rewards/awards/10/approve')[0]?.body).toEqual({ plan_id: 8 });
+  });
+
+  it('plan_not_active from the server asks for a plan and approves with the one chosen', async () => {
+    const { api, user } = setup({
+      'POST /api/v1/rewards/awards/10/approve': (request: MockRequest) =>
+        request.body && typeof request.body === 'object' && 'plan_id' in request.body
+          ? { body: award({ id: 10, kid_id: NOA.id, status: 'paid' }) }
+          : apiError(409, 'plan_not_active'),
+    });
+    const table = await waitingTable();
+    await user.click(
+      within(within(table).getByRole('row', { name: /Helped Grandpa/ })).getByRole('button', {
+        name: 'Approve',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Approve the bonus' });
+    await user.click(within(dialog).getByRole('button', { name: 'Approve and pay' }));
+    expect(await within(dialog).findByText('This plan is no longer active.')).toBeInTheDocument();
+    const planSelect = within(dialog).getByRole('combobox', { name: /Plan the bonus goes into/ });
+    await user.selectOptions(planSelect, '8');
+    await user.click(within(dialog).getByRole('button', { name: 'Approve and pay' }));
+    await waitFor(() => expect(postsTo(api, '/api/v1/rewards/awards/10/approve')).toHaveLength(2));
+    expect(postsTo(api, '/api/v1/rewards/awards/10/approve')[1]?.body).toEqual({ plan_id: 8 });
+  });
+
+  it('when the plans cannot load, the Goes into row shows the plan number', async () => {
+    const { user } = setup({ 'GET /api/v1/plans?kid_id=2': 'network-error' });
+    const table = await waitingTable();
+    await userClickApprove(table, /Helped Grandpa/, user);
+    const dialog = await screen.findByRole('dialog', { name: 'Approve the bonus' });
+    expect(within(dialog).getByText('Goes into')).toBeInTheDocument();
+    expect(within(dialog).getByText('Plan #5')).toBeInTheDocument();
+  });
+
   it('history shows every status in words, including a reversed bonus', async () => {
     setup();
     const history = await historyTable();
-    for (const status of ['Paid', 'Waiting', 'Declined', 'No bonus', 'Bonus reversed']) {
+    for (const status of ['Paid', 'Waiting', 'Declined', 'No bonus', 'Bonus reversed', 'Being paid']) {
       expect(within(history).getAllByText(status).length, status).toBeGreaterThan(0);
     }
     expect(within(history).getByText('Inactive')).toBeInTheDocument();

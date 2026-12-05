@@ -14,6 +14,7 @@ import { BankCard } from './BankCard';
 import { KidCard } from './KidCard';
 import { settingsMessages } from './messages';
 import styles from './Settings.module.css';
+import { defaultKidSettings } from './values';
 
 /** The Settings tab: the whole bank's switches and limits, then one card per kid. */
 export default function SettingsTab() {
@@ -41,15 +42,31 @@ export default function SettingsTab() {
 
 function SettingsSections({ settings, users }: { settings: RewardSettings; users: User[] }) {
   const t = useT(settingsMessages);
-  // Each card reports what the server kept, so a bank change reaches the kid cards at once.
+  // Each card reports what the server kept, so a change reaches the other cards at once.
   const [bank, setBank] = useState<BankRewardSettings>(settings.bank);
   const [kids, setKids] = useState<KidRewardSettings[]>(settings.kids);
+
   const replaceKid = (saved: KidRewardSettings) =>
-    setKids((current) => current.map((kid) => (kid.kid_id === saved.kid_id ? saved : kid)));
+    setKids((current) =>
+      current.some((kid) => kid.kid_id === saved.kid_id)
+        ? current.map((kid) => (kid.kid_id === saved.kid_id ? saved : kid))
+        : [...current, saved],
+    );
+
+  const bankSaved = (saved: BankRewardSettings) => {
+    setBank(saved);
+    // Kid cards with no unsaved edits take the new default. A failed reload leaves the cards as they were.
+    getRewardSettings()
+      .then((fresh) => {
+        setBank(fresh.bank);
+        setKids(fresh.kids);
+      })
+      .catch(() => undefined);
+  };
 
   return (
     <div className={styles.sections}>
-      <BankCard bank={bank} onSaved={setBank} />
+      <BankCard bank={bank} onSaved={bankSaved} />
       <section className={styles.kidsSection} aria-labelledby="settings-kids-heading">
         <h2 id="settings-kids-heading" className={styles.heading}>
           {t('kids_heading')}
@@ -58,8 +75,8 @@ function SettingsSections({ settings, users }: { settings: RewardSettings; users
           {users
             .filter((user) => user.role === 'kid')
             .map((user) => {
-              const kidSettings = kids.find((kid) => kid.kid_id === user.id);
-              if (!kidSettings) return null;
+              const kidSettings =
+                kids.find((kid) => kid.kid_id === user.id) ?? defaultKidSettings(user.id, bank);
               return (
                 <KidCard key={user.id} kid={user} settings={kidSettings} bank={bank} onSaved={replaceKid} />
               );

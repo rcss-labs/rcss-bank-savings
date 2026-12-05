@@ -38,6 +38,9 @@ function setup(options: { bank?: Partial<typeof bankSettings>; kids?: KidRewardS
       'PUT /api/v1/rewards/settings/kids/2': (request) => ({
         body: { kid_id: NOA.id, ...(request.body as object) },
       }),
+      'PUT /api/v1/rewards/settings/kids/3': (request) => ({
+        body: { kid_id: AMIT.id, ...(request.body as object) },
+      }),
     },
   });
 }
@@ -116,6 +119,63 @@ describe('parent rewards settings', () => {
     expect(within(bank).getByText('Enter a number from 1 to 12.')).toBeInTheDocument();
     expect(within(bank).getByText('The amount must be above 0.')).toBeInTheDocument();
     expect(puts(api)).toHaveLength(0);
+  });
+
+  it('a kid without a settings row shows the bank default and all switches on', async () => {
+    setup({ kids: [kidSettings(NOA.id)] });
+    const amit = await region('Amit');
+    expect(within(amit).getByRole('textbox', { name: 'Monthly bonus limit (₪)' })).toHaveValue('50.00');
+    expect(within(amit).getByRole('switch', { name: 'Challenges' })).toBeChecked();
+  });
+
+  it('saving a kid card without a row leaves nothing unsaved', async () => {
+    const { user } = setup({ kids: [kidSettings(NOA.id)] });
+    const amit = await region('Amit');
+    const limit = within(amit).getByRole('textbox', { name: 'Monthly bonus limit (₪)' });
+    await user.clear(limit);
+    await user.type(limit, '70');
+    await user.click(within(amit).getByRole('button', { name: 'Save' }));
+    expect(await within(amit).findByText(/settings were saved/)).toBeInTheDocument();
+    expect(within(amit).getByText('Nothing to save')).toBeInTheDocument();
+  });
+
+  it('after the bank default is saved, a kid card without a row shows it and an edited card keeps its edit', async () => {
+    let bankDefault = 5000;
+    const { user } = renderScreen(<SettingsTab />, {
+      path: '/parent/rewards?tab=settings',
+      lang: 'en',
+      api: {
+        'GET /api/v1/rewards/settings': () => ({
+          body: {
+            bank: { ...bankSettings, default_monthly_bonus_limit_agorot: bankDefault },
+            kids: [kidSettings(NOA.id)],
+          },
+        }),
+        'GET /api/v1/users': { body: [TEST_PARENT, NOA, AMIT] },
+        'PUT /api/v1/rewards/settings': (request) => {
+          bankDefault = (request.body as { default_monthly_bonus_limit_agorot: number })
+            .default_monthly_bonus_limit_agorot;
+          return { body: request.body };
+        },
+      },
+    });
+    const noa = await region('Noa');
+    const noaLimit = within(noa).getByRole('textbox', { name: 'Monthly bonus limit (₪)' });
+    await user.clear(noaLimit);
+    await user.type(noaLimit, '60');
+
+    const bank = await region('Whole bank');
+    const defaultLimit = within(bank).getByRole('textbox', { name: 'Default monthly bonus limit (₪)' });
+    await user.clear(defaultLimit);
+    await user.type(defaultLimit, '80');
+    await user.click(within(bank).getByRole('button', { name: 'Save' }));
+
+    expect(await within(bank).findByText('The whole bank settings were saved.')).toBeInTheDocument();
+    const amit = await region('Amit');
+    await waitFor(() =>
+      expect(within(amit).getByRole('textbox', { name: 'Monthly bonus limit (₪)' })).toHaveValue('80.00'),
+    );
+    expect(within(noa).getByRole('textbox', { name: 'Monthly bonus limit (₪)' })).toHaveValue('60');
   });
 
   it('an inactive kid has no switches and says why', async () => {

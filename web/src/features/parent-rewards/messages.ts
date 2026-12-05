@@ -14,7 +14,7 @@ export const rewardsMessages = defineMessages({
   },
   en: {
     title: 'Rewards',
-    tabs_label: 'Section of Rewards',
+    tabs_label: 'Rewards section',
     tab_awards: 'Waiting bonuses',
     tab_awards_count: '{label} ({count})',
     tab_awards_waiting: '{count} waiting',

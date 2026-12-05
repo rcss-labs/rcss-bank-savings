@@ -63,7 +63,8 @@ export default function AwardsTab({ onChanged }: { onChanged(): void }) {
   const limitOf = (kidId: number) =>
     settings.kids.find((kid) => kid.kid_id === kidId)?.monthly_bonus_limit_agorot ?? 0;
   const kids = users.filter((user) => user.role === 'kid');
-  const waiting = awards.filter((award) => award.status === 'waiting' || award.status === 'due');
+  // Only the server's waiting awards need a decision; a due award is being paid and is not waiting.
+  const waiting = awards.filter((award) => award.status === 'waiting');
   const history = awards.filter((award) => kidFilter === '' || award.kid_id === Number(kidFilter));
 
   const openDecision = (kind: Decision['kind'], award: Award) => {
@@ -136,8 +137,8 @@ export default function AwardsTab({ onChanged }: { onChanged(): void }) {
   const statusTag = (award: Award): ReactNode => {
     if (award.bonus_reversed) return <Tag>{t('status_reversed')}</Tag>;
     if (award.status === 'paid') return <Tag tone="positive">{t('status_paid')}</Tag>;
-    if (award.status === 'waiting' || award.status === 'due')
-      return <Tag tone="warning">{t('status_waiting')}</Tag>;
+    if (award.status === 'waiting') return <Tag tone="warning">{t('status_waiting')}</Tag>;
+    if (award.status === 'due') return <Tag>{t('status_due')}</Tag>;
     if (award.status === 'declined') return <Tag tone="negative">{t('status_declined')}</Tag>;
     return <Tag>{t('status_no_bonus')}</Tag>;
   };

@@ -24,7 +24,7 @@ function api(waitingCount: number) {
 describe('parent rewards shell', () => {
   it('shows five tabs and opens the one in the address', async () => {
     renderScreen(<ParentRewards />, { path: '/parent/rewards?tab=settings', lang: 'en', api: api(0) });
-    const tabs = within(await screen.findByRole('navigation', { name: 'Section of Rewards' })).getAllByRole(
+    const tabs = within(await screen.findByRole('navigation', { name: 'Rewards section' })).getAllByRole(
       'link',
     );
     expect(tabs.map((tab) => tab.textContent)).toEqual(labels);
@@ -34,7 +34,7 @@ describe('parent rewards shell', () => {
 
   it('the phone and desktop tab controls list the same five', async () => {
     renderScreen(<ParentRewards />, { path: '/parent/rewards', lang: 'en', viewport: 'phone', api: api(0) });
-    const select = await screen.findByRole('combobox', { name: 'Section of Rewards' });
+    const select = await screen.findByRole('combobox', { name: 'Rewards section' });
     expect(
       within(select)
         .getAllByRole('option')
@@ -48,15 +48,25 @@ describe('parent rewards shell', () => {
       viewport: 'desktop',
       api: api(0),
     });
-    const tabs = within(await screen.findByRole('navigation', { name: 'Section of Rewards' })).getAllByRole(
+    const tabs = within(await screen.findByRole('navigation', { name: 'Rewards section' })).getAllByRole(
       'link',
     );
     expect(tabs.map((tab) => tab.textContent)).toEqual(labels);
   });
 
+  it('the desktop waiting pill is named in words', async () => {
+    renderScreen(<ParentRewards />, {
+      path: '/parent/rewards',
+      lang: 'en',
+      viewport: 'desktop',
+      api: api(2),
+    });
+    expect(await screen.findByRole('link', { name: 'Waiting bonuses 2 waiting' })).toBeInTheDocument();
+  });
+
   it('the waiting count is on the tab', async () => {
     renderScreen(<ParentRewards />, { path: '/parent/rewards', lang: 'en', viewport: 'phone', api: api(2) });
-    const select = await screen.findByRole('combobox', { name: 'Section of Rewards' });
+    const select = await screen.findByRole('combobox', { name: 'Rewards section' });
     expect(within(select).getByRole('option', { name: 'Waiting bonuses (2)' })).toBeInTheDocument();
   });
 });

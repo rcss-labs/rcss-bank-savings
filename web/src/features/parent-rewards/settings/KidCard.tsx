@@ -51,6 +51,12 @@ function ActiveKidCard({ kid, settings, bank, onSaved }: KidCardProps) {
   const tErrors = useT(errors);
   const baseline = kidValues(settings);
   const [draft, setDraft] = useState<KidValues>(baseline);
+  const [shownBaseline, setShownBaseline] = useState<KidValues>(baseline);
+  // A baseline that changed from outside (the bank default was saved) replaces the draft only when nothing was edited.
+  if (JSON.stringify(shownBaseline) !== JSON.stringify(baseline)) {
+    setShownBaseline(baseline);
+    if (JSON.stringify(draft) === JSON.stringify(shownBaseline)) setDraft(baseline);
+  }
   const [submitted, setSubmitted] = useState(false);
   const [saved, setSaved] = useState(false);
   const save = useAction((request: KidRewardSettingsInput) => saveKidRewardSettings(kid.id, request));

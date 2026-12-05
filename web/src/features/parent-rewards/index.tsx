@@ -55,6 +55,7 @@ export default function ParentRewards() {
           className={name === tab ? `${styles.tab} ${styles.currentTab}` : styles.tab}
         >
           {t(TAB_LABEL_KEY[name])}
+          {name === 'awards' && waitingCount > 0 ? ' ' : null}
           {name === 'awards' && waitingCount > 0 ? (
             <span className={styles.count}>
               <span aria-hidden="true">{waitingCount}</span>

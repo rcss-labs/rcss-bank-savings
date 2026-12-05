@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { AppLink } from '@/app/AppLink';
 import { paths } from '@/app/paths';
 import { ApiError, type Award, approveAward, declineAward, listPlans, type Plan } from '@/lib/api';
@@ -57,7 +57,7 @@ function useDecision(decide: () => Promise<unknown>, onDone: () => void, onDecid
 
 type ApproveDialogProps = DialogBaseProps & { limitAgorot: number };
 
-/** Pays a waiting award. Known target: approve as is. No target: a plan must be chosen first. */
+/** Pays a waiting award. A usable target is approved as is; otherwise a plan must be chosen first. */
 export function ApproveDialog({
   open,
   award,
@@ -73,22 +73,33 @@ export function ApproveDialog({
   const tErrors = useT(errors);
   const format = useFormat();
   const plans = useLoad((signal) => listPlans(award.kid_id, signal), [award.kid_id]);
-  const needsPlan = award.target_plan_id === null;
   const [planChoice, setPlanChoice] = useState(
     award.suggested_plan_id === null ? '' : String(award.suggested_plan_id),
   );
   const [planMissing, setPlanMissing] = useState(false);
-  const decision = useDecision(
-    () => approveAward(award.id, needsPlan ? Number(planChoice) : undefined),
-    onDone,
-    onDecidedElsewhere,
-  );
+  // Set when the server says the target plan is no longer active, even if the list still showed it as active.
+  const [targetRejected, setTargetRejected] = useState(false);
 
   const allPlans: Plan[] = plans.data ?? [];
   const activePlans = allPlans.filter((plan) => plan.status === 'active');
   const targetPlan = allPlans.find((plan) => plan.id === award.target_plan_id);
+  const targetInactive =
+    award.target_plan_id !== null &&
+    plans.status === 'ready' &&
+    !activePlans.some((plan) => plan.id === award.target_plan_id);
+  const needsPlan = award.target_plan_id === null || targetInactive || targetRejected;
   const noActivePlan = needsPlan && plans.status === 'ready' && activePlans.length === 0;
   const canConfirm = !needsPlan || (plans.status === 'ready' && activePlans.length > 0);
+
+  const decision = useDecision(
+    () =>
+      approveAward(award.id, needsPlan ? Number(planChoice) : undefined).catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === 'plan_not_active') setTargetRejected(true);
+        throw error;
+      }),
+    onDone,
+    onDecidedElsewhere,
+  );
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -99,13 +110,20 @@ export function ApproveDialog({
     void decision.run();
   };
 
-  const facts = [
+  const facts: { term: string; description: ReactNode }[] = [
     { term: t('col_kid'), description: <UserText>{kidName}</UserText> },
     { term: t('col_what'), description: <UserText>{award.title}</UserText> },
     { term: t('col_bonus'), description: <Money agorot={award.bonus_agorot} format={format.money} /> },
   ];
-  if (targetPlan) {
-    facts.push({ term: t('approve_goes_into'), description: <UserText>{targetPlan.name}</UserText> });
+  // The target row shows while the target may still take the bonus; a plan that is no longer active is replaced by the choice below.
+  if (award.target_plan_id !== null && !targetInactive && !targetRejected) {
+    const goesInto: ReactNode =
+      plans.status === 'loading' ? (
+        tCommon('loading')
+      ) : (
+        <UserText>{targetPlan?.name ?? t('approve_plan_fallback', { id: award.target_plan_id })}</UserText>
+      );
+    facts.push({ term: t('approve_goes_into'), description: goesInto });
   }
 
   let planField = null;

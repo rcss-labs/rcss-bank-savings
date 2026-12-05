@@ -70,6 +70,21 @@ export function bankRequest(values: BankValues): BankRewardSettings | null {
 }
 
 /** The request body for one kid's card, or null when the limit would be refused. */
+/** A kid without a settings row starts with every switch on and the bank's default limit, as the server does. */
+export function defaultKidSettings(kidId: number, bank: BankRewardSettings): KidRewardSettings {
+  return {
+    kid_id: kidId,
+    streaks: true,
+    challenges: true,
+    achievements: true,
+    forecast: true,
+    simulator: true,
+    earnings: true,
+    recap: true,
+    monthly_bonus_limit_agorot: bank.default_monthly_bonus_limit_agorot,
+  };
+}
+
 export function kidRequest(values: KidValues): KidRewardSettingsInput | null {
   if (!isLimit(values.limit)) return null;
   return { ...values.features, monthly_bonus_limit_agorot: values.limit };
