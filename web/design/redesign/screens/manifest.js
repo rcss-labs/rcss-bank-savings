@@ -9,4 +9,5 @@ FB.loadScreens([
   'parent-money.js',
   'parent-plans.js',
   'parent-admin.js',
+  'parent-rewards.js',
 ]);

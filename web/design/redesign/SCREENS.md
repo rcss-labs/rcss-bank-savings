@@ -27,7 +27,7 @@ Every route of the app, the screen id it is registered under, the file that owns
 | `/parent/plans/:planId/bonus` | `parent-bonus` | TBD | `parent-money.js` | placeholder (form page) |
 | `/parent/plans/:planId/entries/:entryId/reverse` | `parent-reverse` | TBD | `parent-money.js` | placeholder (form page) |
 | `/parent/requests/:requestId/approve` | `parent-request-approve` | TBD | `parent-money.js` | placeholder (form page) |
-| `/parent/rewards` | `parent-rewards` | TBD | `parent-admin.js` | placeholder |
+| `/parent/rewards` | `parent-rewards` | TBD | `parent-rewards.js` | placeholder |
 | `/parent/security` | `parent-security` | TBD | `parent-admin.js` | placeholder |
 | anything else | `not-found` | `placeholders.js` | | done |
 

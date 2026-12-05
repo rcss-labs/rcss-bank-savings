@@ -110,7 +110,7 @@ The signature detail is the ledger line (`ui.defList`): use it for label and amo
 
 ## Rules for screen builders
 
-**Your file.** One file per builder in `screens/`, already created and listed in `screens/manifest.js`: `kid-auth.js`, `parent-money.js`, `parent-plans.js`, `parent-admin.js`. Edit only your file. Do not edit `redesign.css`, `app.js`, `widgets.js`, `data.js`, `placeholders.js`, `reference.js` or `manifest.js`; if something is missing, note it in your report. `reference.js` is the worked example for everything below.
+**Your file.** One file per builder in `screens/`, already created and listed in `screens/manifest.js`: `kid-auth.js`, `parent-money.js`, `parent-plans.js`, `parent-admin.js`, `parent-rewards.js`. Edit only your file. Do not edit `redesign.css`, `app.js`, `widgets.js`, `data.js`, `placeholders.js`, `reference.js` or `manifest.js`; if something is missing, note it in your report. `reference.js` is the worked example for everything below.
 
 **Register a screen.** Call `FB.registerScreen` with the id from `SCREENS.md`; the same id replaces the placeholder. Keep `route`, `role`, `path`, `formPage`, `bare` and `entries` as they are in `placeholders.js`.
 
