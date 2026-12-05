@@ -177,9 +177,23 @@ func TestRequestsSchema_NewKindsAndDayOfMonth(t *testing.T) {
 		requireConstraint(t, err, sqlstateCheck, "challenges_day_of_month_check")
 	}
 
+	for _, day := range []int{1, 28} {
+		if _, err := d.Exec(`INSERT INTO achievements (name, description, icon, kind, day_of_month, bonus_agorot, hidden, active)
+			VALUES ('a', '', 'star', 'requests_on_time', $1, 0, false, true)`, day); err != nil {
+			t.Fatalf("achievement day_of_month %d: %v", day, err)
+		}
+		if _, err := d.Exec(`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, day_of_month, bonus_agorot, active, created_by)
+			VALUES ('c', '', true, '2026-01-01', '2026-02-01', 'requests_every_month', $1, 0, true, $2)`, day, kid); err != nil {
+			t.Fatalf("challenge day_of_month %d: %v", day, err)
+		}
+	}
+
 	_, err := d.Exec(`INSERT INTO achievements (name, description, icon, kind, bonus_agorot, hidden, active)
 		VALUES ('a', '', 'star', 'not_a_kind', 0, false, true)`)
 	requireConstraint(t, err, sqlstateCheck, "achievements_kind_check")
+	_, err = d.Exec(`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, bonus_agorot, active, created_by)
+		VALUES ('c', '', true, '2026-01-01', '2026-02-01', 'not_a_kind', 0, true, $1)`, kid)
+	requireConstraint(t, err, sqlstateCheck, "challenges_kind_check")
 }
 
 func TestRequestsSchema_SafeOnExistingRows(t *testing.T) {
