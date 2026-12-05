@@ -156,3 +156,32 @@ func TestReminder_KidOwnOnly(t *testing.T) {
 		t.Fatalf("parent on a parent id: %d, want 404", res.Status)
 	}
 }
+
+func TestReminder_SkipsAPlanWithNoRoom(t *testing.T) {
+	w := newRecapWorld(t)
+	second := w.planOfType("Second", nil)
+	// The first plan is where bonuses would go, but its total cap is used up.
+	w.entry(w.planID, "deposit", "pocket_money", "2026-05-20", 500)
+	w.exec(`UPDATE plans SET total_cap_agorot = 500 WHERE id = $1`, w.planID)
+	got := w.reminder(w.kidClient(), w.kidID)
+	if !got.Show || got.PlanID == nil || *got.PlanID != second || got.Amount != 1000 {
+		t.Fatalf("reminder = %+v, want plan %d with amount 1000", got, second)
+	}
+}
+
+func TestReminder_ClampsAmountToRoom(t *testing.T) {
+	w := newRecapWorld(t)
+	w.exec(`UPDATE plans SET total_cap_agorot = 700 WHERE id = $1`, w.planID)
+	got := w.reminder(w.kidClient(), w.kidID)
+	if !got.Show || got.State != "ask" || got.Amount != 700 || got.PlanID == nil || *got.PlanID != w.planID {
+		t.Fatalf("reminder = %+v, want ask 700 on plan %d", got, w.planID)
+	}
+}
+
+func TestReminder_HiddenWhenNoPlanHasRoom(t *testing.T) {
+	w := newRecapWorld(t)
+	w.exec(`UPDATE plans SET total_cap_agorot = 0 WHERE id = $1`, w.planID)
+	if got := w.reminder(w.kidClient(), w.kidID); got.Show {
+		t.Fatalf("reminder = %+v, want hidden", got)
+	}
+}

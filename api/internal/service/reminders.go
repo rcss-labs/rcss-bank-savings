@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/calendar"
@@ -71,8 +72,9 @@ func (r *Reminders) build(ctx context.Context, q Querier, kidID int64) (Reminder
 		return ReminderView{}, err
 	}
 	rewardPlans := make([]rewards.Plan, 0, len(stored))
-	pocketPlanIDs := map[int64]bool{}
-	var lowestPocketPlan int64
+	// askRoom holds, per active pocket-money plan, the most the kid may still ask for (nil means no cap).
+	askRoom := map[int64]*money.Agorot{}
+	var withRoomOrder []int64
 	for _, plan := range stored {
 		entries, err := store.Ledger{}.Entries(ctx, q, plan.ID)
 		if err != nil {
@@ -80,9 +82,14 @@ func (r *Reminders) build(ctx context.Context, q Querier, kidID int64) (Reminder
 		}
 		rewardPlans = append(rewardPlans, toRewardPlan(plan, entries))
 		if plan.AcceptsPocketMoney && EffectiveStatus(plan, today) == statusActive {
-			pocketPlanIDs[plan.ID] = true
-			if lowestPocketPlan == 0 || plan.ID < lowestPocketPlan {
-				lowestPocketPlan = plan.ID
+			pending, err := store.PendingRequestTotal(ctx, q, plan.ID, today)
+			if err != nil {
+				return ReminderView{}, err
+			}
+			room := requestRoom(plan, entries, pending, today)
+			askRoom[plan.ID] = room
+			if room == nil || *room > 0 {
+				withRoomOrder = append(withRoomOrder, plan.ID)
 			}
 		}
 	}
@@ -94,7 +101,7 @@ func (r *Reminders) build(ctx context.Context, q Querier, kidID int64) (Reminder
 		Enabled:       settings.Features.Requests && kid.Active,
 		Today:         today,
 		StartDay:      settings.ReminderStartDay,
-		HasPocketPlan: len(pocketPlanIDs) > 0,
+		HasPocketPlan: len(askRoom) > 0,
 		MinSaving:     money.Agorot(kid.MinSavingAgorot),
 		Deposited:     rewards.PocketMoneyInMonth(rewardPlans, today),
 		PendingPocket: pendingPocket,
@@ -103,12 +110,37 @@ func (r *Reminders) build(ctx context.Context, q Querier, kidID int64) (Reminder
 	if !reminder.Show {
 		return ReminderView{}, nil
 	}
-	// Suggest the plan bonuses would go to, if it takes pocket money; otherwise the lowest-id one that does.
+	slices.Sort(withRoomOrder)
+	// Suggest the plan bonuses would go to, if it takes pocket money and has room; otherwise the lowest-id
+	// one that does. A waiting card keeps its plan even when the pending requests used the room up.
 	from := calendar.MonthStart(calendar.AddMonthsClamped(today, -placementLookbackMonths))
 	suggested, found := rewards.PlacementPlan(rewardPlans, from, today, today)
-	if !found || !pocketPlanIDs[suggested] {
-		suggested = lowestPocketPlan
+	amount := int64(reminder.Amount)
+	if reminder.State == rewards.ReminderWaiting {
+		if _, ok := askRoom[suggested]; !found || !ok {
+			suggested = lowestPlanID(askRoom)
+		}
+	} else {
+		if room, ok := askRoom[suggested]; !found || !ok || (room != nil && *room == 0) {
+			if len(withRoomOrder) == 0 {
+				return ReminderView{}, nil
+			}
+			suggested = withRoomOrder[0]
+		}
+		if room := askRoom[suggested]; room != nil && amount > int64(*room) {
+			amount = int64(*room)
+		}
 	}
-	return ReminderView{Show: true, State: reminder.State, Amount: int64(reminder.Amount), Urgency: reminder.Urgency,
+	return ReminderView{Show: true, State: reminder.State, Amount: amount, Urgency: reminder.Urgency,
 		DaysLeft: reminder.DaysLeft, PlanID: &suggested, Source: SourcePocketMoney}, nil
+}
+
+func lowestPlanID(plans map[int64]*money.Agorot) int64 {
+	var lowest int64
+	for id := range plans {
+		if lowest == 0 || id < lowest {
+			lowest = id
+		}
+	}
+	return lowest
 }
