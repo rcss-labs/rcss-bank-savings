@@ -85,17 +85,6 @@
   --duration-fast: 150ms;
   --duration-enter: 220ms;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-
-  /* legacy-aliases:start (removed by Task 6.1) */
-  --color-surface-raised: var(--color-surface);
-  --color-surface-sunken: var(--color-raised);
-  --color-border: var(--color-hairline);
-  --weight-bold: var(--weight-strong);
-  --radius-full: 999px;
-  --elev-2: var(--elev-dialog);
-  --text-display: var(--text-figure);
-  --font-features-figures: "tnum" 1, "lnum" 1;
-  /* legacy-aliases:end */
 }
 
 @media (prefers-reduced-motion: reduce) {
