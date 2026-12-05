@@ -90,9 +90,11 @@ type KidAchievement struct {
 
 // KidAward is something the kid earned and what became of its bonus.
 type KidAward struct {
-	ID            int64         `json:"id"`
-	Title         string        `json:"title"`
-	SourceKind    string        `json:"source_kind"`
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
+	SourceKind string `json:"source_kind"`
+	// SourceID is the streak rule, challenge or achievement the award came from; 0 for a manual bonus.
+	SourceID      int64         `json:"source_id"`
 	EarnedOn      calendar.Date `json:"earned_on"`
 	Bonus         money.Agorot  `json:"bonus_agorot"`
 	BonusStatus   string        `json:"bonus_status"`
@@ -341,10 +343,24 @@ func (v *RewardViews) achievements(ctx context.Context, q Querier, kidID int64, 
 func kidAwards(awards []Award) []KidAward {
 	out := make([]KidAward, 0, len(awards))
 	for _, award := range awards {
-		out = append(out, KidAward{ID: award.ID, Title: award.Title, SourceKind: award.SourceKind, EarnedOn: award.EarnedOn,
+		out = append(out, KidAward{ID: award.ID, Title: award.Title, SourceKind: award.SourceKind,
+			SourceID: awardSourceID(award), EarnedOn: award.EarnedOn,
 			Bonus: award.Bonus, BonusStatus: kidBonusStatus(award.Status), BonusReversed: award.BonusReversed})
 	}
 	return out
+}
+
+// awardSourceID is the id of the rule, challenge or achievement behind an award, 0 when there is none.
+func awardSourceID(award Award) int64 {
+	switch {
+	case award.StreakRuleID != nil:
+		return *award.StreakRuleID
+	case award.ChallengeID != nil:
+		return *award.ChallengeID
+	case award.AchievementID != nil:
+		return *award.AchievementID
+	}
+	return 0
 }
 
 // kidBonusStatus maps an award status to what a kid is told. A due bonus is about to be paid, so it

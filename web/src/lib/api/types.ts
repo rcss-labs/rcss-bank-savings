@@ -369,6 +369,8 @@ export type KidAward = {
   id: number;
   title: string;
   source_kind: AwardSourceKind;
+  /** The streak rule, challenge or achievement the award came from; 0 for a manual bonus. */
+  source_id: number;
   earned_on: string;
   bonus_agorot: number;
   bonus_status: KidBonusStatus;

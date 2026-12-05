@@ -2,10 +2,11 @@ import type { Recap } from '@/lib/api';
 import { useFormat } from '@/lib/format';
 import { common, useLanguage, useT } from '@/lib/i18n';
 import { LOCALE } from '@/lib/i18n/messages';
-import { RewardIcon, StreakMarks } from '@/rewards';
 import { CheckIcon, Money, ProgressBar, Tag, UserText } from '@/ui';
-import { kidHomeStripMessages } from './messages';
+import { RewardIcon } from './icons';
 import styles from './RecapView.module.css';
+import { recapMessages } from './recapMessages';
+import { StreakMarks } from './StreakProgress';
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -18,7 +19,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 /** The recap body: five short sections; a section with nothing to say is left out. */
 export function RecapView({ recap }: { recap: Recap }) {
-  const t = useT(kidHomeStripMessages);
+  const t = useT(recapMessages);
   const tCommon = useT(common);
   const format = useFormat();
   const { lang } = useLanguage();

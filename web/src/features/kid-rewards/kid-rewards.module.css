@@ -1,0 +1,234 @@
+/* Layout: one column on phones in the design's order; from 1024 px streaks and challenges sit beside achievements and recaps, and the earned list runs full width under them. */
+.layout {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.card {
+  padding: var(--space-4);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.muted {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.strong {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.empty h3 {
+  font-size: var(--text-md);
+}
+
+.badgeList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.badgeList > li {
+  padding-block-end: var(--space-3);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.badgeList > li:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+.cellStack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  align-items: flex-start;
+  min-inline-size: 8rem;
+}
+
+/* The table caption repeats the section heading, so it is read by screen readers only. */
+.earnedTable > caption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.recapRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-block-size: var(--target-min);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.recapRow:last-child {
+  border-block-end: 0;
+}
+
+.recaps > ul {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+}
+
+.recapBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.recapSection {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.facts {
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.facts dt {
+  color: var(--color-muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: var(--weight-bold);
+}
+
+.recapList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.recapList p {
+  margin: 0;
+}
+
+.recapItem {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.recapItemText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.recapMarks {
+  list-style: none;
+  margin: var(--space-2) 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.recapMark {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: var(--radius-sm);
+  display: grid;
+  place-items: center;
+}
+
+.recapMarkCounted {
+  background: var(--color-accent);
+  border: 2px solid var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.recapMarkTodo {
+  border: 2px dashed var(--color-border-strong);
+}
+
+.progressLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 1024px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "streaks achievements"
+      "challenges recaps"
+      "earned earned";
+    align-items: start;
+  }
+
+  .streaks {
+    grid-area: streaks;
+  }
+
+  .challenges {
+    grid-area: challenges;
+  }
+
+  .achievements {
+    grid-area: achievements;
+  }
+
+  .earned {
+    grid-area: earned;
+  }
+
+  .recaps {
+    grid-area: recaps;
+  }
+}

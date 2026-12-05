@@ -54,6 +54,7 @@ type kidRewardsOut struct {
 		ID            int64  `json:"id"`
 		Title         string `json:"title"`
 		SourceKind    string `json:"source_kind"`
+		SourceID      int64  `json:"source_id"`
 		Bonus         int64  `json:"bonus_agorot"`
 		BonusStatus   string `json:"bonus_status"`
 		BonusReversed bool   `json:"bonus_reversed"`
@@ -187,6 +188,18 @@ func TestKidRewards_HiddenAchievementAbsentUntilEarned(t *testing.T) {
 	if !strings.Contains(raw, "Secret Squirrel") || len(got.Achievements) != listed+1 {
 		t.Fatalf("earned hidden achievement missing: %s", raw)
 	}
+	found := false
+	for _, a := range got.Awards {
+		if a.Title == "Secret Squirrel" {
+			found = true
+			if a.SourceKind != "achievement" || a.SourceID != id {
+				t.Fatalf("award source = %q/%d, want achievement/%d", a.SourceKind, a.SourceID, id)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("earned achievement award missing from awards: %s", raw)
+	}
 	for _, a := range got.Achievements {
 		if a.ID == id && (!a.Earned || a.EarnedOn != "2026-06-15") {
 			t.Fatalf("achievement = %+v, want earned on 2026-06-15", a)
@@ -229,6 +242,11 @@ func TestKidRewards_WaitingBonusShownAsWaiting(t *testing.T) {
 	}
 	if status["Over the limit"] != "waiting" || status["No plan yet"] != "waiting" || status["Nice"] != "none" {
 		t.Fatalf("statuses = %v", status)
+	}
+	for _, a := range got.Awards {
+		if a.SourceKind == "manual" && a.SourceID != 0 {
+			t.Fatalf("manual award %q has source_id %d, want 0", a.Title, a.SourceID)
+		}
 	}
 	if strings.Contains(raw, "monthly_limit") || strings.Contains(raw, "no_plan") {
 		t.Fatalf("waiting reason leaked to the kid: %s", raw)
