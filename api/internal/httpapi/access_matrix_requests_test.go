@@ -15,7 +15,17 @@ func requestsMatrixRows() []matrixRow {
 			return fmt.Sprintf("/api/v1/deposit-requests/%d%s", ids.extra[name], suffix)
 		}
 	}
+	decideRoute := func(name, suffix string) func(matrixIDs, bool) string {
+		return func(ids matrixIDs, _ bool) string {
+			return fmt.Sprintf("/api/v1/deposit-requests/%d%s", ids.extra[name], suffix)
+		}
+	}
 	return []matrixRow{
+		{pattern: "GET /api/v1/deposit-requests", access: accessParent, path: fixed("/api/v1/deposit-requests"), parentStatus: 200},
+		{pattern: "POST /api/v1/deposit-requests/{id}/approve", access: accessParent, path: decideRoute("request_approve", "/approve"),
+			parentStatus: 201},
+		{pattern: "POST /api/v1/deposit-requests/{id}/decline", access: accessParent, path: decideRoute("request_decline", "/decline"),
+			body: func(matrixIDs) any { return map[string]any{"reason": "not now"} }, parentStatus: 200},
 		{pattern: "POST /api/v1/deposit-requests", access: accessAnyone, path: fixed("/api/v1/deposit-requests"),
 			body: func(ids matrixIDs) any {
 				return map[string]any{"plan_id": ids.planA, "amount_agorot": 100, "source": "external"}
@@ -35,11 +45,13 @@ func requestsMatrixRows() []matrixRow {
 	}
 }
 
-// seedRequestsMatrix inserts one pending request for kid A and one for kid B and stores their ids.
+// seedRequestsMatrix inserts pending requests (kid A's, kid B's, and one each for the parent's approve and decline rows) and stores their ids.
 func seedRequestsMatrix(t *testing.T, w *matrixWorld) {
 	for name, kidAndPlan := range map[string][2]int64{
-		"request_a": {w.ids.kidA, w.ids.planA},
-		"request_b": {w.ids.kidB, w.ids.planB},
+		"request_a":       {w.ids.kidA, w.ids.planA},
+		"request_b":       {w.ids.kidB, w.ids.planB},
+		"request_approve": {w.ids.kidA, w.ids.planA},
+		"request_decline": {w.ids.kidA, w.ids.planA},
 	} {
 		var id int64
 		err := w.api.DB.QueryRow(`INSERT INTO deposit_requests (kid_id, plan_id, amount_agorot, source, created_at)
