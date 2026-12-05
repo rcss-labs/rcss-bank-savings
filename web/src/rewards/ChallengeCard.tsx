@@ -1,0 +1,103 @@
+import type { ChallengeView } from '@/lib/api/types';
+import { useFormat } from '@/lib/format';
+import { useT } from '@/lib/i18n';
+import { Card, CheckIcon, Money, ProgressBar, Tag, UserText } from '@/ui';
+import styles from './ChallengeCard.module.css';
+import { rewardMessages } from './messages';
+
+export type OpenChallenge = ChallengeView['open'][number];
+export type FinishedChallenge = ChallengeView['finished'][number];
+
+function ClockIcon() {
+  return (
+    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2" />
+    </svg>
+  );
+}
+
+function OpenCard({ challenge }: { challenge: OpenChallenge }) {
+  const t = useT(rewardMessages);
+  const format = useFormat();
+  const hasTarget = challenge.target_agorot > 0;
+  return (
+    <Card role="article" className={styles.card}>
+      <div className={styles.head}>
+        <h3 className={styles.name}>
+          <UserText>{challenge.name}</UserText>
+        </h3>
+        <Tag>
+          <ClockIcon />
+          {challenge.days_left <= 0
+            ? t('challenge_last_day')
+            : t('challenge_days_left', { count: challenge.days_left })}
+        </Tag>
+      </div>
+      {challenge.description && (
+        <p className={styles.description}>
+          <UserText>{challenge.description}</UserText>
+        </p>
+      )}
+      {hasTarget && (
+        <div>
+          <ProgressBar
+            value={challenge.current_agorot}
+            max={challenge.target_agorot}
+            label={t('challenge_progress')}
+          />
+          <div className={styles.progressLine}>
+            <bdi>
+              {t('challenge_progress_of', {
+                current: format.money(challenge.current_agorot),
+                target: format.money(challenge.target_agorot),
+              })}
+            </bdi>
+            <span className={styles.muted}>
+              {t('challenge_until', { date: format.date(challenge.ends_on) })}
+            </span>
+          </div>
+        </div>
+      )}
+      <p className={styles.small}>
+        {!hasTarget && <>{t('challenge_until', { date: format.date(challenge.ends_on) })}. </>}
+        {challenge.kind === 'parent_decides' && <>{t('challenge_parent_marks')}. </>}
+        {challenge.bonus_agorot > 0
+          ? t('challenge_bonus', { bonus: format.money(challenge.bonus_agorot) })
+          : t('challenge_no_money')}
+      </p>
+    </Card>
+  );
+}
+
+function FinishedCard({ challenge }: { challenge: FinishedChallenge }) {
+  const t = useT(rewardMessages);
+  const format = useFormat();
+  const completed = challenge.outcome === 'completed';
+  return (
+    <Card role="article" className={styles.finished}>
+      <div>
+        <h3 className={styles.name}>
+          <UserText>{challenge.name}</UserText>
+        </h3>
+        <span className={styles.muted}>
+          {format.date(challenge.ended_on)}
+          {challenge.bonus_agorot > 0 && (
+            <>
+              {' · '}
+              <Money agorot={challenge.bonus_agorot} format={format.money} tone="plain" />
+            </>
+          )}
+        </span>
+      </div>
+      <Tag tone={completed ? 'positive' : 'neutral'}>
+        {completed && <CheckIcon />}
+        {completed ? t('challenge_completed') : t('challenge_not_completed')}
+      </Tag>
+    </Card>
+  );
+}
+
+/** One challenge: an open one with its days left and progress, or a finished one with its outcome in words. */
+export function ChallengeCard({ challenge }: { challenge: OpenChallenge | FinishedChallenge }) {
+  return 'outcome' in challenge ? <FinishedCard challenge={challenge} /> : <OpenCard challenge={challenge} />;
+}

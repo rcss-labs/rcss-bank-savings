@@ -1,0 +1,80 @@
+import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { renderWithLang } from '@/test/render';
+import { ChallengeCard, type OpenChallenge } from './ChallengeCard';
+
+const open: OpenChallenge = {
+  id: 1,
+  name: '100 for a bike',
+  description: 'Deposit 100 from pocket money',
+  kind: 'deposit_total',
+  ends_on: '2026-12-31',
+  days_left: 27,
+  current_agorot: 6000,
+  target_agorot: 10000,
+  bonus_agorot: 1500,
+};
+
+const text = (element: HTMLElement) => (element.textContent ?? '').replace(/[ ‎‏⁦-⁩]/g, ' ').replace(/ +/g, ' ');
+
+describe('ChallengeCard', () => {
+  it('shows the name, description, progress and bonus', () => {
+    renderWithLang(<ChallengeCard challenge={open} />, 'en');
+    const card = screen.getByRole('article');
+    expect(screen.getByRole('heading', { name: '100 for a bike' })).toBeTruthy();
+    expect(screen.getByText('Deposit 100 from pocket money')).toBeTruthy();
+    const bar = screen.getByRole('progressbar');
+    expect(bar.getAttribute('aria-valuenow')).toBe('6000');
+    expect(bar.getAttribute('aria-valuemax')).toBe('10000');
+    expect(text(card)).toContain('₪60.00 of ₪100.00');
+    expect(text(card)).toContain('Completing it pays ₪15.00');
+  });
+
+  it('days left is plural-correct in both languages', () => {
+    const cases: [number, 'en' | 'he', string][] = [
+      [1, 'en', '1 day left'],
+      [27, 'en', '27 days left'],
+      [0, 'en', 'Last day'],
+      [1, 'he', 'נותר יום אחד'],
+      [2, 'he', 'נותרו יומיים'],
+      [5, 'he', 'נותרו 5 ימים'],
+    ];
+    for (const [days, lang, phrase] of cases) {
+      const { unmount } = renderWithLang(<ChallengeCard challenge={{ ...open, days_left: days }} />, lang);
+      expect(screen.getByText(phrase), `${lang} ${days}`).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it('a zero bonus shows no amount', () => {
+    renderWithLang(
+      <ChallengeCard challenge={{ ...open, bonus_agorot: 0, kind: 'no_withdrawals', target_agorot: 0 }} />,
+      'en',
+    );
+    expect(screen.getByText(/No money, just the challenge/)).toBeTruthy();
+    expect(screen.queryByText(/pays/)).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('says a parent marks a parent-decided challenge', () => {
+    renderWithLang(<ChallengeCard challenge={{ ...open, kind: 'parent_decides', target_agorot: 0 }} />, 'en');
+    expect(screen.getByText(/A parent marks it when it is done/)).toBeTruthy();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('finished challenges say completed or not completed in words', () => {
+    const finished = {
+      id: 2,
+      name: 'Save 50',
+      outcome: 'completed' as const,
+      ended_on: '2026-11-22',
+      bonus_agorot: 1500,
+    };
+    const { unmount } = renderWithLang(<ChallengeCard challenge={finished} />, 'en');
+    expect(screen.getByText('Completed')).toBeTruthy();
+    expect(text(screen.getByRole('article'))).toContain('₪15.00');
+    unmount();
+    renderWithLang(<ChallengeCard challenge={{ ...finished, outcome: 'failed', bonus_agorot: 0 }} />, 'he');
+    expect(screen.getByText('לא הושלם')).toBeTruthy();
+  });
+});

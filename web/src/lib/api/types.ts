@@ -358,6 +358,7 @@ export type AchievementView = {
   name: string;
   description: string;
   icon: IconId;
+  kind: AchievementKind;
   earned: boolean;
   earned_on: string | null;
   current: number;
