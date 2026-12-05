@@ -192,7 +192,7 @@ export default function StreakRulesTab() {
               <Button variant="secondary" onClick={() => openEditor(rule)}>
                 {t('action_edit')}
               </Button>
-              <Button variant="danger" onClick={() => openDelete(rule)}>
+              <Button variant="secondary" onClick={() => openDelete(rule)}>
                 {t('action_delete')}
               </Button>
             </>
