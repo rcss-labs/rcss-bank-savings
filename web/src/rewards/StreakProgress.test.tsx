@@ -1,0 +1,101 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { StreakView } from '@/lib/api/types';
+import { renderWithLang } from '@/test/render';
+import { StreakProgress } from './StreakProgress';
+
+const streak: StreakView = {
+  rule_id: 1,
+  name: 'Steady saver',
+  amount_agorot: 3000,
+  months: 3,
+  bonus_agorot: 1000,
+  run: 2,
+  completions: 0,
+  month_so_far_agorot: 2000,
+  needed_agorot: 1000,
+};
+
+const text = (element: HTMLElement) => (element.textContent ?? '').replace(/[ ‎‏⁦-⁩]/g, ' ').replace(/ +/g, ' ');
+
+describe('StreakProgress', () => {
+  it('states run, amount, this month and what is needed', () => {
+    renderWithLang(<StreakProgress streak={streak} />, 'en');
+    const card = screen.getByRole('article');
+    expect(text(card)).toContain('2 of 3 months at ₪30.00 or more.');
+    expect(text(card)).toContain('This month so far: ₪20.00.');
+    expect(text(card)).toContain('₪10.00 more keeps the streak.');
+    expect(text(card)).toContain('A full streak pays ₪10.00');
+    expect(screen.getByRole('heading', { name: 'Steady saver' })).toBeTruthy();
+  });
+
+  it('states the same in Hebrew', () => {
+    renderWithLang(<StreakProgress streak={streak} />, 'he');
+    const card = screen.getByRole('article');
+    expect(text(card)).toContain('2 מתוך 3 חודשים בסכום של 30.00 ₪ או יותר.');
+    expect(text(card)).toContain('עוד 10.00 ₪ והרצף נשמר.');
+  });
+
+  it('says the month already counts when nothing is needed', () => {
+    renderWithLang(
+      <StreakProgress streak={{ ...streak, month_so_far_agorot: 3000, needed_agorot: 0 }} />,
+      'en',
+    );
+    expect(screen.getByText('This month already counts.')).toBeTruthy();
+    expect(screen.queryByText(/more keeps the streak/)).toBeNull();
+    expect(screen.getByText('Month 3: this month, already counts')).toBeTruthy();
+  });
+
+  it('asks for the full amount when the run is 0', () => {
+    renderWithLang(
+      <StreakProgress streak={{ ...streak, run: 0, month_so_far_agorot: 0, needed_agorot: 3000 }} />,
+      'en',
+    );
+    expect(text(screen.getByRole('article'))).toContain('₪30.00 more and this month counts.');
+  });
+
+  it('omits the bonus line when the bonus is 0', () => {
+    renderWithLang(<StreakProgress streak={{ ...streak, bonus_agorot: 0 }} />, 'en');
+    expect(screen.queryByText(/A full streak pays/)).toBeNull();
+  });
+
+  it('Hebrew uses the right plural for 1, 2 and 5 months', () => {
+    for (const [months, phrase] of [
+      [1, '0 מתוך חודש אחד'],
+      [2, '0 מתוך חודשיים'],
+      [5, '0 מתוך 5 חודשים'],
+    ] as const) {
+      const { unmount } = renderWithLang(
+        <StreakProgress
+          streak={{ ...streak, months, run: 0, month_so_far_agorot: 0, needed_agorot: 3000 }}
+        />,
+        'he',
+      );
+      expect(text(screen.getByRole('article'))).toContain(phrase);
+      unmount();
+    }
+  });
+
+  it('month marks carry text, not colour alone', () => {
+    renderWithLang(<StreakProgress streak={streak} />, 'en');
+    const marks = within(screen.getByRole('list'));
+    const items = marks.getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Month 1: counted',
+      'Month 2: counted',
+      'Month 3: this month, not there yet',
+    ]);
+    // Counted and still-to-go also differ in shape, not only in colour.
+    expect(items[0]?.className).not.toBe(items[2]?.className);
+  });
+
+  it('marks months still to go', () => {
+    renderWithLang(<StreakProgress streak={{ ...streak, run: 0, months: 3 }} />, 'en');
+    const items = screen.getAllByRole('listitem').map((item) => item.textContent);
+    expect(items).toEqual([
+      'Month 1: this month, not there yet',
+      'Month 2: still to go',
+      'Month 3: still to go',
+    ]);
+  });
+});
