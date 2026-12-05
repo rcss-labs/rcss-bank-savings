@@ -98,4 +98,20 @@ describe('stylesheets', () => {
     const missing = interactive.filter(({ css }) => !/min-block-size:\s*var\(--target-min\)/.test(css));
     expect(missing.map((entry) => entry.path)).toEqual([]);
   });
+
+  it('every custom property a stylesheet uses is defined in tokens.css', () => {
+    const tokens = entries.find((entry) => entry.path === '/src/styles/tokens.css')?.css ?? '';
+    const defined = (css: string) =>
+      new Set([...css.matchAll(/(--[a-z0-9-]+)\s*:/gi)].map((match) => match[1]));
+    const fromTokens = defined(tokens);
+    const offenders: string[] = [];
+    for (const { path, css } of entries) {
+      const own = defined(css);
+      const used = new Set([...css.matchAll(/var\(\s*(--[a-z0-9-]+)/gi)].map((match) => match[1]));
+      for (const name of used) {
+        if (!fromTokens.has(name) && !own.has(name)) offenders.push(`${path}: ${name}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });
