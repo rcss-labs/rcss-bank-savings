@@ -13,4 +13,5 @@
   display: inline-flex;
   align-items: center;
   min-block-size: var(--target-min);
+  min-inline-size: var(--target-min);
 }
