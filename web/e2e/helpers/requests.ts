@@ -86,20 +86,6 @@ export async function approvalPreview(
   };
 }
 
-export async function declineVia(parentApi: APIRequestContext, requestId: number, reason: string) {
-  const response = await parentApi.post(`/api/v1/deposit-requests/${requestId}/decline`, {
-    data: { reason },
-  });
-  expect(response.ok(), `decline answered ${response.status()}`).toBe(true);
-}
-
-export async function approveVia(parentApi: APIRequestContext, requestId: number) {
-  const response = await parentApi.post(`/api/v1/deposit-requests/${requestId}/approve`, {
-    headers: { 'Idempotency-Key': key(), 'Content-Type': 'application/json' },
-  });
-  expect(response.ok(), `approve answered ${response.status()}`).toBe(true);
-}
-
 /**
  * A whole-text pattern for a sentence as the page shows it: direction marks may sit anywhere in it and a space
  * may be a no-break space (what the money format puts before or after the sign).

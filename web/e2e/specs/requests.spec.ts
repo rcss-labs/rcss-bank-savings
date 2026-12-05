@@ -231,6 +231,7 @@ test('@smoke a parent approves the request as asked', async ({ page, accounts, p
   await expect(page.locator('h1')).toBeVisible();
   await page.waitForLoadState('networkidle');
   await expect(page.getByTestId('kid-home-reminder')).toHaveCount(0);
+  await expectPageBasics(page, accounts.kid.lang, phone);
   expect((await reminderOf(asker.kidApi, asker.kidId)).show).toBe(false);
 });
 
@@ -256,7 +257,9 @@ test('a wrong amount is declined with a reason and asked again', async ({
     asker.planName,
   );
   await expect(row).toBeVisible();
-  await press(row.getByRole('button'), phone, page);
+  // The button's name is the catalog's decline label; match it up to the kid's name.
+  const declinePrefix = t('decline_label', { kid: '\u0000', amount: '' }).split('\u0000')[0] ?? '';
+  await press(row.getByRole('button', { name: declinePrefix.trim() }), phone, page);
   const dialog = openDialog(page);
   await expect(dialog).toBeVisible();
   await expectNormalizedText(dialog, money(wrong.amount_agorot, lang));
@@ -279,6 +282,7 @@ test('a wrong amount is declined with a reason and asked again', async ({
   const right = 2000;
   await page.goto(`/plans/${asker.planId}/ask`);
   await page.getByRole('textbox', { name: kidWords('amount_label'), exact: true }).fill(shekels(right));
+  await expectPageBasics(page, accounts.kid.lang, phone);
   await press(page.getByRole('button', { name: kidWords('send'), exact: true }), phone, page);
   await expect(page).toHaveURL(new RegExp(`/plans/${asker.planId}$`));
   const again = (await requestsOf(asker.kidApi, asker.kidId)).find((request) => request.status === 'pending');
@@ -327,6 +331,7 @@ test('a kid cancels a waiting request and the parent no longer sees it', async (
   await expect(page.locator('main a[href*="/approve"]')).toHaveCount(
     (await pendingRequests(parentApi)).length,
   );
+  await expectPageBasics(page, accounts.parent.lang, phone);
 });
 
 test('the form says how much can still be asked and refuses more', async ({
@@ -454,8 +459,8 @@ test('a parent creates an on-time achievement and an ask-every-month challenge',
   const common = translator(commonMessages, lang);
   const asker = await newAsker(parentApi, 'rewards', accounts.kid.lang, disposables);
   const project = test.info().project.name;
-  const achievementName = `${lang === 'he' ? 'בקשות בזמן' : 'Asking on time'} ${project}`;
-  const challengeName = `${lang === 'he' ? 'מבקשים כל חודש' : 'Ask every month'} ${project}`;
+  const achievementName = `${lang === 'he' ? 'בקשות בזמן' : 'Asking on time'} ${project} ${runId}`;
+  const challengeName = `${lang === 'he' ? 'מבקשים כל חודש' : 'Ask every month'} ${project} ${runId}`;
   const today = (await planSummary(parentApi, asker.planId)).today;
   let achievementId: number | null = null;
   let challengeId: number | null = null;
@@ -558,7 +563,9 @@ test("the parent plan screen lists that plan's waiting request with both actions
   // Approving from here returns to this plan.
   await press(approveLink(rows), phone, page);
   await expect(page).toHaveURL(/\/approve/);
+  await expectPageBasics(page, lang, phone);
   await press(page.getByRole('button', { name: t('approve_confirm'), exact: true }), phone, page);
   await expect(page).toHaveURL(new RegExp(`/parent/plans/${asker.planId}$`));
   await expect(waitingRegion(page, t('plan_waiting_heading', { count: 1 }))).toHaveCount(0);
+  await expectPageBasics(page, lang, phone);
 });
