@@ -25,7 +25,7 @@ export type GrowthChartProps = {
   goal?: number | undefined;
   /** Date the plan ends (YYYY-MM-DD); the time axis runs to it. */
   maturesOn?: string | undefined;
-  /** Chart height in pixels; by default 220 on phones and 280 on wider screens. */
+  /** Chart height in pixels; by default 220 on phones and 320 on wider screens. */
   height?: number | undefined;
   /**
    * Replaces the default legend: only the entries given are listed (a projection-only chart leaves
@@ -111,7 +111,7 @@ export function GrowthChart({
 
   const width = measured > 0 ? measured : FALLBACK_WIDTH;
   const phone = width < PHONE_MAX_WIDTH;
-  const chartHeight = height ?? (phone ? 220 : 280);
+  const chartHeight = height ?? (phone ? 220 : 320);
   const lastIndex = points.length - 1;
   const selectedFound = selectedDate === null ? -1 : points.findIndex((point) => point.date === selectedDate);
   const selected = selectedFound < 0 ? null : selectedFound;
