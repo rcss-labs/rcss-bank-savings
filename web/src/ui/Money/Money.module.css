@@ -8,3 +8,7 @@
 .negative {
   color: var(--color-negative);
 }
+
+.positive {
+  color: var(--color-positive);
+}
