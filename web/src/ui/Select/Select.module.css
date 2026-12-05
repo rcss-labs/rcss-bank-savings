@@ -1,8 +1,9 @@
 .select {
   display: block;
   inline-size: 100%;
-  /* WebKit sizes a native select from its font and ignores a minimum: without a set height it is 29 px tall. */
-  block-size: var(--target-min);
+  /* WebKit sizes a native select from its font and ignores a minimum: without a set height it is 29 px tall.
+     The line height keeps the height from clipping the text when the reader enlarges it. */
+  block-size: max(var(--target-min), calc(1lh + 2 * var(--space-2)));
   min-block-size: var(--target-min);
   padding-inline: var(--space-3);
   font: inherit;

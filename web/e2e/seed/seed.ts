@@ -254,10 +254,12 @@ async function interestProblem(parent: APIRequestContext): Promise<string> {
   if (notMatured.length > 0) {
     return `seed check: the interest job did not mature the 14-month plan(s) ${notMatured.map((plan) => plan.id).join(', ')}`;
   }
-  for (const plan of goals) {
+  const reachable = plans.filter((plan) => plan.goal_amount_agorot === 30000);
+  if (reachable.length !== 4) return `seed check: expected 4 reachable goal plans, found ${reachable.length}`;
+  for (const plan of [...goals, ...reachable]) {
     const entries = await readOk<{ kind: string }[]>(parent, `/api/v1/plans/${plan.id}/entries`);
     if (!entries.some((entry) => entry.kind === 'interest')) {
-      return `seed check: the interest job wrote no interest on the 5-month plan ${plan.id}`;
+      return `seed check: the interest job wrote no interest on the 5-month goal plan ${plan.id}`;
     }
   }
   return '';
@@ -299,6 +301,15 @@ async function rewardsProblem(parent: APIRequestContext): Promise<string> {
     }
     const recaps = await readOk<unknown[]>(parent, `/api/v1/kids/${user.id}/recaps`);
     if (recaps.length === 0) return `seed check: ${kid.username} has no monthly recap`;
+    // Five months of 3500 on a 3-month rule: one completion and a run of 2 (the start-up job closed those months).
+    const rewards = await readOk<{ streaks: { name: string; run: number; completions: number }[] }>(
+      parent,
+      `/api/v1/kids/${user.id}/rewards`,
+    );
+    const streak = rewards.streaks.find((candidate) => candidate.name.endsWith(kid.username));
+    if (streak?.run !== 2 || streak.completions !== 1) {
+      return `seed check: ${kid.username}'s seeded streak should have run 2 and 1 completion, found ${streak ? `${streak.run} and ${streak.completions}` : 'no streak'}`;
+    }
   }
   return '';
 }

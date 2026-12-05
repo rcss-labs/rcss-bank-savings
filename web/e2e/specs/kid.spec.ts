@@ -118,7 +118,8 @@ test('@smoke home shows the totals and a card for each plan', async ({
     money(home.total_interest_earned, lang),
   );
 
-  expect(home.plans.length).toBe(3);
+  // The seed gives each kid four plans: the goal plan, the camera goal plan, the matured plan and the long-named Gift plan.
+  expect(home.plans.length).toBe(4);
   await expect(page.locator('main a[href^="/plans/"]')).toHaveCount(home.plans.length);
   for (const plan of home.plans) {
     await expectNormalizedText(planCard(page, plan), plan.name);

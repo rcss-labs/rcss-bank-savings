@@ -61,6 +61,10 @@ async function leavePage(page: Page): Promise<void> {
   await page.context().clearCookies();
 }
 
+// Order dependency across files: rewards-kid.spec.ts ("the waiting bonus") reads the seeded streak award while it
+// still waits, and this test is what pays it. Playwright runs the files of a project in name order with one worker,
+// so rewards-kid runs first. Run on its own, this file still passes (a bonus it makes itself is approved instead),
+// but rewards-kid then needs the seeded award untouched.
 test('@smoke approves a waiting bonus: it leaves the waiting list, the kid plan gains a bonus entry, and the overview card is gone', async ({
   page,
   accounts,
@@ -155,10 +159,12 @@ test('@smoke approves a waiting bonus: it leaves the waiting list, the kid plan 
       rowWith(earned, phone, award.title),
       translator(rewardMessages, accounts.kid.lang)('bonus_paid'),
     );
+    await expectPageBasics(page, accounts.kid.lang, phone);
     await page.goto(`/plans/${planId}`);
     const bonusLine = rowWith(page.locator('main'), phone, kindName('kind_bonus')).first();
     await expect(bonusLine).toBeVisible();
     await expectNormalizedText(bonusLine, money(award.bonus_agorot, accounts.kid.lang, true));
+    await expectPageBasics(page, accounts.kid.lang, phone);
   }
 });
 
@@ -432,7 +438,10 @@ test('creates a hidden parent-awarded achievement with an icon and awards it', a
     const dialog = openDialog(page);
     await expect(dialog).toBeVisible();
     await dialog.getByRole('textbox', { name: t('name_label'), exact: true }).fill(name);
-    await dialog.getByRole('radio', { name: t('icon_star'), exact: true }).check({ force: true });
+    const star = dialog.getByRole('radio', { name: t('icon_star'), exact: true });
+    if (phone) await star.tap();
+    else await star.check();
+    await expect(star).toBeChecked();
     await dialog.getByRole('radio', { name: t('kind_parent_awarded') }).check();
     await dialog.getByRole('textbox', { name: t('bonus_label'), exact: true }).fill('0');
     await dialog.getByRole('checkbox', { name: t('hidden_label'), exact: true }).check();

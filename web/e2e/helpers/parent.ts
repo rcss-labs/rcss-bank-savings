@@ -19,6 +19,8 @@ export const MATURED_PLAN_NAME: Record<Lang, string> = {
   en: "Last year's savings",
 };
 export const GOAL_PLAN_NAME: Record<Lang, string> = { he: 'חיסכון לאופניים', en: 'Bike savings' };
+/** The second goal plan rewards.sql adds: its goal is within reach at the seeded saving pace. */
+export const REACHABLE_GOAL_PLAN_NAME: Record<Lang, string> = { he: 'חיסכון למצלמה', en: 'Camera savings' };
 export const LONG_PLAN_NAME = 'אבcd'.repeat(25);
 
 type Json = Record<string, unknown>;

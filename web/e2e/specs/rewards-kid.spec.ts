@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { kidHomeStripMessages } from '@/features/kid-home-strip/messages';
 import { planExtrasMessages } from '@/features/kid-plan-extras/messages';
 import { kidRewardsMessages } from '@/features/kid-rewards/messages';
@@ -8,7 +8,13 @@ import { recapMessages } from '@/rewards/recapMessages';
 import { expectNormalizedText, expectPageBasics, kidIdOf, signInQuietly } from '../helpers/app';
 import { money, normalize, shortDate } from '../helpers/checks';
 import { expect, test } from '../helpers/fixtures';
-import { GOAL_PLAN_NAME, planEntries, planNamed, translator } from '../helpers/parent';
+import {
+  GOAL_PLAN_NAME,
+  planEntries,
+  planNamed,
+  REACHABLE_GOAL_PLAN_NAME,
+  translator,
+} from '../helpers/parent';
 import {
   createAchievementVia,
   deleteVia,
@@ -19,7 +25,7 @@ import {
   seededStreakAward,
   streakRuleName,
 } from '../helpers/rewards';
-import { type Lang, makeRecapsUnseen } from '../seed/seed';
+import { type Lang, makeRecapsUnseen, type ProjectAccounts } from '../seed/seed';
 
 test.beforeEach(async ({ kidReady: _ready }) => {});
 
@@ -45,7 +51,7 @@ test.describe('the monthly recap', () => {
     const t = translator(kidRewardsMessages, lang);
     const kidId = await kidIdOf(parentApi, accounts.kid.username);
     // The WebKit smoke run shares the phone-he kid, whose recaps the Chromium run already dismissed.
-    makeRecapsUnseen(kidId);
+    if ((await recapsOf(kidApi, kidId)).every((candidate) => candidate.seen)) makeRecapsUnseen(kidId);
     const unseen = (await recapsOf(kidApi, kidId)).filter((candidate) => !candidate.seen);
     expect(unseen.length, 'the seed leaves closed months with unseen recaps').toBeGreaterThan(0);
     const newest = [...unseen].sort((a, b) => b.month.localeCompare(a.month))[0];
@@ -121,7 +127,7 @@ test('the rewards screen shows the streak with months in a row and what this mon
   const name = streakRuleName(accounts.kid.username, lang);
   const streak = rewards.streaks.find((candidate) => candidate.name === name);
   if (!streak) throw new Error(`the kid's rewards hold no streak named ${name}`);
-  expect(streak.run, 'the seeded months leave a running streak').toBeGreaterThan(0);
+  expect(streak.run, 'the seeded months leave a run of 2').toBe(2);
 
   await page.goto('/rewards');
   const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
@@ -144,7 +150,10 @@ test('the rewards screen shows the streak with months in a row and what this mon
   await expectNormalizedText(card, stillNeeds);
   // One mark per month of the rule: the counted ones are named in words for people who cannot see the shapes.
   await expect(card.getByRole('listitem')).toHaveCount(streak.months);
-  await expect(card.getByText(t('mark_counted', { n: 1 }))).toHaveCount(1);
+  // The first `run` marks are counted and the rest are not, so the counted ones add up to the run.
+  for (let month = 1; month <= streak.months; month += 1) {
+    await expect(card.getByText(t('mark_counted', { n: month }))).toHaveCount(month <= streak.run ? 1 : 0);
+  }
   await expectPageBasics(page, lang, phone);
 });
 
@@ -227,39 +236,57 @@ test('a bonus waiting for a parent is shown as waiting', async ({
   await expectPageBasics(page, lang, phone);
 });
 
-test('the goal forecast names a date and what a little more would do', async ({
-  page,
-  accounts,
-  kidApi,
-  parentApi,
-  phone,
-}) => {
+type ForecastScope = {
+  page: Page;
+  accounts: ProjectAccounts;
+  kidApi: APIRequestContext;
+  parentApi: APIRequestContext;
+  phone: boolean;
+};
+
+type Forecast = {
+  goal_amount: number;
+  average_monthly_deposit: number;
+  already_reached: boolean;
+  reach_date: string | null;
+  extra: number;
+  days_sooner: number;
+  reachable_before_end: boolean;
+  monthly_needed: number | null;
+  window_months: number;
+  matures_on: string;
+};
+
+/** Which of the card's three stories the seed is built to tell on a plan. */
+type Branch = 'reachable' | 'unreachable';
+
+/**
+ * Opens a seeded goal plan, checks the forecast the API gives is in the branch the seed was built for (so a seed
+ * that drifts fails here, not as a vague text mismatch) and checks the card says what the API says.
+ */
+async function expectForecastCard(
+  { page, accounts, kidApi, parentApi, phone }: ForecastScope,
+  planName: string,
+  branch: Branch,
+): Promise<void> {
   const lang = accounts.kid.lang;
   const t = translator(planExtrasMessages, lang);
   const kidId = await kidIdOf(parentApi, accounts.kid.username);
-  const goal = await planNamed(parentApi, kidId, GOAL_PLAN_NAME[lang]);
+  const goal = await planNamed(parentApi, kidId, planName);
   const response = await kidApi.get(`/api/v1/plans/${goal.id}/forecast`);
   expect(response.ok(), `forecast answered ${response.status()}`).toBe(true);
-  const forecast = (await response.json()) as {
-    goal_amount: number;
-    average_monthly_deposit: number;
-    already_reached: boolean;
-    reach_date: string | null;
-    extra: number;
-    days_sooner: number;
-    reachable_before_end: boolean;
-    monthly_needed: number | null;
-    window_months: number;
-    matures_on: string;
-  };
+  const forecast = (await response.json()) as Forecast;
+  expect(forecast.already_reached, 'the seeded goal is not reached yet').toBe(false);
+  expect(forecast.reachable_before_end, `the seed is built so the ${planName} plan is ${branch}`).toBe(
+    branch === 'reachable',
+  );
 
   await page.goto(`/plans/${goal.id}`);
   const card = page.getByRole('region', { name: t('forecast_title'), exact: true });
   await expect(card).toBeVisible();
   const endDate = shortDate(forecast.matures_on, lang);
-  if (forecast.already_reached) {
-    await expectNormalizedText(card, t('forecast_reached'));
-  } else if (forecast.reachable_before_end && forecast.reach_date) {
+  if (branch === 'reachable') {
+    if (!forecast.reach_date) throw new Error('a reachable forecast carries a reach date');
     await expectNormalizedText(
       card,
       t('forecast_pace', {
@@ -268,27 +295,44 @@ test('the goal forecast names a date and what a little more would do', async ({
         date: shortDate(forecast.reach_date, lang),
       }),
     );
-    if (forecast.days_sooner > 0) {
-      const days = forecast.days_sooner;
-      const time =
-        days >= 14 ? t('sooner_weeks', { count: Math.round(days / 7) }) : t('sooner_days', { count: days });
-      await expectNormalizedText(card, t('forecast_sooner', { extra: money(forecast.extra, lang), time }));
-    }
+    expect(forecast.days_sooner, 'a little more a month brings the date forward').toBeGreaterThan(0);
+    const days = forecast.days_sooner;
+    const time =
+      days >= 14 ? t('sooner_weeks', { count: Math.round(days / 7) }) : t('sooner_days', { count: days });
+    await expectNormalizedText(card, t('forecast_sooner', { extra: money(forecast.extra, lang), time }));
     await expectNormalizedText(card, endDate);
-  } else if (forecast.monthly_needed !== null) {
+  } else {
+    if (forecast.monthly_needed === null)
+      throw new Error('the seeded unreachable goal can be reached with more');
     // The seeded saving pace does not reach the goal before the plan ends: the card names the end date and the
     // monthly amount that would.
     await expectNormalizedText(card, t('forecast_unreachable', { date: endDate }));
     await expectNormalizedText(card, t('forecast_needed', { needed: money(forecast.monthly_needed, lang) }));
-  } else {
-    await expectNormalizedText(card, t('forecast_capped'));
   }
-  await expect(
-    card.getByText(forecast.already_reached ? t('forecast_reached_tag') : t('forecast_estimate'), {
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expect(card.getByText(t('forecast_estimate'), { exact: true })).toBeVisible();
   await expectPageBasics(page, lang, phone);
+}
+
+test('the forecast on a goal out of reach names the end date and what would do', async ({
+  page,
+  accounts,
+  kidApi,
+  parentApi,
+  phone,
+}) => {
+  const scope = { page, accounts, kidApi, parentApi, phone };
+  await expectForecastCard(scope, GOAL_PLAN_NAME[accounts.kid.lang], 'unreachable');
+});
+
+test('the forecast on a goal within reach names a date and what a little more would do', async ({
+  page,
+  accounts,
+  kidApi,
+  parentApi,
+  phone,
+}) => {
+  const scope = { page, accounts, kidApi, parentApi, phone };
+  await expectForecastCard(scope, REACHABLE_GOAL_PLAN_NAME[accounts.kid.lang], 'reachable');
 });
 
 test('@smoke the simulator redraws when a slider moves and saves nothing', async ({
@@ -374,6 +418,7 @@ test('a hidden achievement is nowhere on the kid screens until a parent awards i
       await page.goto(path);
       await expect(page.locator('h1')).toBeVisible();
       await page.waitForLoadState('networkidle');
+      await expectPageBasics(page, lang, phone);
       expect(normalize(await page.locator('body').innerText()), `${path} before the award`).not.toContain(
         name,
       );
