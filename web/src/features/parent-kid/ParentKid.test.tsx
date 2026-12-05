@@ -163,6 +163,14 @@ describe.each([
     expect(screen.getByLabelText(t(lang, 'field_pocket_money'))).toHaveValue('100.00');
     expect(screen.getByLabelText(t(lang, 'field_min_saving'))).toHaveValue('20.00');
   });
+
+  it('splits the total-saved figure', async () => {
+    renderKid({ lang: 'en', viewport });
+    await loaded();
+    const minors = document.querySelectorAll('bdi .minor');
+    expect(minors).toHaveLength(1);
+    expect(minors[0]?.closest('bdi')?.textContent).toMatch(/^₪[\d,]+\.\d{2}$/);
+  });
 });
 
 describe('parent kid screen', () => {
