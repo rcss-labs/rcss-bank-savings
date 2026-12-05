@@ -3,16 +3,16 @@ import { defineMessages } from '@/lib/i18n';
 // The kid's monthly reminder on Home. The warning tone belongs to ask_last only; nothing here is an error.
 export const kidReminderMessages = defineMessages({
   he: {
-    ask_early: 'חסכו עוד {amount} החודש כדי להגיע לחיסכון החודשי שלכם.',
+    ask_early: 'נשאר לחסוך {amount} החודש כדי להגיע לחיסכון החודשי שלך.',
     ask_soon: {
-      one: 'נשאר יום אחד החודש — בקשו {amount} כדי להגיע לחיסכון החודשי שלכם.',
-      two: 'נשארו יומיים החודש — בקשו {amount} כדי להגיע לחיסכון החודשי שלכם.',
-      other: 'נשארו {days} ימים החודש — בקשו {amount} כדי להגיע לחיסכון החודשי שלכם.',
+      one: 'נשאר יום אחד החודש — אפשר לבקש {amount} כדי להגיע לחיסכון החודשי שלך.',
+      two: 'נשארו יומיים החודש — אפשר לבקש {amount} כדי להגיע לחיסכון החודשי שלך.',
+      other: 'נשארו {days} ימים החודש — אפשר לבקש {amount} כדי להגיע לחיסכון החודשי שלך.',
     },
-    ask_last: 'הזדמנות אחרונה החודש: בקשו {amount} היום.',
-    waiting: 'ממתין להורה: {amount}. זה ייספר ברגע שיופקד.',
-    plain: 'רוצים לחסוך משהו החודש?',
-    ask_button: 'בקשו להפקיד',
+    ask_last: 'הזדמנות אחרונה החודש: אפשר לבקש {amount} היום.',
+    waiting: 'מחכה להורה: {amount}. זה נספר אחרי שההפקדה נרשמת.',
+    plain: 'רוצה לחסוך משהו החודש?',
+    ask_button: 'לבקש הפקדה',
   },
   en: {
     ask_early: 'Save {amount} more this month to reach your monthly saving.',

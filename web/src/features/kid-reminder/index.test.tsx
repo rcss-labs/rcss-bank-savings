@@ -167,15 +167,33 @@ describe('kid reminder card', () => {
     const forDays = (days: number) => ({ ...askEarly, urgency: 'soon' as const, days_left: days });
 
     mountCard(forDays(1), { lang: 'he' });
-    expect(await screen.findByTestId('kid-home-reminder')).toHaveTextContent('נשאר יום אחד החודש');
+    expect(await screen.findByTestId('kid-home-reminder')).toHaveTextContent(
+      'נשאר יום אחד החודש — אפשר לבקש',
+    );
     cleanup();
 
     mountCard(forDays(2), { lang: 'he' });
-    expect(await screen.findByTestId('kid-home-reminder')).toHaveTextContent('נשארו יומיים החודש');
+    expect(await screen.findByTestId('kid-home-reminder')).toHaveTextContent(
+      'נשארו יומיים החודש — אפשר לבקש',
+    );
     cleanup();
 
     mountCard(forDays(7), { lang: 'he' });
-    expect(await screen.findByTestId('kid-home-reminder')).toHaveTextContent('נשארו 7 ימים החודש');
+    expect(await screen.findByTestId('kid-home-reminder')).toHaveTextContent(
+      'נשארו 7 ימים החודש — אפשר לבקש',
+    );
+  });
+
+  it('the Hebrew waiting sentence and button wording are pinned', async () => {
+    mountCard(askEarly, { lang: 'he' });
+    expect(await screen.findByRole('link', { name: 'לבקש הפקדה' })).toBeInTheDocument();
+    cleanup();
+
+    mountCard({ ...askEarly, state: 'waiting', urgency: '' }, { lang: 'he' });
+    const card = await screen.findByTestId('kid-home-reminder');
+    expect(card).toHaveTextContent(
+      plainSpaces(`מחכה להורה: ${formatMoney(2000, 'he')}. זה נספר אחרי שההפקדה נרשמת.`),
+    );
   });
 
   it('the last-chance card uses the warning tone and no error class', async () => {

@@ -22,6 +22,16 @@ function reminderKey(reminder: Reminder): ReminderKey | undefined {
   return undefined;
 }
 
+/** The ask form for an ask or plain reminder, prefilled with the suggested amount when there is one. */
+function askFormHref(reminder: Reminder): string | undefined {
+  if (reminder.plan_id === null) return undefined;
+  if (reminder.state !== 'ask' && reminder.state !== 'plain') return undefined;
+  const prefill: { amount?: number; source?: RequestSource } =
+    reminder.state === 'plain' ? {} : { amount: reminder.amount_agorot };
+  if (reminder.source) prefill.source = reminder.source;
+  return paths.kidAsk(reminder.plan_id, prefill);
+}
+
 /** The kid's monthly reminder on Home. Only a kid sees it; any failure or a hidden reminder shows nothing. */
 export function ReminderCard() {
   const me = useMe();
@@ -39,7 +49,6 @@ function ReminderView({ reminder, messageKey }: { reminder: Reminder; messageKey
   const t = useT(kidReminderMessages);
   const format = useFormat();
   const isLastChance = messageKey === 'ask_last';
-  const showsButton = (reminder.state === 'ask' || reminder.state === 'plain') && reminder.plan_id !== null;
 
   const text = t(messageKey, {
     amount: format.money(reminder.amount_agorot),
@@ -48,11 +57,7 @@ function ReminderView({ reminder, messageKey }: { reminder: Reminder; messageKey
   });
 
   // The ask form is prefilled in agorot; a plain reminder names no amount.
-  const prefill: { amount?: number; source?: RequestSource } =
-    reminder.state === 'plain' ? {} : { amount: reminder.amount_agorot };
-  if (reminder.source) prefill.source = reminder.source;
-  const askHref =
-    showsButton && reminder.plan_id !== null ? paths.kidAsk(reminder.plan_id, prefill) : undefined;
+  const askHref = askFormHref(reminder);
 
   return (
     <Card
