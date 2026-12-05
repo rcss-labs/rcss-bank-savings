@@ -19,20 +19,21 @@ type Achievement struct {
 	MultiplePercent *int          `json:"multiple_percent"`
 	TargetCount     *int          `json:"target_count"`
 	StreakRuleID    *int64        `json:"streak_rule_id"`
+	DayOfMonth      *int          `json:"day_of_month"`
 	Bonus           money.Agorot  `json:"bonus_agorot"`
 	Hidden          bool          `json:"hidden"`
 	Active          bool          `json:"active"`
 }
 
 const achievementColumns = `id, name, description, icon, kind, threshold_agorot, multiple_percent, target_count,
-	streak_rule_id, bonus_agorot, hidden, active`
+	streak_rule_id, bonus_agorot, hidden, active, day_of_month`
 
 func scanAchievement(row rowScanner) (Achievement, error) {
 	var a Achievement
 	var threshold, streakRule sql.NullInt64
-	var multiple, target sql.NullInt32
+	var multiple, target, dayOfMonth sql.NullInt32
 	err := row.Scan(&a.ID, &a.Name, &a.Description, &a.Icon, &a.Kind, &threshold, &multiple, &target,
-		&streakRule, &a.Bonus, &a.Hidden, &a.Active)
+		&streakRule, &a.Bonus, &a.Hidden, &a.Active, &dayOfMonth)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Achievement{}, ErrNotFound
 	}
@@ -53,6 +54,10 @@ func scanAchievement(row rowScanner) (Achievement, error) {
 	}
 	if streakRule.Valid {
 		a.StreakRuleID = &streakRule.Int64
+	}
+	if dayOfMonth.Valid {
+		v := int(dayOfMonth.Int32)
+		a.DayOfMonth = &v
 	}
 	return a, nil
 }
@@ -165,19 +170,21 @@ func (s *Store) InsertAchievement(ctx context.Context, actorID int64, a Achievem
 	var id int64
 	err := s.db.QueryRowContext(ctx,
 		`INSERT INTO achievements (name, description, icon, kind, threshold_agorot, multiple_percent, target_count,
-			streak_rule_id, bonus_agorot, hidden, active, created_by)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+			streak_rule_id, bonus_agorot, hidden, active, created_by, day_of_month)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
 		a.Name, a.Description, a.Icon, a.Kind, nullableAgorot(a.Threshold), achievementNullInt(a.MultiplePercent),
-		achievementNullInt(a.TargetCount), achievementNullInt64(a.StreakRuleID), int64(a.Bonus), a.Hidden, a.Active, actorID).Scan(&id)
+		achievementNullInt(a.TargetCount), achievementNullInt64(a.StreakRuleID), int64(a.Bonus), a.Hidden, a.Active, actorID,
+		achievementNullInt(a.DayOfMonth)).Scan(&id)
 	return id, err
 }
 
 func (s *Store) UpdateAchievement(ctx context.Context, a Achievement) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE achievements SET name=$2, description=$3, icon=$4, kind=$5, threshold_agorot=$6, multiple_percent=$7,
-			target_count=$8, streak_rule_id=$9, bonus_agorot=$10, hidden=$11, active=$12 WHERE id=$1`,
+			target_count=$8, streak_rule_id=$9, bonus_agorot=$10, hidden=$11, active=$12, day_of_month=$13 WHERE id=$1`,
 		a.ID, a.Name, a.Description, a.Icon, a.Kind, nullableAgorot(a.Threshold), achievementNullInt(a.MultiplePercent),
-		achievementNullInt(a.TargetCount), achievementNullInt64(a.StreakRuleID), int64(a.Bonus), a.Hidden, a.Active)
+		achievementNullInt(a.TargetCount), achievementNullInt64(a.StreakRuleID), int64(a.Bonus), a.Hidden, a.Active,
+		achievementNullInt(a.DayOfMonth))
 	return err
 }
 

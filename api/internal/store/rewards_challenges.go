@@ -25,6 +25,7 @@ type Challenge struct {
 	Amount          *money.Agorot `json:"amount_agorot"`
 	Source          *string       `json:"source"`
 	ConditionPlanID *int64        `json:"condition_plan_id"`
+	DayOfMonth      *int          `json:"day_of_month"`
 	Bonus           money.Agorot  `json:"bonus_agorot"`
 	BonusPlanID     *int64        `json:"bonus_plan_id"`
 	Active          bool          `json:"active"`
@@ -32,15 +33,15 @@ type Challenge struct {
 
 const challengeColumns = `c.id, c.name, c.description, c.applies_to_all,
 	coalesce((SELECT json_agg(k.kid_id ORDER BY k.kid_id) FROM challenge_kids k WHERE k.challenge_id = c.id), '[]'),
-	c.starts_on, c.ends_on, c.kind, c.amount_agorot, c.source, c.condition_plan_id, c.bonus_agorot, c.bonus_plan_id, c.active`
+	c.starts_on, c.ends_on, c.kind, c.amount_agorot, c.source, c.condition_plan_id, c.bonus_agorot, c.bonus_plan_id, c.active, c.day_of_month`
 
 func scanChallenge(row rowScanner) (Challenge, error) {
 	var c Challenge
 	var kids []byte
-	var amount, conditionPlan, bonusPlan sql.NullInt64
+	var amount, conditionPlan, bonusPlan, dayOfMonth sql.NullInt64
 	var source sql.NullString
 	err := row.Scan(&c.ID, &c.Name, &c.Description, &c.AppliesToAll, &kids, &c.StartsOn, &c.EndsOn, &c.Kind,
-		&amount, &source, &conditionPlan, &c.Bonus, &bonusPlan, &c.Active)
+		&amount, &source, &conditionPlan, &c.Bonus, &bonusPlan, &c.Active, &dayOfMonth)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Challenge{}, ErrNotFound
 	}
@@ -62,6 +63,10 @@ func scanChallenge(row rowScanner) (Challenge, error) {
 	}
 	if bonusPlan.Valid {
 		c.BonusPlanID = &bonusPlan.Int64
+	}
+	if dayOfMonth.Valid {
+		v := int(dayOfMonth.Int64)
+		c.DayOfMonth = &v
 	}
 	return c, nil
 }
@@ -94,6 +99,13 @@ func ChallengesForKid(ctx context.Context, q Querier, kidID int64) ([]Challenge,
 		(SELECT 1 FROM challenge_kids k WHERE k.challenge_id = c.id AND k.kid_id = $1))`, kidID)
 }
 
+func nullableInt(v *int) sql.NullInt64 {
+	if v == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: int64(*v), Valid: true}
+}
+
 // ChallengeByID returns a challenge that is not deleted.
 func (s *Store) ChallengeByID(ctx context.Context, id int64) (Challenge, error) {
 	return scanChallenge(s.db.QueryRowContext(ctx,
@@ -110,10 +122,10 @@ func (s *Store) InsertChallenge(ctx context.Context, c Challenge, createdBy int6
 	var id int64
 	err := s.db.QueryRowContext(ctx,
 		`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, amount_agorot, source,
-			condition_plan_id, bonus_agorot, bonus_plan_id, active, created_by)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+			condition_plan_id, bonus_agorot, bonus_plan_id, active, created_by, day_of_month)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
 		c.Name, c.Description, c.AppliesToAll, c.StartsOn, c.EndsOn, c.Kind, nullableAgorot(c.Amount), nullableString(c.Source),
-		nullableInt64(c.ConditionPlanID), int64(c.Bonus), nullableInt64(c.BonusPlanID), c.Active, createdBy).Scan(&id)
+		nullableInt64(c.ConditionPlanID), int64(c.Bonus), nullableInt64(c.BonusPlanID), c.Active, createdBy, nullableInt(c.DayOfMonth)).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -123,10 +135,10 @@ func (s *Store) InsertChallenge(ctx context.Context, c Challenge, createdBy int6
 func (s *Store) UpdateChallenge(ctx context.Context, c Challenge) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE challenges SET name=$2, description=$3, applies_to_all=$4, starts_on=$5, ends_on=$6, kind=$7,
-			amount_agorot=$8, source=$9, condition_plan_id=$10, bonus_agorot=$11, bonus_plan_id=$12, active=$13
+			amount_agorot=$8, source=$9, condition_plan_id=$10, bonus_agorot=$11, bonus_plan_id=$12, active=$13, day_of_month=$14
 		 WHERE id=$1`,
 		c.ID, c.Name, c.Description, c.AppliesToAll, c.StartsOn, c.EndsOn, c.Kind, nullableAgorot(c.Amount), nullableString(c.Source),
-		nullableInt64(c.ConditionPlanID), int64(c.Bonus), nullableInt64(c.BonusPlanID), c.Active)
+		nullableInt64(c.ConditionPlanID), int64(c.Bonus), nullableInt64(c.BonusPlanID), c.Active, nullableInt(c.DayOfMonth))
 	if err != nil {
 		return err
 	}
