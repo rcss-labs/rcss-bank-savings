@@ -71,6 +71,24 @@ describe('AchievementBadge', () => {
     expect(screen.getByText('עוד לא')).toBeTruthy();
   });
 
+  it('request achievements show progress as counts', () => {
+    const cases: [AchievementView['kind'], string][] = [
+      ['requests_deposited', '2 of 3'],
+      ['requests_on_time', '2 of 3'],
+    ];
+    for (const [kind, shown] of cases) {
+      const { container, unmount } = renderWithLang(
+        <AchievementBadge achievement={{ ...base, kind, current: 2, target: 3 }} />,
+        'en',
+      );
+      const line = (container.textContent ?? '').replace(/[\u00a0\u200e\u200f]/g, ' ');
+      expect(line, kind).toContain(shown);
+      expect(line, kind).not.toContain('₪');
+      expect(screen.getByRole('progressbar').getAttribute('aria-valuemax'), kind).toBe('3');
+      unmount();
+    }
+  });
+
   it('formats progress by the achievement kind', () => {
     const cases: [AchievementView['kind'], number, number, string | null][] = [
       ['interest_total', 1250, 5000, '12.50'],

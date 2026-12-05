@@ -46,6 +46,33 @@ describe('ChallengeCard', () => {
     }
   });
 
+  it('an ask-every-month challenge shows months as counts, never as money', () => {
+    const askEveryMonth = {
+      ...open,
+      kind: 'requests_every_month' as const,
+      current_agorot: 1,
+      target_agorot: 2,
+      bonus_agorot: 0,
+    };
+    const cases: [number, 'en' | 'he', string][] = [
+      [2, 'en', '1 of 2 months'],
+      [1, 'en', '0 of 1 month'],
+      [2, 'he', '1 מתוך חודשיים'],
+      [5, 'he', '1 מתוך 5 חודשים'],
+    ];
+    for (const [target, lang, phrase] of cases) {
+      const { container, unmount } = renderWithLang(
+        <ChallengeCard
+          challenge={{ ...askEveryMonth, current_agorot: target === 1 ? 0 : 1, target_agorot: target }}
+        />,
+        lang,
+      );
+      expect(screen.getByText(phrase), `${lang} ${target}`).toBeTruthy();
+      expect(text(container), `${lang} ${target}`).not.toContain('₪');
+      unmount();
+    }
+  });
+
   it('a zero bonus shows no amount', () => {
     renderWithLang(
       <ChallengeCard challenge={{ ...open, bonus_agorot: 0, kind: 'no_withdrawals', target_agorot: 0 }} />,
