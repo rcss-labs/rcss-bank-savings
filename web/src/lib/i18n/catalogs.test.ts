@@ -22,6 +22,14 @@ describe('errors', () => {
       expect(errors.he, code).toHaveProperty(code);
       expect(errors.en, code).toHaveProperty(code);
     }
+    expect(API_ERROR_CODES).toEqual(
+      expect.arrayContaining([
+        'feature_disabled',
+        'award_not_waiting',
+        'already_awarded',
+        'streak_amount_too_low',
+      ]),
+    );
     expect(API_ERROR_CODES).toContain('network');
     expect(API_ERROR_CODES).toContain('unknown');
   });

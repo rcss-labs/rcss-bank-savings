@@ -132,9 +132,21 @@ describe('App', () => {
     expect(screen.getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/');
   });
 
-  it('the reserved rewards paths show not found today', async () => {
-    renderApp({ path: '/rewards', me: TEST_KID, lang: 'en' });
-    expect(await screen.findByRole('heading', { name: "We can't find that" })).toBeInTheDocument();
+  describe('a kid cannot open /parent/rewards and a parent cannot open /rewards', () => {
+    it('sends a kid to the kid home', async () => {
+      renderApp({ path: '/parent/rewards', me: TEST_KID, lang: 'en', api: kidHomeApi });
+      expect(await screen.findByRole('heading', { name: 'My savings' })).toBeInTheDocument();
+    });
+
+    it('sends a parent to the overview', async () => {
+      renderApp({
+        path: '/rewards',
+        me: TEST_PARENT,
+        lang: 'en',
+        api: { 'GET /api/v1/overview': { body: { kids: [] } } },
+      });
+      expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    });
   });
 
   it('an expired session sends the user to sign-in and back', async () => {

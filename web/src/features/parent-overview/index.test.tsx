@@ -17,6 +17,7 @@ const overview: Overview = {
       min_saving: 2000,
       shortfall: false,
       matured: [],
+      awards_waiting: [],
     },
     {
       kid_id: 2,
@@ -26,6 +27,7 @@ const overview: Overview = {
       min_saving: 2000,
       shortfall: true,
       matured: [{ plan_id: 7, name: 'Trip to Eilat', balance: 65900, matures_on: '2026-12-03' }],
+      awards_waiting: [],
     },
   ],
 };

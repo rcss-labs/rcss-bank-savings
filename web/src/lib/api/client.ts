@@ -1,7 +1,7 @@
 import { ApiError, type ApiErrorCode } from './errors';
 import type { PolicyRule } from './types';
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'PUT';
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 type QueryValue = string | number | boolean | undefined;
 
 export interface RequestOptions {

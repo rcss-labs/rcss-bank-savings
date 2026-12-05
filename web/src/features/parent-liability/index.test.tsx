@@ -36,6 +36,15 @@ const uncappedPlan = {
   no_monthly_cap: true,
 };
 
+const noBonuses: Liability['bonuses'] = {
+  paid_total: 0,
+  paid_this_month: 0,
+  waiting: 0,
+  next_month_possible: 0,
+  next_month_automatic_max: 0,
+  kids: [],
+};
+
 const liability: Liability = {
   plans: [cappedPlan, uncappedPlan],
   totals: {
@@ -47,11 +56,13 @@ const liability: Liability = {
     at_maturity_with_deposits_after_tax: 1875000,
     no_monthly_cap: true,
   },
+  bonuses: noBonuses,
 };
 
 const cappedLiability: Liability = {
   plans: [cappedPlan],
   totals: { ...liability.totals, no_monthly_cap: false },
+  bonuses: noBonuses,
 };
 
 const emptyLiability: Liability = {
@@ -66,6 +77,7 @@ const emptyLiability: Liability = {
     at_maturity_with_deposits_after_tax: 0,
     no_monthly_cap: false,
   },
+  bonuses: noBonuses,
 };
 
 function renderLiability(data: Liability, viewport: 'phone' | 'desktop' = 'desktop') {

@@ -26,6 +26,7 @@ const PATH_FOR_ROUTE: Record<string, string> = {
   'parent-people': paths.parentPeople(),
   'parent-security': paths.parentSecurity(),
   'parent-rewards': paths.parentRewards(),
+  'parent-bonus': paths.parentPlanBonus(7),
 };
 
 describe('routes', () => {
@@ -53,6 +54,29 @@ describe('routes', () => {
   it('builds the optional kid and next query strings', () => {
     expect(paths.parentOpenPlan(5)).toBe('/parent/open-plan?kid=5');
     expect(paths.signIn('/parent/people?x=1')).toBe('/sign-in?next=%2Fparent%2Fpeople%3Fx%3D1');
+  });
+
+  it('builds the rewards paths', () => {
+    expect(paths.kidRewards()).toBe('/rewards');
+    expect(paths.parentRewards()).toBe('/parent/rewards');
+    expect(paths.parentRewards('awards')).toBe('/parent/rewards?tab=awards');
+    expect(paths.parentPlanBonus(7)).toBe('/parent/plans/7/bonus');
+  });
+
+  it('the rewards routes use their own screens and the roles they are for', () => {
+    const byName = (name: string) => routes.find((route) => route.name === name);
+    expect(byName('kid-rewards')).toMatchObject({ path: '/rewards', access: 'kid' });
+    expect(byName('parent-rewards')).toMatchObject({ path: '/parent/rewards', access: 'parent' });
+    expect(byName('parent-bonus')).toMatchObject({
+      path: '/parent/plans/:planId/bonus',
+      access: 'parent',
+      formPage: true,
+    });
+    const components = [byName('kid-rewards'), byName('parent-rewards'), byName('parent-bonus')].map(
+      (route) => route?.component,
+    );
+    expect(new Set(components).size).toBe(3);
+    expect(components).not.toContain(undefined);
   });
 
   it('every enabled navigation item points at a route', () => {

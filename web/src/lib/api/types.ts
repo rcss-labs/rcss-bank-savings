@@ -150,6 +150,7 @@ export type OverviewKid = {
   min_saving: number;
   shortfall: boolean;
   matured: { plan_id: number; name: string; balance: number; matures_on: string }[];
+  awards_waiting: AwardWaiting[];
 };
 export type Overview = { kids: OverviewKid[] };
 
@@ -165,6 +166,7 @@ export type LiabilityFigures = {
 export type Liability = {
   plans: ({ plan_id: number; kid_id: number; kid_name: string; name: string } & LiabilityFigures)[];
   totals: LiabilityFigures;
+  bonuses: LiabilityBonuses;
 };
 
 export type PlanSummary = {
@@ -182,4 +184,286 @@ export type PlanSummary = {
   total_cap_remaining_agorot: number | null;
   goal_remaining_agorot: number | null;
   goal_reached: boolean | null;
+};
+
+// Rewards (plan 3). Amounts are agorot; dates are YYYY-MM-DD; recap months are `YYYY-MM-01` in
+// responses and `YYYY-MM` in the path of the seen call.
+
+export type Features = {
+  streaks: boolean;
+  challenges: boolean;
+  achievements: boolean;
+  forecast: boolean;
+  simulator: boolean;
+  earnings: boolean;
+  recap: boolean;
+};
+export type FeatureName = keyof Features;
+
+export type BankRewardSettings = Features & {
+  default_monthly_bonus_limit_agorot: number;
+  forecast_window_months: number;
+  forecast_extra_agorot: number;
+};
+export type KidRewardSettings = Features & { kid_id: number; monthly_bonus_limit_agorot: number };
+export type RewardSettings = { bank: BankRewardSettings; kids: KidRewardSettings[] };
+
+export type StreakRule = {
+  id: number;
+  name: string;
+  applies_to_all: boolean;
+  kid_ids: number[];
+  amount_agorot: number;
+  months: number;
+  bonus_agorot: number;
+  repeats: boolean;
+  active: boolean;
+  counts_from: string;
+  below_minimum_kid_ids: number[];
+};
+
+export type ChallengeKind =
+  | 'deposit_total'
+  | 'no_withdrawals'
+  | 'goal_reached'
+  | 'balance_at_least'
+  | 'parent_decides';
+
+export type Challenge = {
+  id: number;
+  name: string;
+  description: string;
+  applies_to_all: boolean;
+  kid_ids: number[];
+  starts_on: string;
+  ends_on: string;
+  kind: ChallengeKind;
+  amount_agorot: number | null;
+  source: 'pocket_money' | 'external' | null;
+  condition_plan_id: number | null;
+  bonus_agorot: number;
+  bonus_plan_id: number | null;
+  active: boolean;
+};
+
+export type AchievementKind =
+  | 'interest_total'
+  | 'balance_multiple'
+  | 'plans_held_to_end'
+  | 'goals_reached'
+  | 'streak_completed'
+  | 'challenges_completed'
+  | 'parent_awarded';
+
+export type IconId =
+  | 'sprout'
+  | 'coins'
+  | 'piggy-bank'
+  | 'rocket'
+  | 'flag'
+  | 'target'
+  | 'flame'
+  | 'trophy'
+  | 'star'
+  | 'medal'
+  | 'gem'
+  | 'mountain'
+  | 'calendar'
+  | 'lock'
+  | 'gift'
+  | 'crown';
+
+export type Achievement = {
+  id: number;
+  name: string;
+  description: string;
+  icon: IconId;
+  kind: AchievementKind;
+  threshold_agorot: number | null;
+  multiple_percent: number | null;
+  target_count: number | null;
+  streak_rule_id: number | null;
+  bonus_agorot: number;
+  hidden: boolean;
+  active: boolean;
+};
+
+export type AwardStatus = 'no_bonus' | 'due' | 'waiting' | 'paid' | 'declined';
+export type WaitingReason = 'monthly_limit' | 'no_plan';
+/** What a kid sees of an award's bonus (the server folds due into waiting). */
+export type KidBonusStatus = 'paid' | 'waiting' | 'declined' | 'none';
+export type AwardSourceKind = 'streak' | 'challenge' | 'achievement' | 'manual';
+
+export type Award = {
+  id: number;
+  kid_id: number;
+  source_kind: AwardSourceKind;
+  streak_rule_id: number | null;
+  challenge_id: number | null;
+  achievement_id: number | null;
+  title: string;
+  period_month: string | null;
+  recap_month: string;
+  earned_on: string;
+  bonus_agorot: number;
+  status: AwardStatus;
+  waiting_reason: WaitingReason | null;
+  target_plan_id: number | null;
+  suggested_plan_id: number | null;
+  ledger_entry_id: number | null;
+  bonus_reversed: boolean;
+  decided_by: number | null;
+  decided_at: string | null;
+};
+
+export type ManualBonusResult = {
+  entry: Entry; // ids are 0 on a dry run
+  award: Award; // ids are 0 on a dry run
+  balance_after_agorot: number;
+};
+
+export type StreakView = {
+  rule_id: number;
+  name: string;
+  amount_agorot: number;
+  months: number;
+  bonus_agorot: number;
+  run: number;
+  completions: number;
+  month_so_far_agorot: number;
+  needed_agorot: number;
+};
+export type ChallengeView = {
+  open: {
+    id: number;
+    name: string;
+    description: string;
+    kind: ChallengeKind;
+    ends_on: string;
+    days_left: number;
+    current_agorot: number;
+    target_agorot: number;
+    bonus_agorot: number;
+  }[];
+  finished: {
+    id: number;
+    name: string;
+    outcome: 'completed' | 'failed';
+    ended_on: string;
+    bonus_agorot: number;
+  }[];
+};
+export type AchievementView = {
+  id: number;
+  name: string;
+  description: string;
+  icon: IconId;
+  earned: boolean;
+  earned_on: string | null;
+  current: number;
+  target: number;
+  bonus_agorot: number;
+};
+export type KidAward = {
+  id: number;
+  title: string;
+  source_kind: AwardSourceKind;
+  earned_on: string;
+  bonus_agorot: number;
+  bonus_status: KidBonusStatus;
+  bonus_reversed: boolean;
+};
+export type KidRewards = {
+  features: Features;
+  streaks: StreakView[];
+  challenges: ChallengeView;
+  achievements: AchievementView[];
+  awards: KidAward[];
+};
+
+export type RecapItem = { id: number; name: string; icon: string; bonus_agorot: number };
+export type RecapData = {
+  pocket_money_deposited_agorot: number;
+  other_deposited_agorot: number;
+  interest_earned_agorot: number;
+  bonuses_paid_agorot: number;
+  streaks: {
+    rule_id: number;
+    name: string;
+    run: number;
+    months: number;
+    qualified: boolean;
+    completed: boolean;
+  }[];
+  challenges_completed: RecapItem[];
+  achievements_earned: RecapItem[];
+  goals: {
+    plan_id: number;
+    name: string;
+    goal_amount_agorot: number;
+    balance_agorot: number;
+    remaining_agorot: number;
+    reached: boolean;
+  }[];
+};
+export type Recap = { month: string; seen: boolean; data: RecapData };
+
+export type Forecast = {
+  goal_amount: number;
+  average_monthly_deposit: number;
+  already_reached: boolean;
+  reach_date: string | null;
+  extra: number;
+  reach_date_with_extra: string | null;
+  days_sooner: number;
+  reachable_before_end: boolean;
+  monthly_needed: number | null;
+  window_months: number;
+  matures_on: string;
+  estimate: boolean;
+};
+export type Simulation = {
+  points: Point[];
+  months_used: number;
+  deposits_added: number;
+  interest_earned: number;
+  final_balance: number;
+  final_after_tax: number;
+  limited_by_cap: boolean;
+  max_months: number;
+  monthly_cap_agorot: number | null;
+  total_cap_remaining_agorot: number | null;
+  tax_rate_bp: number;
+};
+export type Earnings = {
+  interest_this_month: number;
+  interest_total: number;
+  interest_on_interest_total: number;
+  bonuses_total: number;
+  plans: {
+    plan_id: number;
+    name: string;
+    interest_this_month: number;
+    interest_total: number;
+    interest_on_interest_total: number;
+    bonuses_total: number;
+  }[];
+};
+
+export type BonusFigures = {
+  paid_total: number;
+  paid_this_month: number;
+  waiting: number;
+  next_month_possible: number;
+  next_month_automatic_max: number;
+};
+export type LiabilityBonuses = BonusFigures & {
+  kids: ({ kid_id: number; kid_name: string; monthly_limit: number } & BonusFigures)[];
+};
+export type AwardWaiting = {
+  award_id: number;
+  title: string;
+  bonus_agorot: number;
+  reason: WaitingReason | '';
+  suggested_plan_id: number | null;
 };

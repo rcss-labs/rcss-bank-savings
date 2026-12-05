@@ -24,6 +24,10 @@ export type ApiErrorCode =
   | 'not_reversible'
   | 'already_reversed'
   | 'plan_type_not_offered'
+  | 'feature_disabled'
+  | 'award_not_waiting'
+  | 'already_awarded'
+  | 'streak_amount_too_low'
   | 'idempotency_key_reused'
   | 'request_in_progress'
   | 'internal';
