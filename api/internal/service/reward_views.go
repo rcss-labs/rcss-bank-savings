@@ -41,8 +41,10 @@ type KidStreak struct {
 	Bonus       money.Agorot `json:"bonus_agorot"`
 	Run         int          `json:"run"`
 	Completions int          `json:"completions"`
-	MonthSoFar  money.Agorot `json:"month_so_far_agorot"`
-	Needed      money.Agorot `json:"needed_agorot"`
+	// Repeats is false for a one-time rule: once Completions is above 0 it is finished for this kid.
+	Repeats    bool         `json:"repeats"`
+	MonthSoFar money.Agorot `json:"month_so_far_agorot"`
+	Needed     money.Agorot `json:"needed_agorot"`
 }
 
 // KidOpenChallenge is a challenge the kid can still win.
@@ -211,7 +213,7 @@ func (v *RewardViews) streaks(ctx context.Context, q Querier, kidID int64, plans
 			return nil, err
 		}
 		out = append(out, KidStreak{RuleID: rule.ID, Name: rule.Name, Amount: rule.Amount, Months: rule.Months,
-			Bonus: rule.Bonus, Run: run, Completions: completions, MonthSoFar: soFar, Needed: max(rule.Amount-soFar, 0)})
+			Bonus: rule.Bonus, Run: run, Completions: completions, Repeats: rule.Repeats, MonthSoFar: soFar, Needed: max(rule.Amount-soFar, 0)})
 	}
 	return out, nil
 }

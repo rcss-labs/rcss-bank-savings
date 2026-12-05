@@ -338,6 +338,8 @@ export type StreakView = {
   bonus_agorot: number;
   run: number;
   completions: number;
+  /** False for a one-time rule: with completions above 0 it is finished for this kid. */
+  repeats: boolean;
   month_so_far_agorot: number;
   needed_agorot: number;
 };

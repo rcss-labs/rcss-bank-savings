@@ -15,7 +15,7 @@ import {
 import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { AchievementBadge, ChallengeCard, StreakProgress } from '@/rewards';
+import { AchievementBadge, ChallengeCard, isFinishedOnce, StreakProgress } from '@/rewards';
 import { Card, Money } from '@/ui';
 import styles from './kid-home-strip.module.css';
 import { kidHomeStripMessages } from './messages';
@@ -29,9 +29,11 @@ function monthsToGo(streak: StreakView): number {
 }
 
 function closestStreak(streaks: StreakView[]): StreakView | undefined {
-  return [...streaks].sort(
-    (a, b) => monthsToGo(a) - monthsToGo(b) || a.needed_agorot - b.needed_agorot || a.rule_id - b.rule_id,
-  )[0];
+  return streaks
+    .filter((streak) => !isFinishedOnce(streak))
+    .sort(
+      (a, b) => monthsToGo(a) - monthsToGo(b) || a.needed_agorot - b.needed_agorot || a.rule_id - b.rule_id,
+    )[0];
 }
 
 function soonestChallenge(challenges: OpenChallenge[]): OpenChallenge | undefined {

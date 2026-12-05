@@ -12,6 +12,7 @@ const streak: StreakView = {
   bonus_agorot: 1000,
   run: 2,
   completions: 0,
+  repeats: true,
   month_so_far_agorot: 2000,
   needed_agorot: 1000,
 };
@@ -54,6 +55,28 @@ describe('StreakProgress', () => {
     expect(screen.getByText('החודש הזה כבר נספר.')).toBeTruthy();
     const mark = screen.getByText('חודש 3: החודש הנוכחי, כבר נספר').closest('li');
     expect(mark?.querySelector('svg')).not.toBeNull();
+  });
+
+  it.each([
+    ['en', 'Done', 'more keeps the streak'],
+    ['he', 'הושלם', 'והרצף נשמר'],
+  ] as const)('shows a finished one-time streak as done (%s), not as progress', (lang, done, progress) => {
+    renderWithLang(
+      <StreakProgress streak={{ ...streak, repeats: false, run: 0, completions: 1, needed_agorot: 3000 }} />,
+      lang,
+    );
+    const card = screen.getByRole('article');
+    expect(text(card)).toContain(done);
+    expect(text(card)).not.toContain(progress);
+    expect(card.querySelector('ol')).toBeNull();
+  });
+
+  it('keeps a repeating streak live after a completion', () => {
+    renderWithLang(
+      <StreakProgress streak={{ ...streak, run: 0, completions: 2, needed_agorot: 3000 }} />,
+      'en',
+    );
+    expect(text(screen.getByRole('article'))).toContain('₪30.00 more and this month counts.');
   });
 
   it('the key names all four kinds of mark in words', () => {

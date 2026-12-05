@@ -29,6 +29,7 @@ const rewards: KidRewards = {
       bonus_agorot: 1000,
       run: 2,
       completions: 0,
+      repeats: true,
       month_so_far_agorot: 2000,
       needed_agorot: 1000,
     },
