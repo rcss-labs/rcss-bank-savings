@@ -1,18 +1,16 @@
 .grid {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--bento-gap);
   grid-template-columns: minmax(0, 1fr);
 }
 
 .card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  min-inline-size: 0;
 }
 
 .hint {
   font-size: var(--text-sm);
-  color: var(--color-muted);
+  color: var(--color-secondary);
 }
 
 .notice {
