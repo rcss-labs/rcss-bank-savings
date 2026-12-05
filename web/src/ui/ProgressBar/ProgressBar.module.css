@@ -1,13 +1,21 @@
 .track {
-  block-size: 0.75rem;
-  border-radius: var(--radius-full);
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border-strong);
+  block-size: 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
   overflow: hidden;
 }
 
 .fill {
   display: block;
   block-size: 100%;
+  border-radius: var(--radius-sm);
   background: var(--color-accent);
+}
+
+.goal .fill {
+  background: var(--color-goal);
+}
+
+.done .fill {
+  background: var(--color-positive);
 }

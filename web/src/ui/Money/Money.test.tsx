@@ -30,4 +30,21 @@ describe('Money', () => {
     expect(auto.container.querySelector('bdi')?.className).toMatch(/negative/);
     expect(plain.container.querySelector('bdi')?.className).not.toMatch(/negative/);
   });
+
+  it('tints a gain only under tone auto', () => {
+    const signedGain = render(<Money agorot={4000} format={format} signed />);
+    expect(signedGain.container.querySelector('bdi')?.className).toMatch(/positive/);
+
+    const hebrewSignedGain = () => '‏‎+40.00 ‏₪';
+    const hebrewGain = render(<Money agorot={4000} format={hebrewSignedGain} />);
+    expect(hebrewGain.container.querySelector('bdi')?.className).toMatch(/positive/);
+    const plainGain = render(<Money agorot={4000} format={hebrewSignedGain} tone="plain" />);
+    expect(plainGain.container.querySelector('bdi')?.className).not.toMatch(/positive/);
+
+    const unsignedPositive = render(<Money agorot={4000} format={() => '₪40.00'} />);
+    expect(unsignedPositive.container.querySelector('bdi')?.className).not.toMatch(/positive/);
+
+    const zeroSigned = render(<Money agorot={0} format={format} signed />);
+    expect(zeroSigned.container.querySelector('bdi')?.className).not.toMatch(/positive/);
+  });
 });
