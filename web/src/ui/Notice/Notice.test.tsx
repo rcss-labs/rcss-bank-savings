@@ -14,6 +14,14 @@ describe('Notice', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Broken');
   });
 
+  it('shows the error icon, not the warning triangle, for errors', () => {
+    render(<Notice tone="error">Broken</Notice>);
+    expect(screen.getByRole('alert').querySelector('svg path')).toHaveAttribute(
+      'd',
+      'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v6M12 16.5h.1',
+    );
+  });
+
   it('shows a title when given', () => {
     render(
       <Notice tone="info" title="Heads up">
