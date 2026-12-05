@@ -182,7 +182,7 @@ export default function AchievementsTab() {
         <Button variant="secondary" onClick={() => open({ kind: 'edit', achievement })}>
           {t('action_edit')}
         </Button>
-        <Button variant="danger" onClick={() => open({ kind: 'delete', achievement })}>
+        <Button variant="secondary" onClick={() => open({ kind: 'delete', achievement })}>
           {t('action_delete')}
         </Button>
       </div>
