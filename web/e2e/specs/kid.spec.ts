@@ -1,4 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
+import { kidReminderMessages } from '@/features/kid-reminder/messages';
+import { kidRequestsMessages } from '@/features/kid-requests/messages';
 import {
   expectNormalizedText,
   expectPageBasics,
@@ -9,6 +11,7 @@ import {
 } from '../helpers/app';
 import { money, normalize, shortDate } from '../helpers/checks';
 import { expect, test } from '../helpers/fixtures';
+import { translator } from '../helpers/parent';
 import type { Lang } from '../seed/seed';
 
 const TEXT = {
@@ -306,6 +309,14 @@ test('the entries list shows date, kind, amount and note for every entry', async
 test('a kid sees no control that changes money', async ({ page, accounts, parentApi, phone }) => {
   const lang = accounts.kid.lang;
   const { goal } = await kidFacts(parentApi, accounts.kid.username, lang);
+  const reminderWords = translator(kidReminderMessages, lang);
+  const kidRequestsWords = translator(kidRequestsMessages, lang);
+  const allowed = [
+    reminderWords('ask_button'),
+    kidRequestsWords('ask_button'),
+    kidRequestsWords('cancel_request'),
+    kidRequestsWords('cancel_confirm'),
+  ];
   const forbidden =
     /\b(deposit|withdraw|withdrawal|pay ?out|move|roll ?over|reverse|open)\b|הפקד|משיכ|פדיון|העבר|ביטול|פתיח|פתח/i;
   for (const path of ['/', `/plans/${goal.plan_id}`, '/rewards']) {
@@ -318,8 +329,10 @@ test('a kid sees no control that changes money', async ({ page, accounts, parent
         elements.map((element) => (element.getAttribute('aria-label') ?? element.textContent ?? '').trim()),
       );
     expect(names.length).toBeGreaterThan(0);
+    // The only controls that name a deposit or a cancellation are the four that ask a parent or take the ask back;
+    // none of them moves money (a parent still has to approve).
     expect(
-      names.filter((name) => forbidden.test(name)),
+      names.filter((name) => forbidden.test(name) && !allowed.includes(name)),
       `controls on ${path} (${lang})`,
     ).toEqual([]);
     await expectPageBasics(page, lang, phone);
