@@ -43,6 +43,10 @@ type NewDepositRequest struct {
 type DepositRequestFilter struct {
 	KidID, PlanID *int64
 	Status        string
+	// OldestFirst orders the list oldest first (a parent's waiting list); the default is newest first.
+	OldestFirst bool
+	// HideCancelled leaves cancelled requests out unless Status asks for them.
+	HideCancelled bool
 }
 
 // depositRequestSelect reads a request with its names. $1 is the time zone the creation day is taken in.
@@ -94,13 +98,15 @@ func DepositRequestByID(ctx context.Context, q Querier, id int64, tz string) (De
 	return r, err
 }
 
-// ListDepositRequests returns the matching requests, newest first.
+// ListDepositRequests returns the matching requests, newest first unless the filter asks for oldest first.
 func ListDepositRequests(ctx context.Context, q Querier, filter DepositRequestFilter, tz string) ([]DepositRequest, error) {
 	rows, err := q.QueryContext(ctx,
 		depositRequestSelect+` WHERE ($2::bigint IS NULL OR r.kid_id = $2) AND ($3::bigint IS NULL OR r.plan_id = $3)
 		   AND ($4::text = '' OR r.status = $4)
-		 ORDER BY r.created_at DESC, r.id DESC`,
-		tz, nullableInt64(filter.KidID), nullableInt64(filter.PlanID), filter.Status)
+		   AND ($5::boolean = false OR $4::text <> '' OR r.status <> 'cancelled')
+		 ORDER BY (CASE WHEN $6::boolean THEN r.created_at END) ASC, (CASE WHEN $6::boolean THEN r.id END) ASC,
+		          r.created_at DESC, r.id DESC`,
+		tz, nullableInt64(filter.KidID), nullableInt64(filter.PlanID), filter.Status, filter.HideCancelled, filter.OldestFirst)
 	if err != nil {
 		return nil, err
 	}
@@ -116,13 +122,58 @@ func ListDepositRequests(ctx context.Context, q Querier, filter DepositRequestFi
 	return out, rows.Err()
 }
 
-// PendingRequestTotal is the sum of the plan's pending requests: money kids have asked for and no parent has decided.
-func PendingRequestTotal(ctx context.Context, q Querier, planID int64) (money.Agorot, error) {
+// PendingRequestTotal is the sum of the plan's pending requests that still count: money kids have asked for
+// and no parent has decided, on a plan that is active and not matured on today. It applies that predicate
+// itself, so the answer does not depend on the expiry sweep having run.
+func PendingRequestTotal(ctx context.Context, q Querier, planID int64, today calendar.Date) (money.Agorot, error) {
 	var total int64
 	err := q.QueryRowContext(ctx,
-		`SELECT coalesce(sum(amount_agorot), 0) FROM deposit_requests WHERE plan_id = $1 AND status = 'pending'`,
-		planID).Scan(&total)
+		`SELECT coalesce(sum(r.amount_agorot), 0)
+		 FROM deposit_requests r JOIN plans p ON p.id = r.plan_id
+		 WHERE r.plan_id = $1 AND r.status = 'pending' AND p.status = 'active' AND p.matures_on > $2`,
+		planID, today).Scan(&total)
 	return money.Agorot(total), err
+}
+
+// DepositRequestForUpdate reads one request and locks its row (FOR UPDATE, the request row only) until the
+// transaction ends. A missing id is ErrNotFound.
+func DepositRequestForUpdate(ctx context.Context, q Querier, id int64, tz string) (DepositRequest, error) {
+	r, err := scanDepositRequest(q.QueryRowContext(ctx, depositRequestSelect+` WHERE r.id = $2 FOR UPDATE OF r`, tz, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return DepositRequest{}, ErrNotFound
+	}
+	return r, err
+}
+
+// MarkRequestDeposited moves a pending request to deposited, recording the entry it produced and who decided.
+// The caller holds the request row lock and has checked it is pending; a request that is not is an error.
+func MarkRequestDeposited(ctx context.Context, q Querier, id, entryID, decidedBy int64, at time.Time) error {
+	res, err := q.ExecContext(ctx,
+		`UPDATE deposit_requests SET status = 'deposited', ledger_entry_id = $2, decided_by = $3, decided_at = $4
+		 WHERE id = $1 AND status = 'pending'`, id, entryID, decidedBy, at)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		if err != nil {
+			return err
+		}
+		return errors.New("deposit request is not pending")
+	}
+	return nil
+}
+
+// DeclineDepositRequest moves a pending request to declined with the reason. It reports false when the
+// request is not pending (or does not exist). It touches only the request row.
+func DeclineDepositRequest(ctx context.Context, q Querier, id, decidedBy int64, reason string, at time.Time) (bool, error) {
+	res, err := q.ExecContext(ctx,
+		`UPDATE deposit_requests SET status = 'declined', decline_reason = $3, decided_by = $2, decided_at = $4
+		 WHERE id = $1 AND status = 'pending'`, id, decidedBy, reason, at)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // CancelDepositRequest moves the kid's own pending request to cancelled. It reports false when there is no

@@ -1,8 +1,10 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -13,13 +15,17 @@ type depositRequestHandlers struct {
 	requests *service.DepositRequests
 }
 
-// registerDepositRequestsRoutes adds the kid's two writes (ask, cancel) and the reads of requests and options.
+// registerDepositRequestsRoutes adds the kid's two writes (ask, cancel), the reads of requests and options,
+// and the parent's waiting list, approve and decline.
 func registerDepositRequestsRoutes(mux *routeRegistry, deps Deps, scope routeScope) {
 	h := depositRequestHandlers{requests: deps.DepositRequests}
 	mux.Handle("POST /api/v1/deposit-requests", scope.requireAuth(scope.idempotent(http.HandlerFunc(h.create))))
 	mux.Handle("POST /api/v1/deposit-requests/{id}/cancel", scope.requireAuth(http.HandlerFunc(h.cancel)))
 	mux.Handle("GET /api/v1/kids/{id}/deposit-requests", scope.requireAuth(http.HandlerFunc(h.listForKid)))
 	mux.Handle("GET /api/v1/plans/{id}/deposit-request-options", scope.requireAuth(http.HandlerFunc(h.options)))
+	mux.Handle("GET /api/v1/deposit-requests", scope.parentOnly(h.listAll))
+	mux.Handle("POST /api/v1/deposit-requests/{id}/approve", scope.requireAuth(RequireParent(scope.idempotent(http.HandlerFunc(h.approve)))))
+	mux.Handle("POST /api/v1/deposit-requests/{id}/decline", scope.parentOnly(h.decline))
 }
 
 func writeDepositRequestError(w http.ResponseWriter, r *http.Request, err error) {
@@ -27,6 +33,12 @@ func writeDepositRequestError(w http.ResponseWriter, r *http.Request, err error)
 	switch {
 	case errors.As(err, &invalid):
 		WriteError(w, http.StatusBadRequest, CodeInvalidInput, invalid.Message)
+	case errors.Is(err, service.ErrNotParent):
+		WriteError(w, http.StatusForbidden, CodeForbidden, "only a parent can decide a deposit request")
+	case errors.Is(err, service.ErrCapExceeded):
+		WriteError(w, http.StatusConflict, CodeCapExceeded, "this deposit would exceed the plan's deposit cap")
+	case errors.Is(err, service.ErrDateOutOfWindow):
+		WriteError(w, http.StatusConflict, CodeDateOutOfWindow, "the effective date is outside the allowed window")
 	case errors.Is(err, service.ErrRequestForbidden):
 		WriteError(w, http.StatusForbidden, CodeForbidden, "only a kid can ask for a deposit")
 	case errors.Is(err, service.ErrNotFound):
@@ -121,4 +133,83 @@ func (h depositRequestHandlers) options(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	WriteJSON(w, http.StatusOK, options)
+}
+
+// positiveIDQuery reads an optional positive integer query value; ok is false after a 400 was written.
+func positiveIDQuery(w http.ResponseWriter, r *http.Request, name string) (id *int64, ok bool) {
+	raw := r.URL.Query().Get(name)
+	if raw == "" {
+		return nil, true
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || value <= 0 {
+		WriteError(w, http.StatusBadRequest, CodeInvalidInput, name+" must be a positive integer")
+		return nil, false
+	}
+	return &value, true
+}
+
+func (h depositRequestHandlers) listAll(w http.ResponseWriter, r *http.Request) {
+	filter := service.RequestFilter{Status: r.URL.Query().Get("status")}
+	var ok bool
+	if filter.KidID, ok = positiveIDQuery(w, r, "kid_id"); !ok {
+		return
+	}
+	if filter.PlanID, ok = positiveIDQuery(w, r, "plan_id"); !ok {
+		return
+	}
+	requests, err := h.requests.List(r.Context(), PrincipalFrom(r.Context()), filter)
+	if err != nil {
+		writeDepositRequestError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, requests)
+}
+
+// approve takes no body fields: the request's own plan, amount and source are deposited. Whatever the body
+// holds is ignored.
+func (h depositRequestHandlers) approve(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	dryRun := r.URL.Query().Get("dry_run") == "true"
+	result, err := h.requests.Approve(r.Context(), PrincipalFrom(r.Context()), id, dryRun)
+	if err != nil {
+		writeDepositRequestError(w, r, err)
+		return
+	}
+	status := http.StatusCreated
+	if dryRun {
+		status = http.StatusOK
+	}
+	WriteJSON(w, status, result)
+}
+
+// decline takes an optional body {"reason": "..."}; no body means no reason.
+func (h depositRequestHandlers) decline(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, CodeInvalidInput, "request body must be valid JSON")
+		return
+	}
+	var req struct {
+		Reason string `json:"reason"`
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		if !DecodeJSON(w, r, &req) {
+			return
+		}
+	}
+	declined, err := h.requests.Decline(r.Context(), PrincipalFrom(r.Context()), id, req.Reason)
+	if err != nil {
+		writeDepositRequestError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, declined)
 }

@@ -195,7 +195,7 @@ func (d *DepositRequests) Create(ctx context.Context, actor Principal, in Create
 		if err != nil {
 			return err
 		}
-		pending, err := store.PendingRequestTotal(ctx, tx.DB(), plan.ID)
+		pending, err := store.PendingRequestTotal(ctx, tx.DB(), plan.ID, today)
 		if err != nil {
 			return err
 		}
@@ -308,7 +308,7 @@ func (d *DepositRequests) Options(ctx context.Context, actor Principal, planID i
 	if err != nil {
 		return RequestOptions{}, err
 	}
-	pending, err := store.PendingRequestTotal(ctx, d.store.DB(), plan.ID)
+	pending, err := store.PendingRequestTotal(ctx, d.store.DB(), plan.ID, d.today())
 	if err != nil {
 		return RequestOptions{}, err
 	}
