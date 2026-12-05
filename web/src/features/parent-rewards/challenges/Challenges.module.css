@@ -44,6 +44,11 @@
   min-inline-size: 10rem;
 }
 
+.who {
+  display: inline-block;
+  min-inline-size: 6rem;
+}
+
 .link {
   display: inline-flex;
   align-items: center;

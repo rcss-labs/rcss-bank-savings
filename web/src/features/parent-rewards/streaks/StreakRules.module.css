@@ -39,6 +39,11 @@
   font-weight: var(--weight-bold);
 }
 
+.who {
+  display: inline-block;
+  min-inline-size: 6rem;
+}
+
 .link {
   display: inline-flex;
   align-items: center;

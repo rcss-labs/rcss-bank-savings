@@ -411,6 +411,29 @@ describe('parent rewards challenges tab', () => {
     });
   });
 
+  it('setting the bonus to 0 keeps the stored bonus plan so the terms are not changed', async () => {
+    const { api, user } = setup();
+    const dialog = await openEdit(user, /Bike money/);
+    const bonus = within(dialog).getByRole('textbox', { name: 'Bonus' });
+    await user.clear(bonus);
+    await user.type(bonus, '0');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callsTo(api, 'PATCH', '/api/v1/rewards/challenges/1')).toHaveLength(1));
+    expect(callsTo(api, 'PATCH', '/api/v1/rewards/challenges/1')[0]?.body).toMatchObject({
+      bonus_agorot: 0,
+      bonus_plan_id: 5,
+    });
+  });
+
+  it('switching to a kind that cannot use the chosen plan clears it', async () => {
+    const { user } = setup();
+    const dialog = await openNew(user);
+    const planSelect = await within(dialog).findByRole('combobox', { name: 'Into the plan' });
+    await user.selectOptions(planSelect, '8');
+    await pickKind(user, dialog, "Reach a plan's goal");
+    expect(within(dialog).getByRole('combobox', { name: 'Plan with a goal' })).toHaveValue('');
+  });
+
   it('delete asks first and says what kids earned is kept', async () => {
     const { api, user } = setup();
     await user.click(within(await rowOf(/Save fifty/)).getByRole('button', { name: 'Delete' }));

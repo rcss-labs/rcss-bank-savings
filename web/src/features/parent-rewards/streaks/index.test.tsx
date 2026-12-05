@@ -229,6 +229,46 @@ describe('parent rewards streak rules tab', () => {
     });
   });
 
+  it('a flagged rule can be renamed or switched off without raising the amount', async () => {
+    const flagged = rule({ id: 2, name: 'Beginner', amount_agorot: 2000, below_minimum_kid_ids: [AMIT.id] });
+    const { api, user } = setup({
+      'GET /api/v1/rewards/streak-rules': { body: [flagged] },
+      'PATCH /api/v1/rewards/streak-rules/2': (request: { body: unknown }) => ({
+        body: { ...flagged, ...(request.body as object) },
+      }),
+    });
+    const dialog = await openEdit(user, /Beginner/);
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.clear(name);
+    await user.type(name, 'Beginner 2');
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Rule is active' }));
+    expect(within(dialog).getByText("This restarts everyone's progress on this rule.")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callsTo(api, 'PATCH', '/api/v1/rewards/streak-rules/2')).toHaveLength(1));
+    expect(callsTo(api, 'PATCH', '/api/v1/rewards/streak-rules/2')[0]?.body).toMatchObject({
+      name: 'Beginner 2',
+      amount_agorot: 2000,
+      active: false,
+    });
+  });
+
+  it('lists rules as cards on a 360 px phone', async () => {
+    renderScreen(<StreakRules />, {
+      path: '/parent/rewards?tab=streaks',
+      lang: 'en',
+      viewport: 'phone',
+      api: {
+        'GET /api/v1/rewards/streak-rules': { body: [steady, beginner] },
+        'GET /api/v1/users': { body: [TEST_PARENT, noa, amit, yuval] },
+        'GET /api/v1/rewards/settings': { body: { bank: bankSettings, kids: [] } },
+      },
+    });
+    const list = await screen.findByRole('list', { name: 'Streak rules' });
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(list).getAllByRole('button', { name: 'Edit' })).toHaveLength(2);
+  });
+
   it('sends applies_to_all or kid_ids, never both', async () => {
     const { api, user } = setup();
     const fill = async (dialog: HTMLElement, name: string) => {

@@ -24,6 +24,7 @@ import {
   Notice,
   Tag,
   UserText,
+  WarningIcon,
 } from '@/ui';
 import { streakRulesMessages } from './messages';
 import { RuleDialog } from './RuleDialog';
@@ -124,7 +125,7 @@ export default function StreakRulesTab() {
       primary: true,
       cell: (rule) => <UserText className={styles.name}>{rule.name}</UserText>,
     },
-    { key: 'who', header: t('col_who'), cell: who },
+    { key: 'who', header: t('col_who'), cell: (row) => <span className={styles.who}>{who(row)}</span> },
     {
       key: 'rule',
       header: t('col_rule'),
@@ -152,7 +153,10 @@ export default function StreakRulesTab() {
         <span className={styles.stack}>
           {rule.active ? <Tag tone="positive">{t('status_active')}</Tag> : <Tag>{t('status_off')}</Tag>}
           {rule.below_minimum_kid_ids.length > 0 ? (
-            <span className={styles.muted}>{belowMinimumText(rule)}</span>
+            <Tag tone="warning">
+              <WarningIcon />
+              {belowMinimumText(rule)}
+            </Tag>
           ) : null}
         </span>
       ),

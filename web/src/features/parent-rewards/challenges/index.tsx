@@ -154,7 +154,7 @@ export default function ChallengesTab() {
       primary: true,
       cell: (challenge) => <UserText className={styles.name}>{challenge.name}</UserText>,
     },
-    { key: 'who', header: t('col_who'), cell: who },
+    { key: 'who', header: t('col_who'), cell: (row) => <span className={styles.who}>{who(row)}</span> },
     {
       key: 'dates',
       header: t('col_dates'),

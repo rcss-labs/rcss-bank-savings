@@ -84,6 +84,18 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
     if (!belongs(bonusPlan)) setBonusPlan('');
   };
 
+  /** A condition plan the new kind cannot use (no plan, or not a goal plan) is dropped. */
+  const changeKind = (next: ChallengeKind) => {
+    setKind(next);
+    const picked = planById(conditionPlan);
+    const nextFields = KIND_FIELDS[next];
+    const usable =
+      picked !== undefined &&
+      nextFields.plan !== 'none' &&
+      (next !== 'goal_reached' || (picked.is_goal && picked.goal_amount_agorot !== null));
+    if (!usable) setConditionPlan('');
+  };
+
   /** Choosing a plan limits the challenge to that plan's kid, and drops the other plan if it is another kid's. */
   const choosePlan = (field: PlanFieldKey, value: string) => {
     (field === 'conditionPlan' ? setConditionPlan : setBonusPlan)(value);
@@ -160,7 +172,9 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
       source: fields.source && (source === 'pocket_money' || source === 'external') ? source : null,
       condition_plan_id: fields.plan !== 'none' && conditionPlan !== '' ? Number(conditionPlan) : null,
       bonus_agorot: bonus,
-      bonus_plan_id: bonus > 0 && bonusPlan !== '' ? Number(bonusPlan) : null,
+      // With no bonus the plan field is hidden; keep the stored plan so the terms do not look changed.
+      bonus_plan_id:
+        bonus === 0 ? (challenge?.bonus_plan_id ?? null) : bonusPlan !== '' ? Number(bonusPlan) : null,
       active,
     });
     if (saved) onSaved();
@@ -253,7 +267,7 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
         <RadioGroup
           legend={t('kind_legend')}
           value={kind}
-          onChange={(value) => setKind(value as ChallengeKind)}
+          onChange={(value) => changeKind(value as ChallengeKind)}
           options={KINDS.map((option) => ({
             value: option,
             label: t(kindText[option][0]),

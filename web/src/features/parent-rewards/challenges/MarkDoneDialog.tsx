@@ -34,12 +34,14 @@ export function MarkDoneDialog({ open, challenge, kids, settings, onClose }: Mar
   const format = useFormat();
   const awards = useLoad((signal) => listAwards({}, signal), []);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [pendingKid, setPendingKid] = useState<number | null>(null);
 
   const applicable = challenge.applies_to_all
     ? kids
     : kids.filter((kid) => challenge.kid_ids.includes(kid.id));
 
   const mark = useAction(async (kid: User) => {
+    setPendingKid(kid.id);
     try {
       await markChallengeCompleted(challenge.id, kid.id);
       setOutcome({ tone: 'success', text: t('mark_success', { name: isolate(kid.display_name) }) });
@@ -56,6 +58,8 @@ export function MarkDoneDialog({ open, challenge, kids, settings, onClose }: Mar
         throw error;
       }
       return false;
+    } finally {
+      setPendingKid(null);
     }
   });
 
@@ -76,7 +80,8 @@ export function MarkDoneDialog({ open, challenge, kids, settings, onClose }: Mar
     return (
       <Button
         aria-label={t('mark_for', { name: isolate(kid.display_name) })}
-        pending={mark.pending}
+        pending={pendingKid === kid.id}
+        disabled={mark.pending}
         onClick={() => {
           setOutcome(null);
           void mark.run(kid);

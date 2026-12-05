@@ -88,10 +88,19 @@ export function RuleDialog({ open, rule, kids: initialKids, onClose, onSaved }: 
   const months = parseMonths(monthsText);
   const restarts =
     rule !== null &&
-    ((amount !== null && amount !== rule.amount_agorot) || (months !== null && months !== rule.months));
+    ((amount !== null && amount !== rule.amount_agorot) ||
+      (months !== null && months !== rule.months) ||
+      active !== rule.active);
+  // The server checks the minimum only for a new rule or when the amount or the covered kids change,
+  // so a flagged rule can still be renamed or switched off.
+  const sameKids =
+    rule !== null &&
+    everyone === rule.applies_to_all &&
+    (everyone || (chosen.length === rule.kid_ids.length && chosen.every((id) => rule.kid_ids.includes(id))));
+  const minimumApplies = rule === null || amount !== rule.amount_agorot || !sameKids;
 
   const refusedAmount = save.error?.code === 'streak_amount_too_low';
-  const belowMinimum = amount !== null && highestMinimum > 0 && amount <= highestMinimum;
+  const belowMinimum = minimumApplies && amount !== null && highestMinimum > 0 && amount <= highestMinimum;
   let amountError = '';
   if (submitted && (amount === null || amount <= 0)) amountError = t('amount_required');
   else if (belowMinimum && (submitted || refusedAmount)) amountError = minimumSentence('amount_low');
