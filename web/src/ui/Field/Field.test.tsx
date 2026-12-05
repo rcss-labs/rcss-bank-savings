@@ -1,9 +1,32 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { ErrorIcon } from '../icons';
 import { TextInput } from '../TextInput/TextInput';
 import { Field } from './Field';
 
 describe('Field', () => {
+  it('puts the hint after the control', () => {
+    render(
+      <Field label="Amount" hint="Whole shekels or agorot">
+        <TextInput />
+      </Field>,
+    );
+    const control = screen.getByLabelText('Amount');
+    const hint = screen.getByText('Whole shekels or agorot');
+    expect(control.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows the error icon in the error line', () => {
+    render(
+      <Field label="Amount" error="Too much">
+        <TextInput />
+      </Field>,
+    );
+    const { container: iconHost } = render(<ErrorIcon />);
+    const expectedPath = iconHost.querySelector('path')?.getAttribute('d');
+    expect(screen.getByRole('alert').querySelector('svg path')?.getAttribute('d')).toBe(expectedPath);
+  });
+
   it('links label, hint and error to the control', () => {
     render(
       <Field label="Amount" hint="Whole shekels or agorot" error="Too much">
