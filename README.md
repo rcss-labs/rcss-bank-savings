@@ -55,19 +55,26 @@ Make targets (run from the repository root): `make web-install` (`npm ci`), `mak
 ### What the engine does and when
 
 - **Streaks, challenges, achievements, bonuses.** A streak rule pays a bonus when a kid's net deposits reach an amount in each of N calendar months in a row (optionally repeating). A challenge is a dated goal with a bonus; an achievement is a badge with an optional bonus. Everything a kid earns becomes an *award*; its bonus is a `bonus` ledger entry in one of the kid's plans, so it earns interest from its date like any deposit.
-- **When it runs.** Streaks are settled when a month closes: the nightly interest job closes a kid's finished months, writes the monthly recap, and settles streak awards for them. Challenges and achievements are re-checked after every ledger change (a deposit, a withdrawal, a reversal), so a challenge completes on the deposit that reaches its target, on that day. Running the job again changes nothing.
-- **Nothing is paid until a limit is set.** The default monthly bonus limit is 0. Until a parent sets a limit (bank-wide default or per kid in `Rewards > Settings`, `PUT /api/v1/rewards/settings` and `PUT /api/v1/rewards/settings/kids/{id}`), every automatic bonus waits for a decision. Automatic payments never take a kid past their limit in one calendar month; manual payments by a parent are not capped by it.
+- **When it runs.** Streaks are settled when a month closes: the nightly interest job closes a kid's finished months, writes the monthly recap, and settles streak awards for them. A month also closes on the first ledger change after its interest is in, without waiting for the job. Challenges and achievements are re-checked after every ledger change (a deposit, a withdrawal, a reversal), so a challenge completes on the deposit that reaches its target, on that day. Running the job again changes nothing.
+- **Nothing is paid until a limit is set.** The default monthly bonus limit is 0. Until a parent sets a limit (bank-wide default or per kid in `Rewards > Settings`, `PUT /api/v1/rewards/settings` and `PUT /api/v1/rewards/settings/kids/{id}`), every automatic bonus waits for a decision. Automatic payments never take a kid past their limit in one calendar month; a parent's manual payment is never refused for the limit, but it counts toward that month's total, so it can use up room the payer would otherwise have.
 - **Starter rules are ordinary rows.** A fresh database holds two streak rules and seven achievements (in Hebrew, all kids, none paying until a limit is set). Edit or delete them like anything a parent made; deleting is a soft delete, so what a kid already earned stays on record.
 - **Earned rewards are never taken away.** A month below the amount resets the running streak but removes nothing; reversing a bonus entry reverses the money, not the award.
 
 ### Approving, declining and placing awards
 
 - A waiting award (reason `monthly_limit`, or `no_plan` when the kid has no plan that can take it) shows on the parent overview and in `GET /api/v1/rewards/awards?status=waiting`.
-- **Approve:** `POST /api/v1/rewards/awards/{id}/approve` pays it past the limit into the award's own plan. To place it elsewhere, send `{"plan_id": <id>}`: the plan must be that kid's own, active and not matured. **Decline:** `POST /api/v1/rewards/awards/{id}/decline` closes it without paying; the reward itself stays earned.
+- **Approve:** `POST /api/v1/rewards/awards/{id}/approve` pays it past the limit into the award's own plan. To place it elsewhere, send `{"plan_id": <id>}`: the plan must be that kid's own, active and not matured. A `no_plan` award has no plan of its own, so approving it needs a `plan_id` naming an active plan of that kid; without one the answer is 400 `invalid_input`. If the award's own plan has matured or closed, approving it without a new `plan_id` answers 409 `plan_not_active`. **Decline:** `POST /api/v1/rewards/awards/{id}/decline` closes it without paying; the reward itself stays earned.
+- **Waiting awards are never retried automatically.** Neither the job nor a later deposit pays a waiting award; approve it or decline it.
 - **Pay by hand:** `POST /api/v1/plans/{id}/bonuses` with `{"amount_agorot", "note"}` records a bonus directly; `?dry_run=true` shows the effect without saving.
 - **Decide by hand:** a `parent_decides` challenge is completed per kid with `POST /api/v1/rewards/challenges/{id}/completions`; a `parent_awarded` achievement is granted with `POST /api/v1/rewards/achievements/{id}/grants`. Both honour the same gates as the engine (below).
 
+### Per-kid switches
+
+Each kid has seven switches under `Rewards > Settings`: `streaks`, `challenges`, `achievements`, `forecast`, `simulator`, `earnings` and `recap`, plus their own monthly bonus limit. A switch that is off hides that part from the kid and stops its awards.
+
 ### Behaviour worth knowing when something looks odd
+
+- **Nothing was paid?** Check, in order: the kid's monthly limit (0 means every award waits), the kid's switches above, whether the kid is active, whether the rule or challenge is active and applies to that kid, and whether the kid has an active plan that can take the bonus.
 
 - **Inactive kids.** An inactive kid has streaks off: their months still close and their runs reset, but no streak, challenge or achievement awards are made and no recap is written. Reactivating a kid does not pay a backlog. Their rewards view reports streaks, challenges and achievements as off. Inactive kids stay on the liability's bonus section only while they still have paid or waiting bonuses.
 - **Gates on parent actions.** Granting an achievement or completing a challenge by hand obeys the engine's gates: with the feature switched off it answers 409 `feature_disabled`; with the definition inactive or the kid inactive it answers 409 `conflict`. Switch the feature on (or reactivate) first.

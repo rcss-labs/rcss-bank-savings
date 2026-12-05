@@ -35,6 +35,7 @@ type awardJSON struct {
 	EarnedOn      string  `json:"earned_on"`
 	Bonus         int64   `json:"bonus_agorot"`
 	Status        string  `json:"status"`
+	BonusReversed bool    `json:"bonus_reversed"`
 	WaitingReason *string `json:"waiting_reason"`
 }
 
@@ -211,6 +212,8 @@ func (y *rewardsYear) databaseFingerprint() string {
 		(SELECT md5(COALESCE(string_agg(a::text, ',' ORDER BY a.id), '')) FROM awards a) || '/' ||
 		(SELECT md5(COALESCE(string_agg(r::text, ',' ORDER BY r.kid_id, r.month), '')) FROM monthly_recaps r) || '/' ||
 		(SELECT md5(COALESCE(string_agg(m::text, ',' ORDER BY m.kid_id, m.month), '')) FROM kid_months m) || '/' ||
+		(SELECT md5(COALESCE(string_agg(sp::text, ',' ORDER BY sp.rule_id, sp.kid_id), '')) FROM streak_progress sp) || '/' ||
+		(SELECT md5(COALESCE(string_agg(p::text, ',' ORDER BY p.id), '')) FROM plans p) || '/' ||
 		(SELECT count(*)::text FROM audit_log)`)
 }
 
@@ -289,6 +292,7 @@ func TestScenario_YearWithRewards(t *testing.T) {
 	y.jarA = open(y.kidAID, typeID, "Jar", nil)
 	y.planB = open(y.kidBID, typeID, "Savings", nil)
 	y.parentOps["plan.open"] = 3
+	y.parentOps["plan_type.create"] = 2
 
 	var (
 		previousReach   string
@@ -343,6 +347,19 @@ func TestScenario_YearWithRewards(t *testing.T) {
 			// A manual bonus for kid B: parents may pay it past the limit.
 			y.write("POST", fmt.Sprintf("/api/v1/plans/%d/bonuses", y.planB), map[string]any{"amount_agorot": 300, "note": "Tidy room"},
 				http.StatusCreated, "bonus.manual")
+			// The parent takes it back: the money is reversed, the award stays on record.
+			manualEntry := y.queryInt(`SELECT id FROM ledger_entries WHERE plan_id = $1 AND kind = 'bonus' AND amount_agorot = 300`, y.planB)
+			y.write("POST", fmt.Sprintf("/api/v1/entries/%d/reversal", manualEntry), map[string]string{"note": "Wrong kid"},
+				http.StatusCreated, "ledger.reverse")
+			reversedAward := false
+			for _, a := range y.awards(y.kidBID, "paid") {
+				if a.SourceKind == "manual" && a.Bonus == 300 && a.BonusReversed {
+					reversedAward = true
+				}
+			}
+			if !reversedAward {
+				t.Fatalf("kid B's reversed manual bonus is not a paid award flagged bonus_reversed: %+v", y.awards(y.kidBID, ""))
+			}
 		}
 		if hiddenGranted {
 			if achievements, _ := y.rewardNames(y.kidA, y.kidAID); !slices.Contains(achievements, "Quiet hero") {
@@ -396,7 +413,10 @@ func TestScenario_YearWithRewards(t *testing.T) {
 
 		var forecast forecastJSON
 		get(t, y.kidA, fmt.Sprintf("/api/v1/plans/%d/forecast", y.planA), &forecast)
-		if forecast.ReachDate != nil {
+		if forecast.ReachDate == nil || forecast.AlreadyReached {
+			t.Fatalf("%s: forecast has no reach date to compare (reach date %v, already reached %v)", label, forecast.ReachDate, forecast.AlreadyReached)
+		}
+		{
 			// The forecast is an estimate from the recent monthly average, so a thinner month (May's 2000) lowers
 			// the average and may push the date out. With the average steady or rising, it never moves later.
 			if previousReach != "" && forecast.AverageMonthly >= previousAverage && *forecast.ReachDate > previousReach {
@@ -418,6 +438,14 @@ func TestScenario_YearWithRewards(t *testing.T) {
 			t.Fatalf("%s: liability bonuses.paid_total %d, live bonus entries sum %d", label, liability.Bonuses.PaidTotal, liveBonuses)
 		}
 		y.checkAutomaticPaymentsWithinLimits(label, limits)
+		if month == time.April || month == time.May {
+			want := map[time.Month]int64{time.April: 1, time.May: 0}[month]
+			run := y.queryInt(`SELECT sp.run_count FROM streak_progress sp JOIN streak_rules r ON r.id = sp.rule_id
+				WHERE r.name = 'Steady saver' AND sp.kid_id = $1`, y.kidAID)
+			if run != want {
+				t.Fatalf("%s: kid A's streak run is %d, want %d", label, run, want)
+			}
+		}
 		y.checkLedgerOnlyGrew(label)
 
 		// 3. After month 3 kid A has a paid 1000 bonus; kid B's identical award waits, shows on the overview, and is approved.
@@ -486,11 +514,7 @@ func TestScenario_YearWithRewards(t *testing.T) {
 	// Every parent action has its audit row, and every payment has one that names its ledger entry.
 	for action, want := range y.parentOps {
 		var got int64
-		if action == "plan.open" {
-			got = y.queryInt(`SELECT count(*) FROM audit_log WHERE action = 'plan.open'`)
-		} else {
-			got = y.queryInt(`SELECT count(*) FROM audit_log WHERE action = $1 AND actor_id IS NOT NULL`, action)
-		}
+		got = y.queryInt(`SELECT count(*) FROM audit_log WHERE action = $1 AND actor_id IS NOT NULL`, action)
 		if got != int64(want) {
 			t.Errorf("audit rows for %s = %d, want %d", action, got, want)
 		}
