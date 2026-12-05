@@ -18,4 +18,13 @@ describe('ErrorState', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  it('draws the alert and the retry button as one box', () => {
+    render(<ErrorState title="Could not load" onRetry={() => {}} retryLabel="Try again" />);
+    const box = screen.getByRole('alert').parentElement;
+    const retryButton = screen.getByRole('button', { name: 'Try again' });
+    expect(box).toHaveClass('state');
+    expect(box).toContainElement(retryButton);
+    expect(screen.getByRole('alert')).not.toContainElement(retryButton);
+  });
 });

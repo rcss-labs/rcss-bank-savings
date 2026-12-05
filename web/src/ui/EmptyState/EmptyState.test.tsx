@@ -13,4 +13,11 @@ describe('EmptyState', () => {
     expect(screen.getByText('Ask a parent.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open a plan' })).toBeInTheDocument();
   });
+
+  it('starts with a decorative icon', () => {
+    const { container } = render(<EmptyState title="No plans yet" />);
+    const firstChild = container.firstElementChild?.firstElementChild;
+    expect(firstChild?.tagName.toLowerCase()).toBe('svg');
+    expect(firstChild).toHaveAttribute('aria-hidden', 'true');
+  });
 });
