@@ -13,20 +13,6 @@
   const W = {};
   FB.widgets = W;
 
-  // ---------------------------------------------------------------- errors (lib/i18n/errors.ts, the codes the mockup shows)
-  FB.cat.errors = FB.messages({
-    he: {
-      cap_exceeded: 'ההפקדה גדולה מהתקרה שמותרת בתוכנית.',
-      request_not_pending: 'הבקשה להפקדה כבר לא ממתינה. כדאי לרענן ולבדוק מה קרה איתה.',
-      network: 'אין תשובה מהשרת. כדאי לבדוק את החיבור ולנסות שוב.',
-    },
-    en: {
-      cap_exceeded: 'The deposit is more than this plan allows.',
-      request_not_pending: 'This deposit request is no longer waiting. Refresh to see what happened to it.',
-      network: 'There was no answer from the server. Check your connection and try again.',
-    },
-  });
-
   // ---------------------------------------------------------------- rewards
   /** One streak: name, month marks and where it stands. compact drops the bonus line (the Home strip). */
   W.streak = (streak, opts) => {
@@ -344,7 +330,7 @@
    * confirm: { label, disabled } plus either go + flash (the path the app returns to and its notice, as plain
    * text) or action (a screen action that calls ctx.go itself, for a notice that names what was typed).
    */
-  W.moneyForm = ({ title, plan, cancelTo, backLabel, inputs, preview, confirm, commitError }) => {
+  W.moneyForm = ({ title, plan, cancelTo, backLabel, inputs, preview, confirm, commitError, below }) => {
     const summary = FB.data.summary(plan.id);
     const kid = FB.data.user(plan.kid_id);
     return ui.page({
@@ -358,7 +344,8 @@
           </div>
           ${commitError ? ui.notice({ tone: 'error', body: commitError }) : ''}
           ${ui.confirmBar(html`${ui.linkButton({ to: cancelTo, variant: 'secondary', label: tCommon('cancel') })}${ui.button({ type: 'submit', id: 'form-confirm', label: confirm.label, disabled: confirm.disabled })}`)}
-        </form>`,
+        </form>
+        ${below ? html`<div class="form-below">${below}</div>` : ''}`,
     });
   };
 

@@ -103,12 +103,16 @@
     /** Agorot as text: "190.00 ₪" in Hebrew, "₪190.00" in English. */
     money: (agorot) => currency('auto').format(agorot / 100).replace(BIDI_MARKS, ''),
     signedMoney: (agorot) => currency('exceptZero').format(agorot / 100).replace(BIDI_MARKS, ''),
-    /** YYYY-MM-DD as dd.mm.yyyy (Hebrew) or dd/mm/yyyy (English); style 'month' gives mm.yyyy. */
+    /**
+     * YYYY-MM-DD as the app's Intl formatting gives it: "5.12.2026" in Hebrew (no leading zeros),
+     * "05/12/2026" in English; style 'month' gives "12.2026" / "12/2026" with a two-digit month.
+     */
     date(iso, style) {
       const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
       if (!match) return iso || '';
       const sep = dateSep();
-      return style === 'month' ? `${match[2]}${sep}${match[1]}` : `${match[3]}${sep}${match[2]}${sep}${match[1]}`;
+      if (style === 'month') return `${match[2]}${sep}${match[1]}`;
+      return FB.lang === 'he' ? `${Number(match[3])}${sep}${Number(match[2])}${sep}${match[1]}` : `${match[3]}${sep}${match[2]}${sep}${match[1]}`;
     },
     /** "2026-12-01T14:05" as the date and the time. */
     dateTime(instant) {
@@ -249,14 +253,138 @@
       },
     }),
     /** Only the sentences and labels the plan screens use; add more from lib/i18n/terms.ts as needed. */
+    /** lib/i18n/errors.ts, whole: every API error code and the password-rule sentences. */
+    errors: FB.messages({
+      he: {
+        invalid_input: 'הפרטים שהוזנו אינם תקינים. כדאי לבדוק ולנסות שוב.',
+        invalid_credentials: 'שם המשתמש או הסיסמה שגויים.',
+        account_locked: 'החשבון ננעל זמנית אחרי כמה ניסיונות כושלים. אפשר לנסות שוב מאוחר יותר.',
+        password_change_required: 'צריך להחליף סיסמה לפני שממשיכים.',
+        password_policy_failed: 'הסיסמה לא עומדת בכללי הסיסמאות.',
+        password_unchanged: 'הסיסמה החדשה זהה לסיסמה הנוכחית. צריך לבחור סיסמה אחרת.',
+        unauthenticated: 'ההתחברות פגה. צריך להתחבר שוב.',
+        forbidden: 'אין לך הרשאה לעשות את זה.',
+        not_found: 'לא מצאנו את מה שחיפשת.',
+        conflict: 'משהו השתנה בינתיים. כדאי לרענן ולנסות שוב.',
+        username_taken: 'שם המשתמש הזה כבר תפוס.',
+        cannot_deactivate_self: 'אי אפשר להשבית את החשבון שמחובר כרגע.',
+        last_parent: 'חייב להישאר לפחות הורה פעיל אחד.',
+        plan_not_active: 'התוכנית כבר לא פעילה.',
+        plan_locked: 'התוכנית נעולה ועדיין אי אפשר למשוך ממנה.',
+        source_not_accepted: 'התוכנית הזו לא מקבלת הפקדות מהמקור שנבחר.',
+        cap_exceeded: 'ההפקדה גדולה מהתקרה שמותרת בתוכנית.',
+        date_out_of_window: 'התאריך מחוץ לטווח המותר.',
+        negative_balance: 'הסכום גדול מהיתרה שבתוכנית.',
+        nothing_to_roll_over: 'אין מה להעביר מהתוכנית הזו.',
+        not_reversible: 'אי אפשר לבטל את הפעולה הזו.',
+        already_reversed: 'הפעולה הזו כבר בוטלה.',
+        plan_type_not_offered: 'סוג התוכנית הזה כבר לא מוצע.',
+        feature_disabled: 'התכונה הזו כבויה כרגע.',
+        award_not_waiting: 'הפרס הזה כבר לא ממתין להחלטה.',
+        already_awarded: 'הפרס הזה כבר ניתן.',
+        streak_amount_too_low: 'הסכום צריך להיות גבוה מהחיסכון החודשי המינימלי של כל הילדים שהכלל חל עליהם.',
+        idempotency_key_reused: 'הבקשה הזו כבר נשלחה עם פרטים אחרים. כדאי לרענן ולנסות שוב.',
+        request_in_progress: 'הבקשה עדיין בטיפול. כדאי להמתין רגע ולבדוק שוב.',
+        request_not_pending: 'הבקשה להפקדה כבר לא ממתינה. כדאי לרענן ולבדוק מה קרה איתה.',
+        request_exceeds_cap: 'הסכום גדול ממה שאפשר לבקש עכשיו בתוכנית הזו. אפשר לבקש סכום קטן יותר.',
+        internal: 'משהו השתבש אצלנו. כדאי לנסות שוב בעוד רגע.',
+        network: 'אין תשובה מהשרת. כדאי לבדוק את החיבור ולנסות שוב.',
+        unknown: 'משהו השתבש. כדאי לנסות שוב.',
+        status_4xx: 'הבקשה לא התקבלה. כדאי לבדוק ולנסות שוב.',
+        status_5xx: 'השרת נתקל בבעיה. כדאי לנסות שוב בעוד רגע.',
+        rule_min_length: 'לפחות {count} תווים',
+        rule_lower: 'לפחות אות קטנה אחת באנגלית (a–z). אותיות בעברית לא נחשבות לכלל הזה.',
+        rule_upper: 'לפחות אות גדולה אחת באנגלית (A–Z). לאותיות בעברית אין גדולות וקטנות, ולכן הן לא נחשבות.',
+        rule_digit: 'לפחות ספרה אחת',
+        rule_symbol: 'לפחות סימן אחד, כמו ! או ?',
+        rule_contains_username: 'הסיסמה לא יכולה לכלול את שם המשתמש',
+      },
+      en: {
+        invalid_input: 'Some of the details are not valid. Please check and try again.',
+        invalid_credentials: 'The username or password is wrong.',
+        account_locked: 'This account is locked for a while after too many failed attempts. Try again later.',
+        password_change_required: 'You need to change your password before you continue.',
+        password_policy_failed: 'That password does not meet the password rules.',
+        password_unchanged: 'The new password is the same as the current one. Choose a different one.',
+        unauthenticated: 'Your sign-in has ended. Please sign in again.',
+        forbidden: 'You are not allowed to do that.',
+        not_found: 'We could not find what you were looking for.',
+        conflict: 'Something changed in the meantime. Refresh and try again.',
+        username_taken: 'That username is already taken.',
+        cannot_deactivate_self: 'You cannot deactivate the account you are signed in with.',
+        last_parent: 'At least one active parent must remain.',
+        plan_not_active: 'This plan is no longer active.',
+        plan_locked: 'This plan is locked, so money cannot be taken out yet.',
+        source_not_accepted: 'This plan does not accept deposits from the chosen source.',
+        cap_exceeded: 'The deposit is more than this plan allows.',
+        date_out_of_window: 'The date is outside the allowed range.',
+        negative_balance: 'The amount is more than the balance in the plan.',
+        nothing_to_roll_over: 'There is nothing to move out of this plan.',
+        not_reversible: 'This action cannot be reversed.',
+        already_reversed: 'This action has already been reversed.',
+        plan_type_not_offered: 'This plan type is no longer offered.',
+        feature_disabled: 'This feature is switched off right now.',
+        award_not_waiting: 'This award is no longer waiting for a decision.',
+        already_awarded: 'This reward has already been given.',
+        streak_amount_too_low:
+          'The amount must be higher than the monthly minimum saving of every kid the rule applies to.',
+        idempotency_key_reused: 'This request was already sent with different details. Refresh and try again.',
+        request_in_progress: 'This request is still being processed. Wait a moment and check again.',
+        request_not_pending: 'This deposit request is no longer waiting. Refresh to see what happened to it.',
+        request_exceeds_cap: 'That is more than can be asked for in this plan right now. Try a smaller amount.',
+        internal: 'Something went wrong on our side. Please try again in a moment.',
+        network: 'There was no answer from the server. Check your connection and try again.',
+        unknown: 'Something went wrong. Please try again.',
+        status_4xx: 'The request was not accepted. Please check and try again.',
+        status_5xx: 'The server ran into a problem. Please try again in a moment.',
+        rule_min_length: 'At least {count} characters',
+        rule_lower: 'At least one lowercase English letter (a–z). Hebrew letters do not count for this rule.',
+        rule_upper:
+          'At least one uppercase English letter (A–Z). Hebrew has no capitals, so Hebrew letters do not count.',
+        rule_digit: 'At least one digit',
+        rule_symbol: 'At least one symbol, such as ! or ?',
+        rule_contains_username: 'The password cannot contain the username',
+      },
+    }),
     terms: FB.messages({
       he: {
+        label_accepts_pocket_money: 'מקבלת דמי כיס',
+        label_accepts_external: 'מקבלת כסף ממקורות אחרים',
+        label_accepts_rollover: 'מקבלת העברה מתוכנית אחרת',
+        label_bonus_rate_bp: 'ריבית בתקופת הבונוס (בשנה)',
+        label_bonus_months: 'חודשי בונוס',
+        label_base_rate_bp: 'ריבית רגילה (בשנה)',
+        label_term_months: 'משך התוכנית (בחודשים)',
         label_monthly_cap_agorot: 'תקרת הפקדה חודשית',
         label_total_cap_agorot: 'תקרת הפקדה כוללת',
         label_withdrawal_rule: 'משיכה לפני הזמן',
+        label_penalty_months: 'חודשי ריבית שנלקחים כקנס',
+        label_tax_rate_bp: 'מס על הרווח',
+        label_is_goal: 'תוכנית עם מטרה',
+        hint_accepts_pocket_money: 'אפשר להפקיד בה מדמי הכיס.',
+        hint_accepts_external: 'אפשר להפקיד בה כסף שהגיע ממקור אחר, כמו מתנה.',
+        hint_accepts_rollover: 'אפשר להעביר אליה כסף מתוכנית שהסתיימה.',
+        hint_bonus_rate_bp: 'הריבית השנתית בחודשים הראשונים של התוכנית.',
+        hint_bonus_months: 'כמה חודשים הריבית המוגדלת נמשכת.',
+        hint_base_rate_bp: 'הריבית השנתית אחרי שתקופת הבונוס נגמרת.',
+        hint_term_months: 'אחרי כמה זמן התוכנית מסתיימת.',
+        hint_monthly_cap_agorot: 'הסכום המרבי שאפשר להפקיד בכל חודש.',
+        hint_total_cap_agorot: 'הסכום המרבי שאפשר להפקיד בתוכנית בסך הכול.',
+        hint_withdrawal_rule: 'מה קורה אם רוצים להוציא כסף לפני שהתוכנית נגמרת.',
+        hint_penalty_months: 'כמה חודשי ריבית אחרונים מפסידים במשיכה מוקדמת.',
+        hint_tax_rate_bp: 'החלק מהרווח שנגבה כמס כשמוציאים כסף.',
+        hint_is_goal: 'תוכנית שחוסכים בה למטרה מסוימת, עם סכום יעד.',
+        rule_locked: 'נעולה',
+        rule_penalty: 'עם קנס',
+        rule_free: 'חופשית',
         sentence_rule_locked: 'אי אפשר למשוך כסף עד שהתוכנית מסתיימת.',
         sentence_rule_penalty: 'אפשר למשוך כסף לפני הזמן, אבל משלמים קנס.',
         sentence_rule_free: 'אפשר למשוך כסף בכל רגע.',
+        sentence_bonus: {
+          one: '{rate} בשנה לאורך החודש הראשון, ואחר כך {base} בשנה',
+          two: '{rate} בשנה לאורך החודשיים הראשונים, ואחר כך {base} בשנה',
+          other: '{rate} בשנה לאורך {count} החודשים הראשונים, ואחר כך {base} בשנה',
+        },
         sentence_flat_rate: '{rate} בשנה',
         sentence_locked_until: 'נעולה עד {date}',
         sentence_penalty: {
@@ -268,12 +396,42 @@
         sentence_no_tax: 'בלי מס',
       },
       en: {
+        label_accepts_pocket_money: 'Accepts pocket money',
+        label_accepts_external: 'Accepts money from other sources',
+        label_accepts_rollover: 'Accepts a move from another plan',
+        label_bonus_rate_bp: 'Bonus rate (per year)',
+        label_bonus_months: 'Bonus months',
+        label_base_rate_bp: 'Regular rate (per year)',
+        label_term_months: 'Plan length (months)',
         label_monthly_cap_agorot: 'Monthly deposit limit',
         label_total_cap_agorot: 'Total deposit limit',
         label_withdrawal_rule: 'Taking money out early',
+        label_penalty_months: 'Months of interest lost as a penalty',
+        label_tax_rate_bp: 'Tax on profit',
+        label_is_goal: 'Goal plan',
+        hint_accepts_pocket_money: 'Money can be deposited here from pocket money.',
+        hint_accepts_external: 'Money from another source, such as a gift, can be deposited here.',
+        hint_accepts_rollover: 'Money from a plan that has ended can be moved here.',
+        hint_bonus_rate_bp: 'The yearly rate during the first months of the plan.',
+        hint_bonus_months: 'How long the higher rate lasts.',
+        hint_base_rate_bp: 'The yearly rate once the bonus period is over.',
+        hint_term_months: 'How long until the plan ends.',
+        hint_monthly_cap_agorot: 'The most that can be deposited each month.',
+        hint_total_cap_agorot: 'The most that can be deposited in total.',
+        hint_withdrawal_rule: 'What happens if money is taken out before the plan ends.',
+        hint_penalty_months: 'How many of the latest months of interest are lost when leaving early.',
+        hint_tax_rate_bp: 'The share of the profit taken as tax when money is paid out.',
+        hint_is_goal: 'A plan for saving towards something specific, with a target amount.',
+        rule_locked: 'Locked',
+        rule_penalty: 'With a penalty',
+        rule_free: 'Free',
         sentence_rule_locked: 'Money cannot be taken out until the plan ends.',
         sentence_rule_penalty: 'Money can be taken out early, but a penalty applies.',
         sentence_rule_free: 'Money can be taken out at any time.',
+        sentence_bonus: {
+          one: '{rate} a year for the first month, then {base} a year',
+          other: '{rate} a year for the first {count} months, then {base} a year',
+        },
         sentence_flat_rate: '{rate} a year',
         sentence_locked_until: 'Locked until {date}',
         sentence_penalty: {
@@ -489,6 +647,7 @@
     info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.1',
     check: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6',
     error: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v6M12 16.5h.1',
+    ring: 'M12 5.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z',
     tick: 'M5 12l5 5 9-10',
     close: 'M6 6l12 12M18 6L6 18',
     back: 'M15 5l-7 7 7 7',
@@ -562,8 +721,9 @@
   /** Text a person typed: plan names, notes, display names. */
   ui.userText = (text) => html`<bdi dir="auto">${text}</bdi>`;
 
-  ui.tag = ({ label, tone, icon }) =>
-    html`<span class="${cx('tag', tone && tone !== 'neutral' ? `tag--${tone}` : '')}">${icon ? ui.icon(icon) : ''}${label}</span>`;
+  /** A short status word. Tags stay on one line; wrap: true is for a tag whose text is user-length (a name). A sentence is a notice, not a tag. */
+  ui.tag = ({ label, tone, icon, wrap }) =>
+    html`<span class="${cx('tag', tone && tone !== 'neutral' ? `tag--${tone}` : '', wrap ? 'tag--wrap' : '')}">${icon ? ui.icon(icon) : ''}${label}</span>`;
 
   function buttonClass(opts) {
     return cx(
@@ -645,6 +805,26 @@
 
   ui.field = ({ label, hint, error, control, id }) =>
     html`<div class="${cx('field', error ? 'field--invalid' : '')}"><label class="label"${attrs({ for: id })}>${label}</label>${control}${hint ? html`<span class="hint">${hint}</span>` : ''}${error ? html`<span class="error">${ui.icon('error')}${error}</span>` : ''}</div>`;
+  /** Show or clear the error line under a field without re-rendering, so typing keeps its focus. */
+  FB.fieldError = (input, message) => {
+    const field = input && input.closest('.field');
+    if (!field) return;
+    const text = message ? toHtml(message) : '';
+    field.classList.toggle('field--invalid', Boolean(text));
+    if (text) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+    let line = field.querySelector(':scope > .error');
+    if (!text) {
+      if (line) line.remove();
+      return;
+    }
+    if (!line) {
+      line = document.createElement('span');
+      line.className = 'error';
+      field.appendChild(line);
+    }
+    line.innerHTML = toHtml(html`${ui.icon('error')}${message}`);
+  };
   const inputAttrs = (opts, extra) =>
     attrs({
       id: opts.id,
@@ -656,25 +836,135 @@
       'aria-label': opts.ariaLabel,
       'aria-invalid': opts.invalid ? 'true' : undefined,
       'data-input': opts.action,
+      'data-arg': opts.arg,
+      'aria-describedby': opts.describedBy,
       ...extra,
     });
-  ui.textInput = (opts) => html`<input${inputAttrs(opts, { type: opts.type || 'text', class: cx('input', opts.cls), autocomplete: opts.autocomplete })}>`;
+  ui.textInput = (opts) => html`<input${inputAttrs(opts, { type: opts.type || 'text', inputmode: opts.inputMode, dir: opts.dir, class: cx('input', opts.cls), autocomplete: opts.autocomplete })}>`;
+  /** A password box with Show / Hide inside its end edge. The runtime wires the button. */
+  ui.passwordInput = (opts) =>
+    html`<div class="password">${ui.textInput({ ...opts, type: 'password', autocomplete: opts.autocomplete || 'off' })}<button${attrs({ type: 'button', class: 'password-toggle', 'data-password-toggle': '', disabled: opts.disabled })}>${FB.cat.common('show_password')}</button></div>`;
   /** Amounts are typed left to right in both languages. */
   ui.moneyInput = (opts) => html`<input${inputAttrs(opts, { type: 'text', inputmode: 'decimal', dir: 'ltr', class: cx('input input--money', opts.cls) })}>`;
   ui.numberInput = (opts) => html`<input${inputAttrs(opts, { type: 'number', inputmode: 'numeric', dir: 'ltr', min: opts.min, max: opts.max, step: opts.step, class: cx('input input--number', opts.cls) })}>`;
   ui.dateInput = (opts) => html`<input${inputAttrs(opts, { type: 'date', min: opts.min, max: opts.max, class: 'input' })}>`;
+  /**
+   * A text area. counter: { max, from? } shows "n / max" under it once the text is longer than `from`
+   * characters (default 0); the runtime keeps the count live and marks it when it passes the maximum.
+   */
   ui.textArea = (opts) => {
-    const { value, ...rest } = opts;
-    return html`<textarea${inputAttrs(rest, { class: 'textarea', rows: opts.rows || 3 })}>${value || ''}</textarea>`;
+    const { value, counter, ...rest } = opts;
+    const text = value || '';
+    const area = html`<textarea${inputAttrs(rest, { class: 'textarea', rows: opts.rows || 3, 'data-counter-max': counter ? counter.max : undefined, 'data-counter-from': counter && counter.from ? counter.from : undefined })}>${text}</textarea>`;
+    if (!counter) return area;
+    const length = [...text].length;
+    return html`${area}<span${attrs({ class: cx('counter', length > counter.max ? 'counter--over' : ''), hidden: length <= (counter.from || 0) && length <= counter.max ? true : undefined })}><bdi dir="ltr">${length} / ${counter.max}</bdi></span>`;
   };
   ui.select = (opts) =>
     html`<select${inputAttrs({ ...opts, value: undefined }, { class: 'select' })}>${opts.options.map((option) => html`<option${attrs({ value: option.value, selected: option.value === opts.value })}>${option.label}</option>`)}</select>`;
+  const choiceBody = (option) =>
+    html`<span class="choice-body"><span class="choice-label">${option.label}</span>${option.description || option.detailId ? html`<span class="choice-desc"${attrs({ id: option.detailId })}>${option.description || ''}</span>` : ''}</span>`;
+  const choice = (type, opts, option) =>
+    html`<label class="${cx('choice', option.disabled || opts.disabled ? 'choice--disabled' : '')}"><input${attrs({
+      type,
+      name: option.name || opts.name,
+      value: option.value,
+      checked: type === 'radio' ? option.value === opts.value : Boolean(option.checked),
+      disabled: option.disabled || opts.disabled,
+      'data-input': opts.action,
+    })}>${choiceBody(option)}</label>`;
+  /**
+   * Radio or checkbox options, each a 44 px row with its own edge. An option may carry a description (the
+   * "choice card"); detailId gives that line an id so a live preview can fill it. layout: 'row' puts the
+   * options side by side from 720 px. disabled works on the group or on one option; error shows under the group.
+   */
   const choices = (type) => (opts) =>
-    html`<fieldset class="field"><legend>${opts.legend}</legend><div class="choices">${opts.options.map((option) => html`<label class="choice"><input${attrs({ type, name: opts.name, value: option.value, checked: type === 'radio' ? option.value === opts.value : Boolean(option.checked), 'data-input': opts.action })}><span>${option.label}</span></label>`)}</div>${opts.hint ? html`<span class="hint">${opts.hint}</span>` : ''}</fieldset>`;
+    html`<fieldset${attrs({ class: cx('field', opts.error ? 'field--invalid' : ''), id: opts.id, hidden: opts.hidden })}><legend>${opts.legend}</legend><div class="${cx('choices', opts.layout === 'row' ? 'choices--row' : '')}">${opts.options.map((option) => choice(type, opts, option))}</div>${opts.hint ? html`<span class="hint">${opts.hint}</span>` : ''}${opts.error ? html`<span class="error" role="alert">${ui.icon('error')}${opts.error}</span>` : ''}</fieldset>`;
   ui.radioGroup = choices('radio');
   ui.checkboxGroup = choices('checkbox');
-  ui.checkbox = ({ label, name, checked, action }) =>
-    html`<label class="choice"><input${attrs({ type: 'checkbox', name, checked, 'data-input': action })}><span>${label}</span></label>`;
+  /** One checkbox on its own; `description` adds a second line, `disabled` greys it. */
+  ui.checkbox = ({ label, description, name, value, checked, action, disabled }) => choice('checkbox', { action }, { label, description, name, value, checked, disabled });
+  /**
+   * An on/off switch with its name and note at the start and the state in words at the end.
+   * stateText overrides the On / Off word (for "Off for the whole bank"); the runtime does not change the word,
+   * so a screen that toggles without re-rendering sets [data-state] itself.
+   */
+  ui.switch = ({ id, name, label, note, checked, disabled, action, stateText, kept }) =>
+    html`<div class="switch-row"><div class="item-body"><strong id="${id}-name">${label}</strong>${note ? html`<span id="${id}-note" class="small muted">${note}</span>` : ''}</div>
+      <label class="${cx('switch', disabled ? 'switch--disabled' : '')}"><input${attrs({ type: 'checkbox', role: 'switch', id, name, checked, disabled, 'data-kept': kept, 'aria-labelledby': `${id}-name`, 'aria-describedby': note ? `${id}-note` : undefined, 'data-input': action })}><span class="switch-track" aria-hidden="true"></span><span class="switch-state" data-state>${stateText}</span></label></div>`;
+  /** Two or three choices as joined buttons, one pressed (the language switch). The action reads data-arg. */
+  ui.segmented = ({ label, value, options, action, disabled }) =>
+    html`<div class="segmented" role="group" aria-label="${label}">${options.map((option) => html`<button${attrs({ type: 'button', class: 'segment', 'aria-pressed': String(option.value === value), 'data-action': action, 'data-arg': option.value, disabled, lang: option.lang })}>${option.label}</button>`)}</div>`;
+  /** The language switch of the app. It changes the mockup's language and keeps the viewer's toggle in step. */
+  ui.languageSwitch = () =>
+    ui.segmented({
+      label: FB.cat.common('language'),
+      value: FB.lang,
+      action: 'fb:language',
+      options: [
+        { value: 'he', label: FB.cat.common('language_he'), lang: 'he' },
+        { value: 'en', label: FB.cat.common('language_en'), lang: 'en' },
+      ],
+    });
+  /** A grid of icons to pick one from: each tile is a radio with the icon and its name under it. */
+  ui.iconPicker = ({ legend, name, value, options, action }) =>
+    html`<fieldset class="field"><legend>${legend}</legend><div class="icon-grid">${options.map((option) => html`<label class="icon-choice"><input${attrs({ type: 'radio', name, value: option.value, checked: option.value === value, 'data-input': action })}>${ui.icon(option.icon || option.value)}<span>${option.label}</span></label>`)}</div></fieldset>`;
+  /** Tags side by side that wrap as a group. */
+  ui.tags = (tags) => html`<span class="tag-row">${tags}</span>`;
+  /** Fields side by side: two columns from 720 px, one below. */
+  ui.fieldGrid = (fields) => html`<div class="field-grid">${fields}</div>`;
+
+  // ---- password rules (features/change-password/rules.ts)
+  FB.password = {
+    /** The rules that apply under a policy, in the order they are shown. */
+    rules(policy) {
+      const rules = ['min_length'];
+      if (policy.require_lower) rules.push('lower');
+      if (policy.require_upper) rules.push('upper');
+      if (policy.require_digit) rules.push('digit');
+      if (policy.require_symbol) rules.push('symbol');
+      if (!policy.allow_username) rules.push('contains_username');
+      return rules;
+    },
+    isMet(rule, password, policy, username) {
+      switch (rule) {
+        case 'min_length':
+          return [...password].length >= policy.min_length;
+        case 'lower':
+          return /[a-z]/.test(password);
+        case 'upper':
+          return /[A-Z]/.test(password);
+        case 'digit':
+          return /\d/.test(password);
+        case 'symbol':
+          return /[\p{P}\p{S}]/u.test(password);
+        default:
+          return !username || !password.toLowerCase().includes(username.toLowerCase());
+      }
+    },
+    text: (rule, policy) => FB.cat.errors(`rule_${rule}`, rule === 'min_length' ? { count: policy.min_length } : undefined),
+  };
+  /**
+   * The password rules of a policy, one line each with an icon and words.
+   * With `password` (a string, may be empty) each rule ticks as it is met: check = met, ring = not yet.
+   * Without it the list only states the rules. `failed` (rule names the server refused) marks those lines
+   * with a cross. metLabel / unmetLabel are the screen's own "met" / "not met" words, read by screen readers;
+   * showWord: true also shows the "not met" word beside a refused rule. title puts the list in a quiet box
+   * under that title (dialogs and settings cards).
+   */
+  ui.passwordRules = ({ policy, password, username, failed, metLabel, unmetLabel, showWord, label, title, id }) => {
+    const refused = failed || [];
+    const live = typeof password === 'string';
+    const list = html`<ul${attrs({ class: 'rules', id: title ? undefined : id, 'aria-label': label || title })}>${FB.password.rules(policy).map((rule) => {
+      const bad = refused.includes(rule);
+      const met = live && !bad && FB.password.isMet(rule, password, policy, username || '');
+      const kind = bad ? 'failed' : met ? 'met' : live ? 'unmet' : 'plain';
+      const icon = bad ? 'close' : met ? 'check' : 'ring';
+      const word = bad ? unmetLabel : live ? (met ? metLabel : unmetLabel) : '';
+      return html`<li class="rule rule--${kind}">${ui.icon(icon)}<span>${FB.password.text(rule, policy)}${word ? html` <span class="${bad && showWord ? 'rule-word' : 'sr-only'}">${word}</span>` : ''}</span></li>`;
+    })}</ul>`;
+    return title ? html`<div${attrs({ class: 'rules-box', id })}><p class="label">${title}</p>${list}</div>` : list;
+  };
 
   const NOTICE_ICON = { info: 'info', success: 'check', warning: 'warning', error: 'error' };
   ui.notice = ({ tone, title, body, cls }) => {
@@ -693,13 +983,22 @@
       ${footer ? html`<div class="dialog-foot">${footer}</div>` : ''}
     </dialog>`;
 
-  /** Tabs. An item with `to` is a link (the tab lives in the URL); otherwise give `action` and read data-arg. */
-  ui.tabs = ({ label, items, current, action }) =>
-    html`<div class="tabs" role="tablist" aria-label="${label}">${items.map((item) =>
+  /**
+   * Tabs. An item with `to` is a link (the tab lives in the URL); otherwise give `action` and read data-arg.
+   * collapse: true shows a select instead below 720 px (for five or more tabs): give each item `text`, the
+   * plain option label, when its label holds markup. Both are rendered; CSS shows one.
+   */
+  ui.tabs = ({ label, items, current, action, collapse }) => {
+    const bar = html`<div class="${cx('tabs', collapse ? 'tabs--collapse' : '')}" role="tablist" aria-label="${label}">${items.map((item) =>
       item.to
         ? html`<a class="tab" role="tab" href="${href(item.to)}" aria-selected="${item.id === current}">${item.label}</a>`
         : html`<button type="button" class="tab" role="tab" aria-selected="${item.id === current}" data-action="${action}" data-arg="${item.id}">${item.label}</button>`,
     )}</div>`;
+    if (!collapse) return bar;
+    const selectId = nextId('tabs');
+    const options = items.map((item) => html`<option${attrs({ value: item.id, selected: item.id === current, 'data-to': item.to })}>${item.text || item.label}</option>`);
+    return html`${bar}<div class="field tabs-select"><label class="label" for="${selectId}">${label}</label><select${attrs({ class: 'select', id: selectId, 'data-tab-select': '', 'data-input': action })}>${options}</select></div>`;
+  };
 
   /** A progress bar. goal: true is the amber of a savings goal; done: true turns it green. */
   ui.progress = ({ label, value, max, done, goal }) => {
@@ -723,9 +1022,12 @@
     return html`<ol class="marks">${marks}</ol>`;
   };
 
-  /** Label and value pairs. An item with total: true is the bold line under a rule. */
-  ui.defList = ({ items, cls }) =>
-    html`<dl class="${cx('dl', cls)}">${items.map((item) => html`<div class="${cx('dl-row', item.total ? 'dl-row--total' : '')}"><dt><span>${item.term}${item.hint ? html`<span class="dl-hint">${item.hint}</span>` : ''}</span></dt><dd>${item.description}</dd></div>`)}</dl>`;
+  /**
+   * Label and value pairs as ledger lines. An item with total: true is the bold line under a rule.
+   * plain: true is for facts that hold words (a note, a name): no leader, the value wraps beside its label.
+   */
+  ui.defList = ({ items, cls, plain }) =>
+    html`<dl class="${cx('dl', plain ? 'dl--plain' : '', cls)}">${items.map((item) => html`<div class="${cx('dl-row', item.total ? 'dl-row--total' : '')}"><dt><span>${item.term}${item.hint ? html`<span class="dl-hint">${item.hint}</span>` : ''}</span></dt><dd>${item.description}</dd></div>`)}</dl>`;
 
   /**
    * A table from 720 px up and a list of cards below, with every column's data in both.
@@ -750,10 +1052,14 @@
     return html`${table}${list}`;
   };
 
+  /** An empty screen or list: the dashed box with an icon. Inside a card that has its own heading use ui.emptyNote. */
   ui.emptyState = ({ title, body, action, icon }) =>
-    html`<div class="empty">${ui.icon(icon || 'inbox')}<h2>${title}</h2>${body ? html`<p class="secondary">${body}</p>` : ''}${action || ''}</div>`;
-  ui.errorState = ({ title, detail }) =>
-    html`<div class="error-state" role="alert">${ui.icon('error')}<h2>${title}</h2>${detail ? html`<p class="secondary">${detail}</p>` : ''}${ui.button({ label: FB.cat.common('retry'), variant: 'secondary', action: 'fb:retry' })}</div>`;
+    html`<div class="empty">${ui.icon(icon || 'inbox')}${title ? html`<h2>${title}</h2>` : ''}${body ? html`<p class="secondary">${body}</p>` : ''}${action || ''}</div>`;
+  /** Nothing here yet, inside a card or section: a line or two of words, no box and no icon. */
+  ui.emptyNote = ({ title, body }) => html`<div class="empty-note">${title ? html`<h3>${title}</h3>` : ''}${body ? html`<p>${body}</p>` : ''}</div>`;
+  /** A load error. Try again returns to the default state; retry: false leaves the button out (nothing to retry). */
+  ui.errorState = ({ title, detail, retry }) =>
+    html`<div class="error-state" role="alert">${ui.icon('error')}<h2>${title}</h2>${detail ? html`<p class="secondary">${detail}</p>` : ''}${retry === false ? '' : ui.button({ label: FB.cat.common('retry'), variant: 'secondary', action: 'fb:retry' })}</div>`;
   ui.loadingState = ({ label } = {}) =>
     html`<div class="loading" role="status"><span class="spinner" aria-hidden="true"></span><span>${label || FB.cat.common('loading')}</span></div>`;
 
@@ -1138,7 +1444,8 @@
   function hydrate(root) {
     root.querySelectorAll('[data-chart]').forEach(drawChart);
     root.querySelectorAll('dialog[data-open]').forEach((dialog) => {
-      if (!dialog.open) dialog.showModal();
+      // A dialog a state opened stays closed once the person closed it, until the state or the screen changes.
+      if (!dialog.open && !current.dismissed.includes(dialog.id)) dialog.showModal();
     });
   }
 
@@ -1168,12 +1475,23 @@
     if (!flashPending) flash = null;
     flashPending = false;
     sheetOpen = false;
-    current = { screen, path, query, params, full, state, local: sameScreen && current.path === path ? current.local : {} };
+    current = { screen, path, query, params, full, state, local: sameScreen && current.path === path ? current.local : {}, dismissed: [] };
     render(false);
     window.scrollTo(0, 0);
   }
 
   /** Tell the viewer (index.html) where the app is, so its pickers and URL stay in step. */
+  /** Every screen as the viewer lists it: one entry per sample path, with the screen's states. */
+  FB.screenList = () =>
+    screens.flatMap((screen) =>
+      (screen.entries || [{ path: samplePath(screen), label: screen.title }]).map((entry) => ({
+        id: screen.id,
+        group: entry.group || (screen.role === 'kid' || screen.role === 'parent' ? screen.role : 'auth'),
+        path: entry.path,
+        label: entry.label || screen.title,
+        states: screen.states.map((state) => state.id),
+      })),
+    );
   function announce() {
     if (window.parent === window) return;
     window.parent.postMessage(
@@ -1183,14 +1501,7 @@
         path: current.full,
         state: current.state,
         states: current.screen.states.map((state) => ({ id: state.id, label: state.label })),
-        screens: screens.flatMap((screen) =>
-          (screen.entries || [{ path: samplePath(screen), label: screen.title }]).map((entry) => ({
-            id: screen.id,
-            group: entry.group || (screen.role === 'kid' || screen.role === 'parent' ? screen.role : 'auth'),
-            path: entry.path,
-            label: entry.label || screen.title,
-          })),
-        ),
+        screens: FB.screenList(),
       },
       '*',
     );
@@ -1200,6 +1511,7 @@
     if (!current || !current.screen.states.some((entry) => entry.id === state)) return;
     current.state = state;
     current.local = {};
+    current.dismissed = [];
     flash = null;
     render(false);
   }
@@ -1209,8 +1521,20 @@
     return event.target instanceof Element ? event.target.closest(selector) : null;
   }
 
+  /** Switch the mockup's language: through the viewer when it is there (so its toggle follows), else by reloading. */
+  FB.setLanguage = (lang) => {
+    if (lang === FB.lang) return;
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'fb:language', lang }, '*');
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('lang', lang);
+    window.location.href = url.toString();
+  };
   function runAction(name, element, event) {
     if (name === 'fb:retry') return setState('default');
+    if (name === 'fb:language') return FB.setLanguage(element.getAttribute('data-arg'));
     const action = current.screen.actions[name];
     if (!action) return console.warn(`No action "${name}" on screen ${current.screen.id}`);
     return action(makeContext(), element, event);
@@ -1237,6 +1561,14 @@
       render(true);
     }
 
+    const toggle = closest(event, '[data-password-toggle]');
+    if (toggle) {
+      const input = toggle.parentElement.querySelector('input');
+      const showing = input.type === 'text';
+      input.type = showing ? 'password' : 'text';
+      toggle.textContent = FB.cat.common(showing ? 'show_password' : 'hide_password').s;
+      return undefined;
+    }
     const closer = closest(event, '[data-close-dialog]');
     if (closer) {
       const dialog = closer.closest('dialog');
@@ -1268,11 +1600,37 @@
   });
 
   const onInput = (event) => {
+    const counted = closest(event, '[data-counter-max]');
+    if (counted) {
+      const counter = counted.parentElement.querySelector(':scope > .counter');
+      const max = Number(counted.getAttribute('data-counter-max'));
+      const length = [...counted.value].length;
+      if (counter) {
+        counter.hidden = length <= Number(counted.getAttribute('data-counter-from') || 0) && length <= max;
+        counter.classList.toggle('counter--over', length > max);
+        counter.firstElementChild.textContent = `${length} / ${max}`;
+      }
+    }
+    const tabSelect = closest(event, '[data-tab-select]');
+    if (tabSelect) {
+      const to = tabSelect.selectedOptions[0].getAttribute('data-to');
+      if (to) return navigate(to);
+    }
     const input = closest(event, '[data-input]');
     if (input) runAction(input.getAttribute('data-input'), input, event);
+    return undefined;
   };
   document.addEventListener('input', onInput);
 
+  document.addEventListener(
+    'close',
+    (event) => {
+      const dialog = event.target;
+      // Only a dialog that a viewer state opened: without this, the next re-render would open it again.
+      if (current && current.state !== 'default' && dialog.tagName === 'DIALOG' && dialog.hasAttribute('data-open') && dialog.id && !current.dismissed.includes(dialog.id)) current.dismissed.push(dialog.id);
+    },
+    true,
+  );
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && sheetOpen) {
       sheetOpen = false;

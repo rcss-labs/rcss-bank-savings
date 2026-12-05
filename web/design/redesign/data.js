@@ -13,7 +13,14 @@
     { id: 2, role: 'parent', username: 'dana', display_name: 'Dana' },
     { id: 3, role: 'kid', username: 'noa', display_name: 'נועה' },
     { id: 4, role: 'kid', username: 'omer', display_name: 'עומר' },
+    // The one deactivated account of the family: every screen that shows an inactive kid shows her.
+    { id: 5, role: 'kid', username: 'yael', display_name: 'יעל', active: false },
   ];
+  // The password policies as the bank ships them (the defaults of the API).
+  const policies = {
+    parent: { min_length: 12, require_lower: true, require_upper: true, require_digit: true, require_symbol: true, allow_username: false, expiry_days: 0, max_failed_attempts: 5, lock_minutes: 5 },
+    kid: { min_length: 8, require_lower: true, require_upper: false, require_digit: true, require_symbol: false, allow_username: false, expiry_days: 0, max_failed_attempts: 5, lock_minutes: 5 },
+  };
 
   // The 70-character name shows how a long name wraps in headings, cards, tables and lists.
   const LONG_NAME = "Omer's summer camp fund for the robotics week in Haifa and pocket money";
@@ -238,6 +245,7 @@
     earliestDepositDate: '2026-11-01',
     me: { kid: users[3], parent: users[0] },
     users,
+    policies,
     plans,
     requests,
     rewards,
@@ -247,7 +255,9 @@
     overview,
     addMonths,
     user: (id) => byId(users, id),
-    kids: () => users.filter((user) => user.role === 'kid'),
+    /** The active kids; allKids() adds the deactivated one. */
+    kids: () => users.filter((user) => user.role === 'kid' && user.active !== false),
+    allKids: () => users.filter((user) => user.role === 'kid'),
     plan: (id) => byId(plans, id),
     plansOf: (kidId) => plans.filter((plan) => plan.kid_id === Number(kidId)),
     summary: (planId) => (summaries[planId] ? { ...summaries[planId], today: TODAY, earliest_deposit_date: '2026-11-01' } : undefined),

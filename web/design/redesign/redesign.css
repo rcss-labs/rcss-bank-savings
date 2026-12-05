@@ -212,7 +212,6 @@ html[dir="rtl"] .icon-flip { transform: scaleX(-1); }
   flex-direction: column;
   gap: var(--space-6);
   padding: var(--space-5) var(--space-3);
-  border-inline-end: 1px solid var(--color-hairline);
   position: sticky;
   inset-block-start: 0;
   block-size: 100vh;
@@ -322,6 +321,8 @@ html[dir="rtl"] .icon-flip { transform: scaleX(-1); }
 }
 @media (min-width: 1024px) {
   .sidebar { display: flex; }
+  /* The divider belongs to the content column, so it runs the whole page however tall it is. */
+  .shell:not(.shell--bare) > .shell-body { border-inline-start: 1px solid var(--color-hairline); }
   .topbar, .bottom-bar { display: none; }
   .shell--bare .topbar { display: flex; }
   .main, .main--form { padding: var(--space-8); }
@@ -367,7 +368,7 @@ html[dir="rtl"] .icon-flip { transform: scaleX(-1); }
 .section { display: flex; flex-direction: column; gap: var(--space-3); min-inline-size: 0; margin-block-start: var(--space-4); }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--space-4); }
 /* Text links are inline (so a name inside keeps its spaces) and still 44 px tall. */
-.link { display: inline-block; padding-block: 0.625rem; overflow-wrap: anywhere; }
+.link { display: inline-block; min-inline-size: var(--target-min); padding-block: max(0.625rem, calc((var(--target-min) - 1lh) / 2)); overflow-wrap: anywhere; }
 
 /* Bento grid: one column on phones, six from 720 px, twelve from 1024 px. Rows stretch, so cards in a row share a height. */
 .bento { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bento-gap); }
@@ -451,6 +452,10 @@ a.card { color: inherit; text-decoration: none; transition: border-color var(--d
   white-space: nowrap;
 }
 .tag svg.icon { inline-size: 0.875rem; block-size: 0.875rem; }
+/* A tag is one short status word and stays on one line. .tag--wrap is for a tag that holds a name. */
+.tag--wrap { white-space: normal; overflow-wrap: anywhere; align-items: flex-start; }
+.tag--wrap svg.icon { margin-block-start: 3px; }
+.tag-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 .tag--accent { background: var(--color-accent-soft); color: var(--color-accent); }
 .tag--positive { background: var(--color-positive-soft); color: var(--color-positive); }
 .tag--negative { background: var(--color-negative-soft); color: var(--color-negative); }
@@ -495,11 +500,19 @@ a.card { color: inherit; text-decoration: none; transition: border-color var(--d
   .nav-link:hover { background: var(--color-raised); color: var(--color-text); }
   .nav-link[aria-current="page"]:hover { background: var(--color-surface); }
   .bottom-bar .nav-list .nav-link:hover { background: none; }
+  .segment:hover { background: var(--color-raised); }
+  .segment[aria-pressed="true"]:hover { background: var(--color-accent-hover); }
+  .segment:disabled:hover { background: none; }
+  .password-toggle:hover { text-decoration: underline; }
+  .choice:hover, .icon-choice:hover { border-color: var(--color-text); }
+  .choice--disabled:hover { border-color: var(--color-hairline); }
 }
 .action { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); }
 .action-reason { font-size: var(--text-xs); color: var(--color-muted); }
 .actions { display: flex; flex-direction: column; gap: var(--space-2); }
 .actions .btn { inline-size: 100%; }
+/* Buttons in table rows and row cards keep their label on one line. */
+.cell-actions .btn, .row-actions .btn, .item > .btn { white-space: nowrap; }
 
 /* ---------- Form controls ---------- */
 .form { display: flex; flex-direction: column; gap: var(--space-5); }
@@ -539,6 +552,79 @@ html[dir="ltr"] .input--money, html[dir="ltr"] .input--number { text-align: star
 }
 .choice input { inline-size: 1.25rem; block-size: 1.25rem; flex: none; accent-color: var(--color-accent); margin: 0; }
 .choice:has(input:checked) { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); }
+/* A choice with a description (the choice card): the label, then a quieter line under it. */
+.choice:has(.choice-desc) { align-items: flex-start; padding-block: var(--space-3); }
+.choice:has(.choice-desc) > input { margin-block-start: 2px; }
+.choice-body { display: flex; flex-direction: column; gap: var(--space-1); min-inline-size: 0; }
+.choice:has(.choice-desc) .choice-label { font-weight: var(--weight-medium); }
+.choice-desc { font-size: var(--text-sm); color: var(--color-secondary); }
+.choice-desc:empty { display: none; }
+.choice--disabled { background: var(--color-raised); color: var(--color-disabled); border-color: var(--color-hairline); cursor: not-allowed; }
+.choice--disabled .choice-desc { color: var(--color-disabled); }
+@media (min-width: 720px) {
+  .choices--row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
+
+/* Switch: a setting that is on or off at once, with the state in words beside the track. */
+.switch-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-block: var(--space-3); border-block-start: 1px solid var(--color-hairline); }
+.switch-row:first-child { border-block-start: 0; padding-block-start: 0; }
+.switch-row > .item-body { flex: 1 1 14rem; }
+.switch { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); min-inline-size: var(--target-min); cursor: pointer; }
+.switch input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.switch-track { position: relative; flex: none; inline-size: 2.75rem; block-size: 1.5rem; border-radius: 0.75rem; background: var(--color-surface); border: 1px solid var(--color-border-strong); transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease); }
+.switch-track::after { content: ""; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 1rem; block-size: 1rem; border-radius: 50%; background: var(--color-border-strong); transition: inset-inline-start var(--duration-fast) var(--ease), background-color var(--duration-fast) var(--ease); }
+.switch input:checked + .switch-track { background: var(--color-accent); border-color: var(--color-accent); }
+.switch input:checked + .switch-track::after { inset-inline-start: calc(100% - 1rem - 3px); background: var(--color-on-accent); }
+.switch input:focus-visible + .switch-track { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+.switch-state { min-inline-size: 2rem; font-size: var(--text-sm); color: var(--color-secondary); }
+.switch--disabled { cursor: not-allowed; }
+.switch--disabled .switch-track { background: var(--color-raised); border-color: var(--color-hairline); }
+.switch--disabled .switch-track::after { background: var(--color-disabled); }
+.switch--disabled .switch-state { color: var(--color-muted); }
+
+/* Segmented control: two or three joined buttons, one pressed. */
+.segmented { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); max-inline-size: 100%; }
+.segment { flex: 1 1 auto; min-block-size: calc(var(--target-min) - 8px); min-inline-size: 5rem; padding: var(--space-1) var(--space-4); border: 0; border-radius: 7px; background: none; color: var(--color-secondary); cursor: pointer; position: relative; transition: background-color var(--duration-fast) var(--ease); }
+/* The button is 36 px inside its frame; the hit area reaches the frame's 44 px. */
+.segment::after { content: ""; position: absolute; inset-inline: 0; inset-block: -4px; }
+.segment[aria-pressed="true"] { background: var(--color-accent); color: var(--color-on-accent); font-weight: var(--weight-medium); }
+.segment:disabled { color: var(--color-disabled); cursor: not-allowed; }
+
+/* Password box: Show / Hide sits inside the end edge of the input. */
+.password { position: relative; display: flex; align-items: center; }
+.password > .input { padding-inline-end: 6.5rem; }
+.password-toggle { position: absolute; inset-inline-end: 0; inset-block: 0; min-block-size: var(--target-min); min-inline-size: var(--target-min); padding-inline: var(--space-3); border: 0; border-radius: var(--radius-md); background: none; color: var(--color-accent); font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
+.password-toggle:disabled { color: var(--color-disabled); cursor: not-allowed; }
+
+/* Password rules: an icon and the rule in words. Check = met, ring = not yet, cross = refused. */
+.rules { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-sm); }
+.rule { display: flex; align-items: flex-start; gap: var(--space-2); }
+.rule > svg.icon { margin-block-start: 2px; color: var(--color-muted); }
+.rule--met > svg.icon { color: var(--color-positive); }
+.rule--failed { color: var(--color-negative); font-weight: var(--weight-medium); }
+.rule--failed > svg.icon { color: var(--color-negative); }
+.rule--plain > svg.icon { inline-size: 0.5rem; margin-inline: 0.3125rem; }
+.rule-word { white-space: nowrap; }
+.rules-box { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-radius: var(--radius-md); background: var(--color-raised); }
+.mark-key .mark-fill { block-size: 50%; }
+
+/* The n / max under a text area. */
+.counter { align-self: flex-end; font-size: var(--text-xs); color: var(--color-muted); }
+.counter--over { color: var(--color-negative); font-weight: var(--weight-medium); }
+
+/* Fields side by side: two columns from 720 px. */
+.field-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+@media (min-width: 720px) {
+  .field-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5) var(--space-6); }
+}
+
+/* Icon picker: a grid of tiles, one chosen. */
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-2); }
+.icon-choice { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); min-block-size: 4.5rem; padding: var(--space-2); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface); font-size: var(--text-xs); text-align: center; color: var(--color-secondary); cursor: pointer; }
+.icon-choice input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.icon-choice svg.icon { inline-size: 1.5rem; block-size: 1.5rem; }
+.icon-choice:has(input:checked) { border-color: var(--color-accent); box-shadow: inset 0 0 0 1px var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent); font-weight: var(--weight-medium); }
+.icon-choice:has(input:focus-visible) { outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 .range { inline-size: 100%; min-block-size: var(--target-min); accent-color: var(--color-accent); margin: 0; }
 .range-row { display: flex; align-items: center; gap: var(--space-3); }
 .range-ends { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--color-muted); }
@@ -596,6 +682,14 @@ html[dir="ltr"] .input--money, html[dir="ltr"] .input--number { text-align: star
   cursor: pointer;
   border-block-end: 2px solid transparent;
 }
+.tab .tag { margin-inline-start: var(--space-2); }
+/* Five or more tabs: a select below 720 px, the bar from 720 px. */
+.tabs--collapse { display: none; }
+.tabs-select { margin-block-end: var(--space-4); }
+@media (min-width: 720px) {
+  .tabs--collapse { display: flex; }
+  .tabs-select { display: none; }
+}
 .tab[aria-selected="true"] { color: var(--color-text); font-weight: var(--weight-medium); border-block-end-color: var(--color-accent); }
 
 /* ---------- Progress ---------- */
@@ -625,6 +719,10 @@ html[dir="ltr"] .input--money, html[dir="ltr"] .input--number { text-align: star
 .mark-fill { position: absolute; inset-inline: 0; inset-block-end: 0; background: var(--color-accent-soft); }
 .mark svg.icon { inline-size: 1rem; block-size: 1rem; position: relative; }
 
+/* The key that names each kind of month mark in words. */
+.mark-key { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); font-size: var(--text-sm); color: var(--color-secondary); }
+.mark-key > li { display: inline-flex; align-items: center; gap: var(--space-2); }
+
 /* ---------- Definition list: the ledger line ----------
    The signature detail. A dotted leader runs from each label to its figure, as in a passbook,
    and a total sits under a double rule. Used for label and figure pairs only. */
@@ -636,6 +734,10 @@ html[dir="ltr"] .input--money, html[dir="ltr"] .input--number { text-align: star
 .dl-row--total { margin-block-start: var(--space-2); padding-block-start: var(--space-3); border-block-start: 3px double var(--color-text); }
 .dl-row--total > dt { color: var(--color-text); font-weight: var(--weight-strong); font-size: var(--text-base); }
 .dl-row--total > dd { font-weight: var(--weight-strong); font-size: var(--text-md); }
+/* Facts in words: no leader; label and value in two columns, the value wraps. */
+.dl--plain .dl-row { display: grid; grid-template-columns: minmax(6rem, 2fr) minmax(0, 5fr); gap: var(--space-3); }
+.dl--plain .dl-row > dt::after { content: none; }
+.dl--plain .dl-row > dd { max-inline-size: none; text-align: start; overflow-wrap: anywhere; }
 .dl-hint { display: block; font-size: var(--text-xs); color: var(--color-muted); }
 
 /* ---------- Table that becomes a list ---------- */
@@ -656,10 +758,14 @@ html[dir="ltr"] .input--money, html[dir="ltr"] .input--number { text-align: star
 .row-pair > dd:empty::before { content: "\2014"; color: var(--color-muted); }
 .row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-2); }
 .row-actions > .btn { flex: 1; }
+/* An unavailable action brings a reason under it, so it takes a row of its own. */
+.row-actions > .action { flex: 1 1 100%; }
+.cell-actions > .action { max-inline-size: 14rem; }
+.cell-actions > .action > .action-reason { text-align: end; }
 .cell-sub { display: block; font-size: var(--text-xs); color: var(--color-muted); }
 .cell-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-block-start: var(--space-1); }
 /* A link inside a row is 44 px tall; the negative margin keeps the row from growing with it. */
-.cell-link { display: inline-flex; align-items: center; min-block-size: var(--target-min); margin-block: -0.625rem; overflow-wrap: break-word; }
+.cell-link { display: inline-flex; align-items: center; min-block-size: var(--target-min); min-inline-size: var(--target-min); margin-block: -0.625rem; overflow-wrap: break-word; }
 @media (min-width: 720px) {
   .table-wrap { display: block; }
   .rows { display: none; }
@@ -706,6 +812,9 @@ html[dir="ltr"] .input--money, html[dir="ltr"] .input--number { text-align: star
 .error-state { border-style: solid; border-color: rgb(165 48 42 / 0.3); background: var(--color-negative-soft); }
 .error-state > svg.icon { color: var(--color-negative); }
 .empty > .btn, .error-state > .btn { margin-block-start: var(--space-2); }
+/* Nothing here yet, inside a card or section that already has its own heading: words only, no box. */
+.empty-note { display: flex; flex-direction: column; gap: var(--space-1); color: var(--color-secondary); }
+.empty-note > h3 { color: var(--color-text); }
 .loading { flex-direction: row; align-items: center; gap: var(--space-3); border: 0; background: none; padding-inline: 0; color: var(--color-secondary); }
 .spinner { inline-size: 1.25rem; block-size: 1.25rem; border-radius: 50%; border: 2px solid var(--color-hairline); border-block-start-color: var(--color-accent); animation: spin 0.9s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -732,6 +841,8 @@ html[dir="ltr"] .input--money, html[dir="ltr"] .input--number { text-align: star
   border-block-start: 1px solid var(--color-hairline);
 }
 .confirm-bar > .btn { flex: 1; }
+/* Actions that belong to the form but not to its confirm bar (Decline on an approval). */
+.form-below { display: flex; flex-wrap: wrap; gap: var(--space-3); padding-block-start: var(--space-5); border-block-start: 1px solid var(--color-hairline); }
 @media (min-width: 720px) {
   .form-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: var(--space-8); }
   .preview { padding: var(--space-6); position: sticky; inset-block-start: var(--space-6); }

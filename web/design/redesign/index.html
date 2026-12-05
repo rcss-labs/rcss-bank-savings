@@ -83,15 +83,15 @@
     iframe.contentWindow.postMessage(message, '*');
   }
 
-  $('lang').addEventListener('click', (event) => {
-    const value = event.target.dataset.value;
-    if (!value || value === view.lang) return;
+  function setLanguage(value) {
+    if ((value !== 'he' && value !== 'en') || value === view.lang) return;
     view.lang = value;
     press('lang', value);
     listKey = '';
     saveUrl();
     loadApp();
-  });
+  }
+  $('lang').addEventListener('click', (event) => setLanguage(event.target.dataset.value));
   $('device').addEventListener('click', (event) => {
     const value = event.target.dataset.value;
     if (!value) return;
@@ -107,6 +107,8 @@
   // The app reports every navigation, so the pickers and the URL follow clicks made inside the mockup.
   window.addEventListener('message', (event) => {
     const message = event.data || {};
+    // The app's own language switch (Account, Sign in) asks the viewer to change, so both stay in step.
+    if (message.type === 'fb:language') return setLanguage(message.lang);
     if (message.type !== 'fb:screen') return;
     view.path = message.path;
     view.state = message.state;
