@@ -147,7 +147,7 @@ func (r *Reports) nextMonthPossible(ctx context.Context, kidID int64, features F
 		}
 	}
 	if features.Challenges {
-		bonus, err := r.openChallengeBonuses(ctx, kidID, today, earned.challenges)
+		bonus, err := r.openChallengeBonuses(ctx, kidID, features.Requests, today, earned.challenges)
 		if err != nil {
 			return 0, err
 		}
@@ -155,7 +155,7 @@ func (r *Reports) nextMonthPossible(ctx context.Context, kidID int64, features F
 	}
 	if features.Achievements {
 		for _, a := range catalog.achievements {
-			if !earned.achievements[a.ID] {
+			if !earned.achievements[a.ID] && (features.Requests || !isRequestAchievement(a.Kind)) {
 				total += a.Bonus
 			}
 		}
@@ -165,17 +165,21 @@ func (r *Reports) nextMonthPossible(ctx context.Context, kidID int64, features F
 
 // openChallengeBonuses sums the bonuses of the kid's active challenges that are not awarded, are not
 // failed and start on or before the last day of next month.
-func (r *Reports) openChallengeBonuses(ctx context.Context, kidID int64, today calendar.Date, awarded map[int64]bool) (money.Agorot, error) {
+func (r *Reports) openChallengeBonuses(ctx context.Context, kidID int64, requestsOn bool, today calendar.Date, awarded map[int64]bool) (money.Agorot, error) {
 	challenges, err := store.ChallengesForKid(ctx, r.store.DB(), kidID)
 	if err != nil {
 		return 0, err
 	}
 	lastDayOfNextMonth := calendar.NextMonthStart(calendar.NextMonthStart(today)).AddDays(-1)
 	var plans []rewards.Plan
+	var requests []rewards.Request
 	plansLoaded := false
 	var total money.Agorot
 	for _, c := range challenges {
 		if awarded[c.ID] || c.StartsOn.After(lastDayOfNextMonth) {
+			continue
+		}
+		if c.Kind == rewards.ChallengeRequestsEveryMonth && !requestsOn {
 			continue
 		}
 		if c.Kind == rewards.ChallengeParentDecides && c.EndsOn.Before(calendar.MonthStart(today)) {
@@ -185,19 +189,16 @@ func (r *Reports) openChallengeBonuses(ctx context.Context, kidID int64, today c
 			if plans, err = r.awards.rewardPlans(ctx, r.store, kidID); err != nil {
 				return 0, err
 			}
+			if requestsOn {
+				facts, err := store.RequestFacts(ctx, r.store.DB(), kidID, r.loc.String())
+				if err != nil {
+					return 0, err
+				}
+				requests = toRewardRequests(facts)
+			}
 			plansLoaded = true
 		}
-		rc := rewards.Challenge{Kind: c.Kind, StartsOn: c.StartsOn, EndsOn: c.EndsOn}
-		if c.Amount != nil {
-			rc.Amount = *c.Amount
-		}
-		if c.Source != nil {
-			rc.Source = *c.Source
-		}
-		if c.ConditionPlanID != nil {
-			rc.PlanID = *c.ConditionPlanID
-		}
-		if rewards.EvaluateChallenge(rc, plans, today).Outcome == rewards.OutcomeFailed {
+		if challengeStatus(c, plans, requests, today).Outcome == rewards.OutcomeFailed {
 			continue
 		}
 		total += c.Bonus

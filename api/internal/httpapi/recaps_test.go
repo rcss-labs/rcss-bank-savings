@@ -24,6 +24,8 @@ type recapOut struct {
 		OtherDeposited       int64 `json:"other_deposited_agorot"`
 		InterestEarned       int64 `json:"interest_earned_agorot"`
 		BonusesPaid          int64 `json:"bonuses_paid_agorot"`
+		RequestsMade         int   `json:"requests_made"`
+		RequestsDeposited    int   `json:"requests_deposited"`
 		Streaks              []struct {
 			RuleID    int64  `json:"rule_id"`
 			Name      string `json:"name"`
@@ -409,5 +411,32 @@ func TestRecap_ListKidOwnOnly(t *testing.T) {
 	}
 	if got := w.recaps(w.dadClient(), ben.UserID); len(got) != 1 || got[0].Data.Streaks == nil {
 		t.Errorf("parent sees ben's recaps = %+v, want one with empty (not null) lists", got)
+	}
+}
+
+func TestRecap_CountsRequestsOfTheMonth(t *testing.T) {
+	for name, tc := range map[string]struct {
+		off             bool
+		made, deposited int
+	}{"requests on": {false, 3, 1}, "requests off": {true, 0, 0}} {
+		t.Run(name, func(t *testing.T) {
+			w := newRecapWorld(t)
+			if tc.off {
+				w.exec(`INSERT INTO reward_settings (kid_id, requests_enabled) VALUES ($1, false)`, w.kidID)
+			}
+			w.entry(w.planID, "deposit", "pocket_money", "2026-06-16", 3000)
+			w.request("deposited", "2026-06-16", "2026-06-17", false)
+			w.request("declined", "2026-06-18", "", false)
+			w.request("deposited", "2026-06-19", "2026-06-20", true)  // deposited, then reversed
+			w.request("deposited", "2026-05-20", "2026-05-21", false) // another month
+			w.closeJune()
+			recaps := w.recaps(w.kidClient(), w.kidID)
+			if len(recaps) != 1 {
+				t.Fatalf("recaps = %+v, want one", recaps)
+			}
+			if d := recaps[0].Data; d.RequestsMade != tc.made || d.RequestsDeposited != tc.deposited {
+				t.Fatalf("requests made %d deposited %d, want %d and %d", d.RequestsMade, d.RequestsDeposited, tc.made, tc.deposited)
+			}
+		})
 	}
 }

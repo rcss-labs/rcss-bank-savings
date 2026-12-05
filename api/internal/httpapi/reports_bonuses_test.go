@@ -348,3 +348,26 @@ func TestLiabilityBonuses_ParentDecidesChallengeEndedBeforeThisMonthIsNotCounted
 		t.Fatalf("possible %d, want 300", got)
 	}
 }
+
+func TestLiabilityBonuses_RequestKindsFollowTheSwitch(t *testing.T) {
+	w := nextMonthWorld(t)
+	kid := w.kid.UserID
+	setKidLimit(w, kid, 99999)
+	base := w.bonuses().NextMonthPossible
+	w.sql(`INSERT INTO achievements (name, description, icon, kind, target_count, bonus_agorot, hidden, active)
+	       VALUES ('first', '', 'star', 'requests_deposited', 1, 700, false, true)`)
+	w.sql(`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, day_of_month, bonus_agorot, active, created_by)
+	       VALUES ('monthly', '', true, '2026-06-01', '2026-07-31', 'requests_every_month', 20, 300, true, $1)`, w.dad.UserID)
+	if got := w.bonuses().NextMonthPossible; got != base+1000 {
+		t.Fatalf("requests on: possible %d, want %d", got, base+1000)
+	}
+	w.sql(`UPDATE reward_settings SET requests_enabled = false WHERE kid_id = $1`, kid)
+	if got := w.bonuses().NextMonthPossible; got != base {
+		t.Fatalf("requests off for the kid: possible %d, want %d", got, base)
+	}
+	w.sql(`UPDATE reward_settings SET requests_enabled = true WHERE kid_id = $1`, kid)
+	w.sql(`UPDATE reward_settings SET requests_enabled = false WHERE kid_id IS NULL`)
+	if got := w.bonuses().NextMonthPossible; got != base {
+		t.Fatalf("requests off for the bank: possible %d, want %d", got, base)
+	}
+}
