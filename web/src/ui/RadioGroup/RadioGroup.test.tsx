@@ -55,6 +55,22 @@ describe('RadioGroup', () => {
     expect(forced).toMatch(/HighlightText/);
   });
 
+  it('stacks options by default', () => {
+    const { container } = render(
+      <RadioGroup legend="Tax" options={options} value="waive" onChange={() => {}} />,
+    );
+    const optionList = container.querySelector('.options');
+    expect(optionList).toHaveClass('options');
+    expect(optionList).not.toHaveClass('row');
+  });
+
+  it('lays options side by side when layout is row', () => {
+    const { container } = render(
+      <RadioGroup legend="Tax" options={options} value="waive" onChange={() => {}} layout="row" />,
+    );
+    expect(container.querySelector('.options')).toHaveClass('row');
+  });
+
   it('shows a disabled radio as unavailable', () => {
     const css = readFileSync(`${import.meta.dirname}/RadioGroup.module.css`, 'utf8');
     expect(css).toMatch(/\.radio:disabled[^{]*\{[^}]*cursor:\s*not-allowed[^}]*opacity:/);
