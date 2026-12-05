@@ -137,6 +137,52 @@ describe('parent rewards settings', () => {
     expect(within(noa).getByText('Off for the whole bank')).toBeInTheDocument();
   });
 
+  it('loads the start day from the bank settings', async () => {
+    setup();
+    const bank = await region('Whole bank');
+    expect(within(bank).getByRole('textbox', { name: 'Reminder starts on day' })).toHaveValue('15');
+    expect(
+      within(bank).getByText(
+        "From this day of the month, kids see the reminder to ask. The starter 'On time' achievement uses day 20.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('saves the start day with the bank card', async () => {
+    const { api, user } = setup();
+    const bank = await region('Whole bank');
+    const startDay = within(bank).getByRole('textbox', { name: 'Reminder starts on day' });
+    await user.clear(startDay);
+    await user.type(startDay, '20');
+    await user.click(within(bank).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+    expect(puts(api)[0]?.path).toBe('/api/v1/rewards/settings');
+    expect(puts(api)[0]?.body).toMatchObject({ reminder_start_day: 20 });
+  });
+
+  it.each([
+    ['0', '0'],
+    ['29', '29'],
+    ['2.5', '2.5'],
+    ['empty', ''],
+  ])('refuses the start day %s at the field', async (_label, entered) => {
+    const { api, user } = setup();
+    const bank = await region('Whole bank');
+    const startDay = within(bank).getByRole('textbox', { name: 'Reminder starts on day' });
+    await user.clear(startDay);
+    if (entered) await user.type(startDay, entered);
+    await user.click(within(bank).getByRole('button', { name: 'Save' }));
+
+    expect(within(bank).getByText('Enter a number from 1 to 28.')).toBeInTheDocument();
+    expect(puts(api)).toHaveLength(0);
+  });
+
+  it('the kid cards have no start day', async () => {
+    setup();
+    const noa = await region('Noa');
+    expect(within(noa).queryByRole('textbox', { name: 'Reminder starts on day' })).not.toBeInTheDocument();
+  });
+
   it('a limit of 0 is explained', async () => {
     setup();
     const amit = await region('Amit');
