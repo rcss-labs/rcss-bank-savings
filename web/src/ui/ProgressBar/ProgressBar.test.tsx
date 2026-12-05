@@ -25,4 +25,19 @@ describe('ProgressBar', () => {
     expect(bar).toHaveAttribute('aria-valuenow', '0');
     expect((bar.firstElementChild as HTMLElement).style.inlineSize).toBe('0%');
   });
+
+  it('has no tone class by default', () => {
+    render(<ProgressBar value={250} max={1000} label="Goal progress" />);
+    expect(screen.getByRole('progressbar').className).not.toMatch(/\b(goal|done)\b/);
+  });
+
+  it('marks a goal bar', () => {
+    render(<ProgressBar value={250} max={1000} label="Goal progress" tone="goal" />);
+    expect(screen.getByRole('progressbar')).toHaveClass('goal');
+  });
+
+  it('marks a finished bar', () => {
+    render(<ProgressBar value={1000} max={1000} label="Goal progress" tone="done" />);
+    expect(screen.getByRole('progressbar')).toHaveClass('done');
+  });
 });
