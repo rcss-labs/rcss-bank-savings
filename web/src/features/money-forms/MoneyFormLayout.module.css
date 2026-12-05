@@ -1,30 +1,34 @@
 .context {
-  color: var(--color-muted);
-  margin-block-end: var(--space-4);
+  color: var(--color-secondary);
+  overflow-wrap: anywhere;
+  margin-block: calc(var(--space-2) * -1) var(--space-4);
+}
+
+@media (min-width: 720px) {
+  .context {
+    margin-block: calc(var(--space-4) * -1) var(--space-6);
+  }
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-}
-
-/* The confirm bar is fixed to the bottom on phones; keep the last field clear of it. */
-@media (max-width: 1023px) {
-  .form {
-    padding-block-end: calc(
-      var(--target-min) +
-      var(--space-3) *
-      2 +
-      var(--space-4) +
-      env(safe-area-inset-bottom, 0px)
-    );
-  }
+  gap: var(--space-5);
+  min-inline-size: 0;
 }
 
 .layout {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
+  align-items: start;
+}
+
+@media (min-width: 720px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    gap: var(--space-8);
+  }
 }
 
 .inputs {
@@ -34,13 +38,11 @@
   min-inline-size: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 @media (min-width: 1024px) {
-  .layout {
-    grid-template-columns: minmax(0, 28rem) minmax(0, 24rem);
-    gap: var(--space-8);
-    align-items: start;
+  .form {
+    max-inline-size: 56rem;
   }
 }
