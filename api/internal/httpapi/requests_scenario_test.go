@@ -94,7 +94,40 @@ func (q *requestsQuarter) overviewKid(kidID int64) (pocketDeposited int64, hasnt
 }
 
 func (q *requestsQuarter) balance(planID int64) int64 {
-	return q.queryInt(`SELECT COALESCE(SUM(amount_agorot), 0) FROM ledger_entries WHERE plan_id = $1`, planID)
+	var summary summaryResponse
+	get(q.t, q.dad, fmt.Sprintf("/api/v1/plans/%d/summary", planID), &summary)
+	return summary.Balance
+}
+
+// entriesOf reads a plan's ledger through the API.
+func (q *requestsQuarter) entriesOf(planID int64) []map[string]any {
+	q.t.Helper()
+	var out []map[string]any
+	get(q.t, q.dad, fmt.Sprintf("/api/v1/plans/%d/entries", planID), &out)
+	return out
+}
+
+// countEntries counts the plan's entries of a kind, with an amount when amount is not 0.
+func (q *requestsQuarter) countEntries(kind string, amount int64, planIDs ...int64) int {
+	n := 0
+	for _, id := range planIDs {
+		for _, e := range q.entriesOf(id) {
+			if e["kind"] == kind && (amount == 0 || e["amount_agorot"] == float64(amount)) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// challengeOutcome is the outcome of the named finished challenge in the kid's rewards view, or "".
+func (q *requestsQuarter) challengeOutcome(c *testutil.Client, kidID int64, name string) string {
+	for _, f := range q.rewards(c, kidID).Challenges.Finished {
+		if f.Name == name {
+			return f.Outcome
+		}
+	}
+	return ""
 }
 
 type kidRewardsView struct {
@@ -192,16 +225,12 @@ func TestScenario_QuarterWithRequests(t *testing.T) {
 	q.planA, q.planB, q.jarB = open(q.kidAID, "A"), open(q.kidBID, "B"), open(q.kidBID, "B jar")
 
 	// 1. The challenge, and the two starters from the migration.
-	var challenge struct {
-		ID int64 `json:"id"`
-	}
 	res := q.dad.Do("POST", "/api/v1/rewards/challenges", map[string]any{
 		"name": "Ask every month", "description": "Ask by the 20th", "applies_to_all": true,
 		"starts_on": "2026-07-01", "ends_on": "2026-08-31", "kind": "requests_every_month", "day_of_month": 20, "bonus_agorot": 1000})
 	if res.Status != http.StatusCreated {
 		t.Fatalf("create challenge: %d %s", res.Status, res.Body)
 	}
-	res.JSON(&challenge)
 	kinds := map[string]bool{}
 	for _, a := range q.rewards(q.kidA, q.kidAID).Achievements {
 		kinds[a.Kind] = true
@@ -253,7 +282,7 @@ func TestScenario_QuarterWithRequests(t *testing.T) {
 	if entry["kind"] != "deposit" || entry["amount_agorot"] != float64(2000) || entry["source"] != "pocket_money" || entry["effective_date"] != "2026-07-16" {
 		t.Fatalf("approved entry = %v, want a 2000 pocket money deposit dated 2026-07-16", entry)
 	}
-	if n := q.queryInt(`SELECT count(*) FROM ledger_entries WHERE plan_id = $1 AND kind = 'deposit'`, q.planA); n != 1 {
+	if n := q.countEntries("deposit", 0, q.planA); n != 1 {
 		t.Fatalf("plan A has %d deposits, want 1", n)
 	}
 	if got := q.reminder(q.kidA, q.kidAID); got.Show {
@@ -309,7 +338,10 @@ func TestScenario_QuarterWithRequests(t *testing.T) {
 	// 6. Kid B asks and is approved on 10 August.
 	q.at(2026, time.August, 10)
 	augustB := q.mustAsk(q.kidB, q.planB, 2000, "pocket_money")
-	q.approve(augustB.ID)
+	var augustEntryBody struct {
+		Entry map[string]any `json:"entry"`
+	}
+	q.approve(augustB.ID).JSON(&augustEntryBody)
 	q.checkLedgerOnlyGrew("august")
 
 	// 5. Kid A asks on the last day of August; the parent approves on 1 September, which is too late for August.
@@ -317,44 +349,35 @@ func TestScenario_QuarterWithRequests(t *testing.T) {
 	lateA := q.mustAsk(q.kidA, q.planA, 2000, "pocket_money")
 	q.at(2026, time.September, 1)
 	api.RunJob()
-	if q.queryInt(`SELECT count(*) FROM awards WHERE challenge_id = $1 AND kid_id = $2`, challenge.ID, q.kidAID) != 0 {
-		t.Fatal("kid A got an award before the late request was approved")
+	if got := q.challengeOutcome(q.kidA, q.kidAID, "Ask every month"); got == "completed" {
+		t.Fatal("kid A completed the challenge before the late request was approved")
 	}
-	q.approve(lateA.ID)
-	if date := q.queryString(`SELECT e.effective_date::text FROM deposit_requests r JOIN ledger_entries e ON e.id = r.ledger_entry_id WHERE r.id = $1`, lateA.ID); date != "2026-09-01" {
-		t.Fatalf("the late deposit is dated %s, want 2026-09-01", date)
+	var lateBody struct {
+		Entry map[string]any `json:"entry"`
+	}
+	q.approve(lateA.ID).JSON(&lateBody)
+	if date := lateBody.Entry["effective_date"]; date != "2026-09-01" {
+		t.Fatalf("the late deposit is dated %v, want 2026-09-01", date)
 	}
 	api.RunJob()
-	failed := false
-	for _, f := range q.rewards(q.kidA, q.kidAID).Challenges.Finished {
-		if f.Name == "Ask every month" && f.Outcome == "failed" {
-			failed = true
-		}
+	if got := q.challengeOutcome(q.kidA, q.kidAID, "Ask every month"); got != "failed" {
+		t.Fatalf("kid A's challenge outcome = %q, want failed: %+v", got, q.rewards(q.kidA, q.kidAID).Challenges)
 	}
-	if !failed {
-		t.Fatalf("kid A's challenge is not failed: %+v", q.rewards(q.kidA, q.kidAID).Challenges)
-	}
-	if n := q.queryInt(`SELECT count(*) FROM awards WHERE challenge_id = $1 AND kid_id = $2`, challenge.ID, q.kidAID); n != 0 {
-		t.Fatalf("kid A has %d challenge awards, want none", n)
-	}
-	if n := q.queryInt(`SELECT count(*) FROM ledger_entries e JOIN plans p ON p.id = e.plan_id WHERE e.kind = 'bonus' AND p.kid_id = $1`, q.kidAID); n != 0 {
+	if n := q.countEntries("bonus", 0, q.planA); n != 0 {
 		t.Fatalf("kid A was paid %d bonuses, want none", n)
 	}
 
 	// 6. Kid B asked in both months, so the challenge is won and the bonus is paid.
-	if n := q.queryInt(`SELECT count(*) FROM awards WHERE challenge_id = $1 AND kid_id = $2`, challenge.ID, q.kidBID); n != 1 {
-		t.Fatalf("kid B has %d challenge awards, want 1", n)
+	if got := q.challengeOutcome(q.kidB, q.kidBID, "Ask every month"); got != "completed" {
+		t.Fatalf("kid B's challenge outcome = %q, want completed", got)
 	}
-	bonusRows := func() int64 {
-		return q.queryInt(`SELECT count(*) FROM ledger_entries e JOIN plans p ON p.id = e.plan_id
-			WHERE e.kind = 'bonus' AND e.amount_agorot = 1000 AND p.kid_id = $1`, q.kidBID)
-	}
+	bonusRows := func() int { return q.countEntries("bonus", 1000, q.planB, q.jarB) }
 	if bonusRows() != 1 {
 		t.Fatalf("kid B has %d bonus entries of 1000, want 1", bonusRows())
 	}
 
 	// 7. A parent reverses kid B's August deposit: the request stays deposited and flagged, the award stays.
-	augustEntry := q.queryInt(`SELECT ledger_entry_id FROM deposit_requests WHERE id = $1`, augustB.ID)
+	augustEntry := int64(augustEntryBody.Entry["id"].(float64))
 	if res := q.dad.Do("POST", fmt.Sprintf("/api/v1/entries/%d/reversal", augustEntry), map[string]string{"note": "Counted twice"}); res.Status != http.StatusCreated {
 		t.Fatalf("reverse: %d %s", res.Status, res.Body)
 	}
@@ -369,8 +392,8 @@ func TestScenario_QuarterWithRequests(t *testing.T) {
 	if !flagged {
 		t.Fatalf("kid B's reversed request is not deposited with deposit_reversed: %+v", bList)
 	}
-	if n := q.queryInt(`SELECT count(*) FROM awards WHERE challenge_id = $1 AND kid_id = $2`, challenge.ID, q.kidBID); n != 1 || bonusRows() != 1 {
-		t.Fatalf("after the reversal kid B has %d awards and %d bonus entries, want 1 and 1", n, bonusRows())
+	if got := q.challengeOutcome(q.kidB, q.kidBID, "Ask every month"); got != "completed" || bonusRows() != 1 {
+		t.Fatalf("after the reversal kid B's challenge is %q with %d bonus entries, want completed and 1", got, bonusRows())
 	}
 	api.RunJob()
 	q.checkLedgerOnlyGrew("september")
@@ -392,13 +415,4 @@ func TestScenario_QuarterWithRequests(t *testing.T) {
 			t.Errorf("audit rows for %s = %d, want %d", action, got, want)
 		}
 	}
-}
-
-func (q *requestsQuarter) queryString(query string, args ...any) string {
-	q.t.Helper()
-	var s string
-	if err := q.api.DB.QueryRow(query, args...).Scan(&s); err != nil {
-		q.t.Fatalf("%s: %v", query, err)
-	}
-	return s
 }
