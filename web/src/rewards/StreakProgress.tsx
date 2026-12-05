@@ -61,10 +61,14 @@ export function StreakMarks({ months, run, current }: StreakMarksProps) {
   );
 }
 
+/** A one-time rule that has paid is finished for this kid: nothing more to count. */
+export const isFinishedOnce = (streak: StreakView) => !streak.repeats && streak.completions > 0;
+
 /** One streak: the rule, a row of month marks and the sentence that says where it stands. `compact` drops the card and the bonus line. */
 export function StreakProgress({ streak, compact = false }: { streak: StreakView; compact?: boolean }) {
   const t = useT(rewardMessages);
   const format = useFormat();
+  const finished = isFinishedOnce(streak);
   const share = streak.amount_agorot > 0 ? Math.min(streak.month_so_far_agorot / streak.amount_agorot, 1) : 0;
   const thisMonthCounts = streak.needed_agorot <= 0;
   const neededKey = streak.run === 0 ? 'streak_needed_first' : 'streak_needed';
@@ -73,22 +77,28 @@ export function StreakProgress({ streak, compact = false }: { streak: StreakView
       <h3 className={styles.name}>
         <UserText>{streak.name}</UserText>
       </h3>
-      <StreakMarks months={streak.months} run={streak.run} current={{ share, counts: thisMonthCounts }} />
-      <p className={styles.sentence}>
-        {t('streak_sentence', {
-          run: streak.run,
-          months: t('months_count', { count: streak.months }),
-          amount: format.money(streak.amount_agorot),
-        })}
-      </p>
-      <p>
-        <span>{t('streak_so_far', { soFar: format.money(streak.month_so_far_agorot) })}</span>{' '}
-        <span>
-          {thisMonthCounts
-            ? t('streak_counts')
-            : t(neededKey, { needed: format.money(streak.needed_agorot) })}
-        </span>
-      </p>
+      {finished ? (
+        <p className={styles.sentence}>{t('streak_done')}</p>
+      ) : (
+        <>
+          <StreakMarks months={streak.months} run={streak.run} current={{ share, counts: thisMonthCounts }} />
+          <p className={styles.sentence}>
+            {t('streak_sentence', {
+              run: streak.run,
+              months: t('months_count', { count: streak.months }),
+              amount: format.money(streak.amount_agorot),
+            })}
+          </p>
+          <p>
+            <span>{t('streak_so_far', { soFar: format.money(streak.month_so_far_agorot) })}</span>{' '}
+            <span>
+              {thisMonthCounts
+                ? t('streak_counts')
+                : t(neededKey, { needed: format.money(streak.needed_agorot) })}
+            </span>
+          </p>
+        </>
+      )}
       {!compact && (streak.bonus_agorot > 0 || streak.completions > 0) && (
         <div className={styles.pays}>
           {streak.bonus_agorot > 0 && (

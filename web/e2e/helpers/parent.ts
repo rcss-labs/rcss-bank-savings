@@ -176,6 +176,7 @@ export const shekels = (agorot: number): string => (agorot / 100).toFixed(2);
 
 /** The page's text with direction marks removed. */
 export async function mainText(page: Page): Promise<string> {
+  // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
   return normalize(await page.locator('main').innerText());
 }
 

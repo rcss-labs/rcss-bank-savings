@@ -89,9 +89,12 @@ func (s *Store) PlanByID(ctx context.Context, id int64) (Plan, error) {
 	return scanPlan(s.db.QueryRowContext(ctx, `SELECT `+planColumns+` FROM plans WHERE id = $1`, id))
 }
 
-// PlanForUpdate locks the plan row for the rest of the transaction.
+// PlanForUpdate locks the plan row for the rest of the transaction. It is FOR NO KEY UPDATE, not FOR UPDATE:
+// a plan's key is never changed, and a plain FOR UPDATE would conflict with the FOR KEY SHARE that a foreign key
+// (awards.target_plan_id, ledger entries) takes on the plan while the reward engine holds the kid lock. A plan
+// lock taken while holding the kid lock would invert the lock order and deadlock (R-P33).
 func (s *Store) PlanForUpdate(ctx context.Context, id int64) (Plan, error) {
-	return scanPlan(s.db.QueryRowContext(ctx, `SELECT `+planColumns+` FROM plans WHERE id = $1 FOR UPDATE`, id))
+	return scanPlan(s.db.QueryRowContext(ctx, `SELECT `+planColumns+` FROM plans WHERE id = $1 FOR NO KEY UPDATE`, id))
 }
 
 // ListPlans returns plans newest first, optionally only one kid's.

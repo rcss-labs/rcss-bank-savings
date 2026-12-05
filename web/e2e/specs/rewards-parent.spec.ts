@@ -516,6 +516,7 @@ test('records a bonus by hand from the plan screen: the preview shows the new ba
     await page.getByRole('textbox', { name: t('amount'), exact: true }).fill(shekels(amount));
     const preview = page.getByRole('region', { name: money_('preview_title'), exact: true });
     await expect
+      // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
       .poll(async () => normalize(await preview.innerText()))
       .toContain(`${t('new_balance')} ${money(before.balance_agorot + amount, lang)}`);
     await expectPageBasics(page, lang, phone);

@@ -1,6 +1,6 @@
 import type { Recap } from '@/lib/api';
+import { formatMonthName } from '@/lib/format';
 import { useLanguage, useT } from '@/lib/i18n';
-import { LOCALE } from '@/lib/i18n/messages';
 import { RecapView } from '@/rewards';
 import { Button, Dialog } from '@/ui';
 import { kidHomeStripMessages } from './messages';
@@ -16,11 +16,7 @@ export type RecapDialogProps = {
 export function RecapDialog({ recap, open, onDismiss }: RecapDialogProps) {
   const t = useT(kidHomeStripMessages);
   const { lang } = useLanguage();
-  const month = recap
-    ? new Intl.DateTimeFormat(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-        Date.parse(recap.month),
-      )
-    : '';
+  const month = recap ? formatMonthName(recap.month, lang, true) : '';
   return (
     <Dialog
       open={open}

@@ -44,6 +44,7 @@ const summary: PlanSummary = {
   deposits_total_agorot: 26000,
   profit_agorot: 5260,
   interest_earned_agorot: 5060,
+  bonuses_earned_agorot: 0,
   current_rate_bp: 7959,
   net_if_ended_today_agorot: 30754,
   earliest_deposit_date: '2026-12-01',

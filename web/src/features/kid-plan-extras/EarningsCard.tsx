@@ -27,7 +27,12 @@ export function EarningsCard({
 
   const row = state.status === 'error' ? undefined : state.data?.plans.find((c) => c.plan_id === plan.id);
   const failedOrOff = state.status === 'error';
-  if (!failedOrOff && (!row || (row.interest_total <= 0 && row.interest_this_month <= 0))) return null;
+  if (
+    !failedOrOff &&
+    (!row || (row.interest_total <= 0 && row.interest_this_month <= 0 && row.bonuses_total <= 0))
+  ) {
+    return null;
+  }
 
   const items = row
     ? [
@@ -38,7 +43,12 @@ export function EarningsCard({
           ? [{ term: t('earnings_bonuses'), description: money(row.bonuses_total) }]
           : []),
       ]
-    : [{ term: t('earnings_interest_only'), description: money(summary.interest_earned_agorot) }];
+    : [
+        { term: t('earnings_interest_only'), description: money(summary.interest_earned_agorot) },
+        ...(summary.bonuses_earned_agorot > 0
+          ? [{ term: t('earnings_bonuses'), description: money(summary.bonuses_earned_agorot) }]
+          : []),
+      ];
 
   return (
     <Card className={styles.card} role="region" aria-labelledby={`earnings-${plan.id}`}>

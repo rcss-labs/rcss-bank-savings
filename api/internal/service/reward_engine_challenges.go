@@ -57,10 +57,7 @@ func (e *RewardEngine) evaluateChallenges(ctx context.Context, q Querier, view k
 		if status.Outcome != rewards.OutcomeCompleted {
 			continue
 		}
-		recapMonth := calendar.MonthStart(view.Today)
-		if closing != nil {
-			recapMonth = *closing
-		}
+		recapMonth := view.recapMonthFor(closing)
 		_, _, err := e.awards.Create(ctx, q, NewAward{
 			KidID: view.Kid.ID, SourceKind: "challenge", RuleID: challenge.ID, Title: challenge.Name,
 			RecapMonth: recapMonth, EarnedOn: view.Today, Bonus: challenge.Bonus, TargetPlanID: challenge.BonusPlanID,

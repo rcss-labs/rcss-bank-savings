@@ -1,5 +1,6 @@
 import type { Achievement, AchievementInput, AchievementKind, IconId } from '@/lib/api';
 import { BIDI_MARKS } from '@/lib/format/bidi';
+import { MAX_NAME_LENGTH } from '../limits';
 
 export const KINDS: readonly AchievementKind[] = [
   'interest_total',
@@ -33,7 +34,6 @@ export type AchievementDraft = {
 
 export type DraftProblem = 'name' | 'amount' | 'multiple' | 'count' | 'streak' | 'bonus';
 
-const MAX_NAME_LENGTH = 100;
 const MIN_MULTIPLE_PERCENT = 101;
 const MAX_MULTIPLE_PERCENT = 10000;
 const MAX_COUNT = 1000;

@@ -34,10 +34,7 @@ func (e *RewardEngine) evaluateAchievements(ctx context.Context, q Querier, view
 	if err != nil {
 		return err
 	}
-	recapMonth := calendar.MonthStart(view.Today)
-	if closing != nil {
-		recapMonth = *closing
-	}
+	recapMonth := view.recapMonthFor(closing)
 	for _, achievement := range achievements {
 		if earned[achievement.ID] {
 			continue

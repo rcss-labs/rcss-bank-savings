@@ -334,3 +334,11 @@ func TestGrant_InactiveKid_Refused(t *testing.T) {
 	}
 	wantAchievementAwards(t, w.achievementAwards())
 }
+
+func TestEngineAchievement_CatchUpAttributesTheAwardToTheLastClosedMonth(t *testing.T) {
+	w := newAchievementWorld(t)
+	earned := w.addAchievement("interest_total", 0, 500, nil, nil, nil)
+	w.runOn("2027-09-16") // June, July and August close in one run
+	wantAchievementAwards(t, w.achievementAwards(),
+		achievementAward{earned, "2027-09-16", "2027-08-01", "no_bonus", 0, ""})
+}

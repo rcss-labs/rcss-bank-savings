@@ -13,10 +13,10 @@ import { amountText, parseMoney, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
 import { Button, Checkbox, Dialog, Field, MoneyInput, Notice, RadioGroup, TextInput } from '@/ui';
+import { MAX_NAME_LENGTH } from '../limits';
 import { streakRulesMessages } from './messages';
 import styles from './StreakRules.module.css';
 
-const MAX_NAME_LENGTH = 100;
 const MIN_MONTHS = 1;
 const MAX_MONTHS = 36;
 

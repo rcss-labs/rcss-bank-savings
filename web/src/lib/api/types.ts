@@ -137,7 +137,13 @@ export type HomePlan = {
   goal_reached?: boolean;
 };
 
-export type Home = { total_saved: number; total_interest_earned: number; plans: HomePlan[] };
+export type Home = {
+  total_saved: number;
+  /** Interest only; bonuses are counted in total_bonuses_earned. */
+  total_interest_earned: number;
+  total_bonuses_earned: number;
+  plans: HomePlan[];
+};
 
 export type Point = { date: string; balance: number };
 export type Series = { history: Point[]; projection: Point[] }; // projection[0] is today
@@ -176,7 +182,9 @@ export type PlanSummary = {
   balance_agorot: number;
   deposits_total_agorot: number;
   profit_agorot: number;
+  /** Interest only; bonuses are counted in bonuses_earned_agorot. */
   interest_earned_agorot: number;
+  bonuses_earned_agorot: number;
   current_rate_bp: number;
   net_if_ended_today_agorot: number;
   earliest_deposit_date: string;
@@ -330,6 +338,8 @@ export type StreakView = {
   bonus_agorot: number;
   run: number;
   completions: number;
+  /** False for a one-time rule: with completions above 0 it is finished for this kid. */
+  repeats: boolean;
   month_so_far_agorot: number;
   needed_agorot: number;
 };

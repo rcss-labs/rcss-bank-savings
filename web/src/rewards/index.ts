@@ -5,4 +5,4 @@ export { ICON_IDS, RewardIcon, type RewardIconProps } from './icons';
 export { rewardMessages } from './messages';
 export { RecapView } from './RecapView';
 export { recapMessages } from './recapMessages';
-export { StreakMarks, StreakMarksKey, StreakProgress } from './StreakProgress';
+export { isFinishedOnce, StreakMarks, StreakMarksKey, StreakProgress } from './StreakProgress';

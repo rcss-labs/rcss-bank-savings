@@ -18,6 +18,7 @@ type kidRewardsOut struct {
 		Bonus       int64  `json:"bonus_agorot"`
 		Run         int    `json:"run"`
 		Completions int    `json:"completions"`
+		Repeats     bool   `json:"repeats"`
 		MonthSoFar  int64  `json:"month_so_far_agorot"`
 		Needed      int64  `json:"needed_agorot"`
 	} `json:"streaks"`
@@ -110,6 +111,22 @@ func TestKidRewards_StreakProgressAndAmountNeeded(t *testing.T) {
 	got, _ = w.kidRewards(w.kidClient(), w.kidID)
 	if got.Streaks[0].MonthSoFar != 3000 || got.Streaks[0].Needed != 0 {
 		t.Fatalf("streak = %+v, want needed 0 once 3000 is saved", got.Streaks[0])
+	}
+}
+
+func TestKidRewards_StreakSaysWhetherTheRuleRepeats(t *testing.T) {
+	w := newRecapWorld(t)
+	once := w.addRule("Once", 3000, 3)
+	again := w.addRule("Again", 3000, 3)
+	w.exec(`UPDATE streak_rules SET repeats = true WHERE id = $1`, again)
+	w.exec(`INSERT INTO streak_progress (rule_id, kid_id, run_count, completions) VALUES ($1, $3, 0, 1), ($2, $3, 0, 1)`, once, again, w.kidID)
+	got, _ := w.kidRewards(w.kidClient(), w.kidID)
+	repeats := map[int64]bool{}
+	for _, s := range got.Streaks {
+		repeats[s.RuleID] = s.Repeats
+	}
+	if len(got.Streaks) != 2 || repeats[once] || !repeats[again] {
+		t.Fatalf("streaks = %+v, want Once not repeating and Again repeating", got.Streaks)
 	}
 }
 

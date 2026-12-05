@@ -59,6 +59,7 @@ func NewAPI(t *testing.T) *API {
 	job.AfterMonthClosed = engine.AfterMonthClosed
 	job.AfterRun = engine.AfterRun
 	ledger.AfterChange = engine.AfterLedgerChange
+	awards.AfterChange = engine.AfterLedgerChange
 	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk, Ledger: ledger, Job: job, Engine: engine, Awards: awards,
 		Handler: httpapi.NewRouter(httpapi.SQLPinger(d), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(st), Plans: plans, Ledger: ledger,
 			Reports: service.NewReports(st, plans, clk, loc), Idempotency: st, Clock: clk,

@@ -5,7 +5,7 @@ import { kidRewardsMessages } from '@/features/kid-rewards/messages';
 import { LOCALE } from '@/lib/i18n/messages';
 import { rewardMessages } from '@/rewards/messages';
 import { recapMessages } from '@/rewards/recapMessages';
-import { expectNormalizedText, expectPageBasics, kidIdOf, signInQuietly } from '../helpers/app';
+import { expectNormalizedText, expectPageBasics, kidIdOf } from '../helpers/app';
 import { money, normalize, shortDate } from '../helpers/checks';
 import { expect, test } from '../helpers/fixtures';
 import {
@@ -357,6 +357,7 @@ test('@smoke the simulator redraws when a slider moves and saves nothing', async
   const months = card.getByRole('slider', { name: t('sim_months_label'), exact: true });
   await expect(card.getByRole('textbox', { name: t('sim_deposit_exact'), exact: true })).toBeVisible();
   await expect(card.getByRole('spinbutton', { name: t('sim_months_exact'), exact: true })).toBeVisible();
+  // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
   const resultOf = async () => normalize(await card.locator('[aria-busy]').innerText());
   await expect(card.locator('[aria-busy="false"]'), 'the first answer is drawn').toBeVisible();
   const before = await resultOf();
@@ -419,6 +420,7 @@ test('a hidden achievement is nowhere on the kid screens until a parent awards i
       await expect(page.locator('h1')).toBeVisible();
       await page.waitForLoadState('networkidle');
       await expectPageBasics(page, lang, phone);
+      // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
       expect(normalize(await page.locator('body').innerText()), `${path} before the award`).not.toContain(
         name,
       );

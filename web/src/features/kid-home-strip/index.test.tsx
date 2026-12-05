@@ -35,6 +35,7 @@ const streak = (overrides: Partial<StreakView>): StreakView => ({
   bonus_agorot: 1000,
   run: 0,
   completions: 0,
+  repeats: true,
   month_so_far_agorot: 0,
   needed_agorot: 3000,
   ...overrides,
@@ -232,6 +233,20 @@ describe('kid home strip', () => {
     expect(within(strip).getByText(plain(formatMoney(1910, 'en')))).toBeInTheDocument();
     expect(within(strip).getByText(/Interest this month/)).toBeInTheDocument();
     expect(within(strip).getByRole('link', { name: 'All rewards' })).toHaveAttribute('href', '/rewards');
+  });
+
+  it('never picks a finished one-time streak as the nearest', async () => {
+    mount({
+      rewards: rewards({
+        streaks: [
+          streak({ rule_id: 7, name: 'Finished once', months: 3, run: 0, completions: 1, repeats: false }),
+          streak({ rule_id: 8, name: 'Still going', months: 6, run: 1, needed_agorot: 1000 }),
+        ],
+      }),
+    });
+    const strip = await screen.findByRole('region', { name: 'Rewards' });
+    expect(within(strip).getByText('Still going')).toBeInTheDocument();
+    expect(within(strip).queryByText('Finished once')).not.toBeInTheDocument();
   });
 
   it('items of a switched-off feature are absent', async () => {

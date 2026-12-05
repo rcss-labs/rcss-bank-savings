@@ -24,6 +24,7 @@ const parent: User = { ...kid, id: 1, role: 'parent', username: 'dana', display_
 const home: Home = {
   total_saved: 41260,
   total_interest_earned: 5260,
+  total_bonuses_earned: 0,
   plans: [
     {
       plan_id: 7,
@@ -98,7 +99,7 @@ const kidPolicy: Policy = {
 };
 const parentPolicy: Policy = { ...kidPolicy, role: 'parent', min_length: 12, require_symbol: true };
 
-type Options = { lang?: Lang; viewport?: 'phone' | 'desktop'; users?: User[]; path?: string };
+type Options = { lang?: Lang; viewport?: 'phone' | 'desktop'; users?: User[]; path?: string; home?: Home };
 
 function renderKid(options: Options = {}) {
   return renderApp({
@@ -108,7 +109,7 @@ function renderKid(options: Options = {}) {
     viewport: options.viewport ?? 'desktop',
     api: {
       'GET /api/v1/users': { body: options.users ?? [parent, kid] },
-      'GET /api/v1/kids/2/home': { body: home },
+      'GET /api/v1/kids/2/home': { body: options.home ?? home },
       'GET /api/v1/plans': { body: plans },
       'GET /api/v1/security/password-policies': { body: [parentPolicy, kidPolicy] },
       'PATCH /api/v1/users/2': (request) => ({ body: { ...kid, ...(request.body as object) } }),
@@ -165,6 +166,19 @@ describe.each([
 });
 
 describe('parent kid screen', () => {
+  it('shows bonuses as their own figure beside the interest-only one', async () => {
+    renderKid({ home: { ...home, total_interest_earned: 5260, total_bonuses_earned: 900 } });
+    await loaded();
+    expect(pageText()).toContain(squash(`Earned in interest${formatMoney(5260, 'en')}`));
+    expect(pageText()).toContain(squash(`Bonuses earned${formatMoney(900, 'en')}`));
+  });
+
+  it('has no bonuses figure when the kid earned none', async () => {
+    renderKid();
+    await loaded();
+    expect(pageText()).not.toContain('Bonuses earned');
+  });
+
   it("shows the kid's plans with balances and links", async () => {
     renderKid();
     await loaded();
