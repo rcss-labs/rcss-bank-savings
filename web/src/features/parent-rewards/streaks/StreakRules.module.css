@@ -1,0 +1,75 @@
+.sections {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.section {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+.headingRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.heading {
+  margin: 0;
+}
+
+.muted {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.stack {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.name {
+  display: inline-block;
+  min-inline-size: 8rem;
+  font-weight: var(--weight-bold);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  color: var(--color-accent);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.kidList {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: var(--space-1);
+}
+
+.kidList legend {
+  padding: 0;
+  font-weight: var(--weight-bold);
+}
+
+/* The h2 above the table names it; the caption stays the accessible name but is not drawn. */
+.section caption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
