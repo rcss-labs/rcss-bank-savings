@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { kidIdOf, signInQuietly } from '../helpers/app';
+import { apiAs, kidIdOf, signInQuietly } from '../helpers/app';
 import { expectNoSidewaysScroll, expectTouchTargets } from '../helpers/checks';
 import { expect, test } from '../helpers/fixtures';
 import {
@@ -11,8 +11,10 @@ import {
   makeMaturedPlanReady,
   planEntries,
   planNamed,
+  REACHABLE_GOAL_PLAN_NAME,
 } from '../helpers/parent';
-import type { Lang } from '../seed/seed';
+import { askVia, requestOptionsOf, requestsOf } from '../helpers/requests';
+import { type Lang, SEED_PASSWORD_KID } from '../seed/seed';
 
 /** One screen of the app, as a person at that screen's role reaches it. */
 type Route = {
@@ -31,6 +33,27 @@ const DESKTOP = { width: 1280, height: 800 } as const;
 const here = dirname(fileURLToPath(import.meta.url));
 const resultsDir = resolve(here, '../../test-results/parity');
 
+/**
+ * The kid's one waiting request, so the overview, the plan screens, the Rewards screen and the approve screen are
+ * swept with a request on them. The WebKit run shares the phone kid, so an existing one is reused.
+ */
+async function pendingRequestOf(kidUsername: string, kidId: number, planIds: number[]) {
+  const kidApi = await apiAs(kidUsername, SEED_PASSWORD_KID);
+  try {
+    const waiting = (await requestsOf(kidApi, kidId)).find((candidate) => candidate.status === 'pending');
+    if (waiting) return waiting;
+    for (const planId of planIds) {
+      const options = await requestOptionsOf(kidApi, planId);
+      if (options.can_ask && (options.max_agorot === null || options.max_agorot >= 500)) {
+        return await askVia(kidApi, planId, 500, 'pocket_money', 'parity sweep');
+      }
+    }
+    throw new Error(`${kidUsername} cannot ask for 5.00 in either goal plan`);
+  } finally {
+    await kidApi.dispose();
+  }
+}
+
 /** Every screen of the app, with ids from the seed. The matured plan is made collectable first. */
 async function allRoutes(parentApi: APIRequestContext, kidUsername: string, lang: Lang): Promise<Route[]> {
   const kidId = await kidIdOf(parentApi, kidUsername);
@@ -45,6 +68,10 @@ async function allRoutes(parentApi: APIRequestContext, kidUsername: string, lang
   const [firstType] = types;
   if (!firstType) throw new Error('the bank has no plan types');
   const plan = (id: number) => `/parent/plans/${id}`;
+  const request = await pendingRequestOf(kidUsername, kidId, [
+    goal.id,
+    (await planNamed(parentApi, kidId, REACHABLE_GOAL_PLAN_NAME[lang])).id,
+  ]);
 
   return [
     { path: '/parent', role: 'parent' },
@@ -55,6 +82,7 @@ async function allRoutes(parentApi: APIRequestContext, kidUsername: string, lang
     { path: `${plan(goal.id)}/deposit`, role: 'parent', form: true },
     { path: `${plan(goal.id)}/withdraw`, role: 'parent', form: true },
     { path: `${plan(goal.id)}/bonus`, role: 'parent', form: true },
+    { path: `/parent/requests/${request.id}/approve`, role: 'parent', form: true },
     { path: `${plan(matured.id)}/pay-out`, role: 'parent', form: true },
     { path: `${plan(matured.id)}/roll-over`, role: 'parent', form: true },
     { path: `${plan(goal.id)}/entries/${reversible.id}/reverse`, role: 'parent', form: true },
@@ -71,6 +99,7 @@ async function allRoutes(parentApi: APIRequestContext, kidUsername: string, lang
     { path: '/', role: 'kid' },
     { path: '/rewards', role: 'kid' },
     { path: `/plans/${goal.id}`, role: 'kid' },
+    { path: `/plans/${request.plan_id}/ask`, role: 'kid', form: true },
     { path: `/plans/${matured.id}`, role: 'kid' },
     { path: `/plans/${gift.id}`, role: 'kid' },
     { path: '/account', role: 'kid' },
