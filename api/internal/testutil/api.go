@@ -27,6 +27,9 @@ type API struct {
 	Clock  *clock.FixedClock
 	Ledger *service.Ledger
 	Job    *service.InterestJob
+	// Engine and Awards are the reward collaborators, wired to the job and the ledger as in main.
+	Engine *service.RewardEngine
+	Awards *service.Awards
 	// Handler serves requests; tests may wrap it or mount extra routes before creating clients.
 	Handler http.Handler
 }
@@ -50,9 +53,34 @@ func NewAPI(t *testing.T) *API {
 	ledger := service.NewLedger(st, plans, clk, loc)
 	job := service.NewInterestJob(st, clk, loc)
 	ledger.Settler = job
-	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk, Ledger: ledger, Job: job,
+	settings := service.NewRewardSettings(st, clk, loc)
+	awards := service.NewAwards(st, clk, loc, plans, settings)
+	engine := service.NewRewardEngine(st, clk, loc, settings, awards)
+	job.AfterMonthClosed = engine.AfterMonthClosed
+	job.AfterRun = engine.AfterRun
+	ledger.AfterChange = engine.AfterLedgerChange
+	awards.AfterChange = engine.AfterLedgerChange
+	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk, Ledger: ledger, Job: job, Engine: engine, Awards: awards,
 		Handler: httpapi.NewRouter(httpapi.SQLPinger(d), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(st), Plans: plans, Ledger: ledger,
-			Reports: service.NewReports(st, plans, clk, loc), Idempotency: st, Clock: clk})}
+			Reports: service.NewReports(st, plans, clk, loc), Idempotency: st, Clock: clk,
+			RewardSettings: settings, StreakRules: service.NewStreakRules(st, clk, loc, settings),
+			Challenges: service.NewChallenges(st, clk, loc), Achievements: service.NewAchievements(st, clk, loc),
+			Awards: awards, Engine: engine, Recaps: service.NewRecaps(st, clk, loc),
+			RewardViews: service.NewRewardViews(st, clk, loc, settings),
+			Insights:    service.NewInsights(st, clk, loc, plans, settings)})}
+}
+
+// RunJob runs the interest job once and fails the test on any error in its summary.
+func (a *API) RunJob() service.RunSummary {
+	a.T.Helper()
+	summary, err := a.Job.Run(a.T.Context())
+	if err != nil {
+		a.T.Fatalf("interest job: %v", err)
+	}
+	if len(summary.Errors) != 0 {
+		a.T.Fatalf("interest job errors: %v", summary.Errors)
+	}
+	return summary
 }
 
 // Client is an HTTP client with its own cookie jar.

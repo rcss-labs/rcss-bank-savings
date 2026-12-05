@@ -135,30 +135,11 @@ function PlanView({ plan, summary, series, entries }: PlanViewProps) {
                 tone="plain"
               />
             </div>
-            {hasGoal ? <GoalProgress plan={plan} summary={summary} f={f} /> : null}
-          </Card>
-          <Card>
-            <h2 className={styles.heading}>{t('earnings_title')}</h2>
-            <div className={styles.stats}>
-              <div className={styles.stat}>
-                <span className={styles.label}>{t('interest_earned')}</span>
-                <Money
-                  className={styles.figure}
-                  agorot={summary.interest_earned_agorot}
-                  format={f.money}
-                  tone="plain"
-                />
-              </div>
-              <div className={styles.stat}>
-                <span className={styles.label}>{t('deposits_total')}</span>
-                <Money
-                  className={styles.figure}
-                  agorot={summary.deposits_total_agorot}
-                  format={f.money}
-                  tone="plain"
-                />
-              </div>
+            <div className={styles.putIn}>
+              <span className={styles.label}>{t('deposits_total')}</span>
+              <Money agorot={summary.deposits_total_agorot} format={f.money} tone="plain" />
             </div>
+            {hasGoal ? <GoalProgress plan={plan} summary={summary} f={f} /> : null}
           </Card>
         </div>
 

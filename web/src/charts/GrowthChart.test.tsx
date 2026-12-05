@@ -69,6 +69,14 @@ describe.each(['he', 'en'] as const)('GrowthChart (%s)', (lang) => {
     expect(legend.textContent).toMatch(lang === 'he' ? /תחזית/ : /Projection/);
   });
 
+  it('shows only the legend entries it is given, and a custom description', () => {
+    renderChart(lang, { legend: { projection: 'Chosen deposit' }, description: 'A what-if line' });
+    const legend = screen.getByTestId('chart-legend');
+    expect(legend.textContent).toBe('Chosen deposit');
+    expect(legend.textContent).not.toMatch(/History|היסטוריה/);
+    expect(document.querySelector('svg desc')?.textContent).toBe('A what-if line');
+  });
+
   it("the read-out shows today's balance at first", () => {
     renderChart(lang);
     expect(plain(readout().textContent)).toContain(plain(formatMoney(31260, lang)));

@@ -1,0 +1,76 @@
+.badge {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.tile {
+  flex: none;
+  inline-size: 3rem;
+  block-size: 3rem;
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+}
+
+.tile :global(svg.icon) {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+}
+
+.earned .tile {
+  background: var(--color-accent);
+  border: 2px solid var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.open .tile {
+  border: 2px dashed var(--color-border-strong);
+  color: var(--color-muted);
+}
+
+.small .tile {
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--radius-sm);
+}
+
+.small .tile :global(svg.icon) {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.body {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.description,
+.date {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+}
+
+.state,
+.bonus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.bonus {
+  font-size: var(--text-sm);
+}
+
+.progressLine {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+  margin-block-start: var(--space-1);
+}

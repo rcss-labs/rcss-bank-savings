@@ -53,6 +53,7 @@ const previewOf = (page: Page, title: string): Locator =>
 async function expectPreviewLine(panel: Locator, label: string, figure: string): Promise<void> {
   const pattern = new RegExp(`${escapeForPattern(label)}.{0,120}?${escapeForPattern(figure)}`);
   await expect
+    // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
     .poll(async () => normalize(await panel.innerText()), { message: `the preview shows ${label} ${figure}` })
     .toMatch(pattern);
 }

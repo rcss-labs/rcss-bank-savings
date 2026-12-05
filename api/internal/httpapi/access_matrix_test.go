@@ -23,6 +23,8 @@ const (
 // matrixIDs are the real ids a row's path template and body are filled with.
 type matrixIDs struct {
 	kidA, kidB, planA, planB, entryA, entryB, planTypeID int64
+	// extra holds ids an area's seed<Area>Matrix creates (for example a rule or an award), by name.
+	extra map[string]int64
 }
 
 // matrixRow is one route: its access class, a concrete request, and what a parent gets back.
@@ -57,7 +59,7 @@ func planRoute(suffix string) func(matrixIDs, bool) string {
 func matrixRows() []matrixRow {
 	const base = "/api/v1"
 	empty := func(matrixIDs) any { return nil }
-	return []matrixRow{
+	rows := []matrixRow{
 		{pattern: "GET /api/v1/health", access: accessPublic, path: fixed(base + "/health"), parentStatus: 200},
 		{pattern: "POST /api/v1/auth/login", access: accessPublic, path: fixed(base + "/auth/login"),
 			body:         func(matrixIDs) any { return map[string]string{"username": "dad", "password": "wrong-password"} },
@@ -143,6 +145,13 @@ func matrixRows() []matrixRow {
 		{pattern: "GET /api/v1/overview", access: accessParent, path: fixed(base + "/overview"), parentStatus: 200},
 		{pattern: "GET /api/v1/liability", access: accessParent, path: fixed(base + "/liability"), parentStatus: 200},
 	}
+	for _, area := range [][]matrixRow{
+		settingsMatrixRows(), streaksMatrixRows(), challengesMatrixRows(), achievementsMatrixRows(),
+		awardsMatrixRows(), recapsMatrixRows(), kidrewardsMatrixRows(), insightsMatrixRows(),
+	} {
+		rows = append(rows, area...)
+	}
+	return rows
 }
 
 func matrixPlanType(name string) map[string]any {
@@ -168,7 +177,7 @@ func newMatrixWorld(t *testing.T) matrixWorld {
 	dad := api.SeedParent("dad", parentPassword)
 	api.SeedKid("ann", kidPassword)
 	api.SeedKid("ben", kidPassword)
-	var ids matrixIDs
+	ids := matrixIDs{extra: map[string]int64{}}
 	if err := api.DB.QueryRow(`SELECT id FROM users WHERE username = 'ann'`).Scan(&ids.kidA); err != nil {
 		t.Fatal(err)
 	}
@@ -191,8 +200,37 @@ func newMatrixWorld(t *testing.T) matrixWorld {
 			t.Fatal(err)
 		}
 	}
-	return matrixWorld{api: api, ids: ids, anonymous: api.NewClient(), kidA: api.LoginAs("ann", kidPassword), dad: dad,
+	w := matrixWorld{api: api, ids: ids, anonymous: api.NewClient(), kidA: api.LoginAs("ann", kidPassword), dad: dad,
 		kidAFresh: func() *testutil.Client { return api.LoginAs("ann", kidPassword) }}
+	for _, seed := range []func(*testing.T, *matrixWorld){
+		seedSettingsMatrix, seedStreaksMatrix, seedChallengesMatrix, seedAchievementsMatrix,
+		seedAwardsMatrix, seedRecapsMatrix, seedKidrewardsMatrix, seedInsightsMatrix,
+	} {
+		seed(t, &w)
+	}
+	return w
+}
+
+// kidWritableRoutes are the rows marked kidMayWrite, sorted.
+func kidWritableRoutes() []string {
+	var routes []string
+	for _, row := range matrixRows() {
+		if row.kidMayWrite {
+			routes = append(routes, row.pattern)
+		}
+	}
+	slices.Sort(routes)
+	return routes
+}
+
+// A kid is view-only: this list changes only when the spec grants a kid a new write, and then the
+// task that adds it updates this test in its own commit.
+func TestAccessMatrix_KidWritableRoutesArePinned(t *testing.T) {
+	want := []string{"POST /api/v1/auth/logout", "POST /api/v1/me/password", "PATCH /api/v1/me", "POST /api/v1/kids/{id}/recaps/{month}/seen"}
+	slices.Sort(want)
+	if got := kidWritableRoutes(); !slices.Equal(got, want) {
+		t.Errorf("rows marked kidMayWrite = %v, want exactly %v", got, want)
+	}
 }
 
 // writeCounts is the number of ledger and audit rows.
@@ -301,8 +339,7 @@ func TestAccessMatrix(t *testing.T) {
 				kidSucceeded = append(kidSucceeded, row.pattern)
 			}
 		}
-		want := []string{"POST /api/v1/auth/logout", "POST /api/v1/me/password", "PATCH /api/v1/me"}
-		slices.Sort(want)
+		want := kidWritableRoutes()
 		slices.Sort(kidSucceeded)
 		if !slices.Equal(kidSucceeded, want) {
 			t.Errorf("state-changing routes a kid succeeded on: %v, want exactly %v", kidSucceeded, want)

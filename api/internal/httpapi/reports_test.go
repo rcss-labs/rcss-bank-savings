@@ -96,6 +96,7 @@ type homePlan struct {
 type homeResponse struct {
 	TotalSaved          int64      `json:"total_saved"`
 	TotalInterestEarned int64      `json:"total_interest_earned"`
+	TotalBonusesEarned  int64      `json:"total_bonuses_earned"`
 	Plans               []homePlan `json:"plans"`
 }
 
@@ -116,7 +117,7 @@ func TestHome_TotalsAndGoalProgress(t *testing.T) {
 
 	var home homeResponse
 	get(t, kid, "/api/v1/home", &home)
-	if home.TotalSaved != 31260+1250 || home.TotalInterestEarned != 200+50+70 || len(home.Plans) != 2 {
+	if home.TotalSaved != 31260+1250 || home.TotalInterestEarned != 200+70 || home.TotalBonusesEarned != 50 || len(home.Plans) != 2 {
 		t.Fatalf("home: %+v", home)
 	}
 	var card homePlan
@@ -495,6 +496,7 @@ type summaryResponse struct {
 	DepositsTotal             int64  `json:"deposits_total_agorot"`
 	Profit                    int64  `json:"profit_agorot"`
 	InterestEarned            int64  `json:"interest_earned_agorot"`
+	BonusesEarned             int64  `json:"bonuses_earned_agorot"`
 	CurrentRateBP             int    `json:"current_rate_bp"`
 	NetIfEndedToday           int64  `json:"net_if_ended_today_agorot"`
 	EarliestDepositDate       string `json:"earliest_deposit_date"`
@@ -545,7 +547,7 @@ func TestSummary_FiguresMatchLedger(t *testing.T) {
 		want := summaryResponse{
 			PlanID: int64(plan["id"].(float64)), Status: "active", Today: "2026-06-15",
 			Balance: int64(state.Balance), DepositsTotal: int64(state.DepositsTotal), Profit: int64(state.Profit),
-			InterestEarned: 1000 + 200, CurrentRateBP: 3000, NetIfEndedToday: int64(split.Cash),
+			InterestEarned: 1000, BonusesEarned: 200, CurrentRateBP: 3000, NetIfEndedToday: int64(split.Cash),
 			EarliestDepositDate: "2026-06-15",
 		}
 		if s.MonthlyCapRemainingAgorot == nil || s.TotalCapRemainingAgorot == nil {

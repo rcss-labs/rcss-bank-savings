@@ -34,6 +34,10 @@ const (
 	CodePasswordUnchanged    = "password_unchanged"
 	CodeIdempotencyKeyReused = "idempotency_key_reused"
 	CodeRequestInProgress    = "request_in_progress"
+	CodeFeatureDisabled      = "feature_disabled"
+	CodeAwardNotWaiting      = "award_not_waiting"
+	CodeAlreadyAwarded       = "already_awarded"
+	CodeStreakAmountTooLow   = "streak_amount_too_low"
 	CodeInternal             = "internal"
 )
 

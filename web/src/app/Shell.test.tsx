@@ -60,11 +60,13 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other, api }) => {
         expect(await visibleNavigation(user, lang, viewport)).toEqual(labelsFor(role, lang));
       });
 
-      it('reserved rewards items are not rendered', async () => {
+      it('the rewards item is shown for each role, in the same place on phone and desktop', async () => {
         const { user } = renderApp({ path: start, me, lang, viewport, api: { ...kidHomeApi, ...api } });
         await ready(lang);
         const names = await visibleNavigation(user, lang, viewport);
-        expect(names).not.toContain(translate(app, lang, 'nav_rewards'));
+        const rewards = translate(app, lang, 'nav_rewards');
+        expect(names).toContain(rewards);
+        expect(names.indexOf(rewards)).toBe(role === 'kid' ? 1 : 5);
       });
 
       it('marks the current item', async () => {

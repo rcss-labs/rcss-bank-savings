@@ -20,10 +20,15 @@ type Reports struct {
 	plans *Plans
 	clock clock.Clock
 	loc   *time.Location
+	// settings and awards serve the bonus figures; they are built here so the constructor's callers do not change.
+	settings *RewardSettings
+	awards   *Awards
 }
 
 func NewReports(s *store.Store, plans *Plans, clk clock.Clock, loc *time.Location) *Reports {
-	return &Reports{store: s, plans: plans, clock: clk, loc: loc}
+	settings := NewRewardSettings(s, clk, loc)
+	return &Reports{store: s, plans: plans, clock: clk, loc: loc, settings: settings,
+		awards: NewAwards(s, clk, loc, plans, settings)}
 }
 
 // planLedger is a plan with its entries and derived state.
@@ -120,14 +125,20 @@ type HomePlan struct {
 type Home struct {
 	TotalSaved          money.Agorot `json:"total_saved"`
 	TotalInterestEarned money.Agorot `json:"total_interest_earned"`
+	TotalBonusesEarned  money.Agorot `json:"total_bonuses_earned"`
 	Plans               []HomePlan   `json:"plans"`
 }
 
-// liveInterestAndBonus sums the live interest and bonus entries of a plan.
-func liveInterestAndBonus(entries []Entry) money.Agorot {
+// liveInterest sums a plan's live interest entries; bonuses are a separate figure (R-P34), so no total counts one twice.
+func liveInterest(entries []Entry) money.Agorot { return liveKindTotal(entries, KindInterest) }
+
+// liveBonuses sums a plan's live bonus entries.
+func liveBonuses(entries []Entry) money.Agorot { return liveKindTotal(entries, KindBonus) }
+
+func liveKindTotal(entries []Entry, kind string) money.Agorot {
 	var total money.Agorot
 	for _, e := range entries {
-		if isLive(e) && (e.Kind == KindInterest || e.Kind == KindBonus) {
+		if isLive(e) && e.Kind == kind {
 			total += e.AmountAgorot
 		}
 	}
@@ -147,7 +158,8 @@ func (r *Reports) Home(ctx context.Context, kidID int64) (Home, error) {
 	today := calendar.Today(r.clock, r.loc)
 	home := Home{Plans: []HomePlan{}}
 	for _, pl := range ledgers {
-		home.TotalInterestEarned += liveInterestAndBonus(pl.entries)
+		home.TotalInterestEarned += liveInterest(pl.entries)
+		home.TotalBonusesEarned += liveBonuses(pl.entries)
 		if !isOpen(pl.plan) {
 			continue
 		}
@@ -193,6 +205,7 @@ type PlanSummary struct {
 	DepositsTotal             money.Agorot  `json:"deposits_total_agorot"`
 	Profit                    money.Agorot  `json:"profit_agorot"`
 	InterestEarned            money.Agorot  `json:"interest_earned_agorot"`
+	BonusesEarned             money.Agorot  `json:"bonuses_earned_agorot"`
 	CurrentRateBP             int           `json:"current_rate_bp"`
 	NetIfEndedToday           money.Agorot  `json:"net_if_ended_today_agorot"`
 	EarliestDepositDate       calendar.Date `json:"earliest_deposit_date"`
@@ -225,7 +238,7 @@ func (r *Reports) Summary(ctx context.Context, actor Principal, planID int64) (P
 	summary := PlanSummary{
 		PlanID: plan.ID, Status: pl.plan.Status, Today: today,
 		Balance: pl.state.Balance, DepositsTotal: pl.state.DepositsTotal, Profit: pl.state.Profit,
-		InterestEarned: liveInterestAndBonus(pl.entries), CurrentRateBP: currentRateBP(pl.plan, today),
+		InterestEarned: liveInterest(pl.entries), BonusesEarned: liveBonuses(pl.entries), CurrentRateBP: currentRateBP(pl.plan, today),
 		NetIfEndedToday: net, EarliestDepositDate: earliest,
 		MonthlyCapRemainingAgorot: nonNegative(capRemaining(plan.MonthlyCapAgorot, monthDeposits)),
 		TotalCapRemainingAgorot:   nonNegative(capRemaining(plan.TotalCapAgorot, pl.state.DepositsTotal)),
@@ -292,13 +305,14 @@ func (r *Reports) Series(ctx context.Context, actor Principal, planID int64) (Se
 
 // OverviewKid is one kid's row on the parent overview.
 type OverviewKid struct {
-	KidID                int64         `json:"kid_id"`
-	DisplayName          string        `json:"display_name"`
-	TotalSaved           money.Agorot  `json:"total_saved"`
-	PocketMoneyDeposited money.Agorot  `json:"pocket_money_deposited"`
-	MinSaving            money.Agorot  `json:"min_saving"`
-	Shortfall            bool          `json:"shortfall"`
-	Matured              []MaturedPlan `json:"matured"`
+	KidID                int64          `json:"kid_id"`
+	DisplayName          string         `json:"display_name"`
+	TotalSaved           money.Agorot   `json:"total_saved"`
+	PocketMoneyDeposited money.Agorot   `json:"pocket_money_deposited"`
+	MinSaving            money.Agorot   `json:"min_saving"`
+	Shortfall            bool           `json:"shortfall"`
+	Matured              []MaturedPlan  `json:"matured"`
+	AwardsWaiting        []WaitingAward `json:"awards_waiting"`
 }
 
 // MaturedPlan is a matured plan waiting to be collected.
@@ -359,6 +373,9 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 			}
 		}
 		row.Shortfall = row.PocketMoneyDeposited < row.MinSaving
+		if row.AwardsWaiting, err = r.awardsWaiting(ctx, u.ID); err != nil {
+			return Overview{}, err
+		}
 		overview.Kids = append(overview.Kids, row)
 	}
 	return overview, nil
@@ -398,6 +415,8 @@ type PlanLiability struct {
 type Liability struct {
 	Plans  []PlanLiability  `json:"plans"`
 	Totals LiabilityFigures `json:"totals"`
+	// Bonuses are paid, waiting and possible bonuses; the figures above already include paid bonuses.
+	Bonuses LiabilityBonuses `json:"bonuses"`
 }
 
 // afterTaxAtMaturity taxes the projected profit (current profit plus projected interest) at the plan's rate.
@@ -472,6 +491,9 @@ func (r *Reports) Liability(ctx context.Context) (Liability, error) {
 		out.Totals.AtMaturityWithDeposits += row.AtMaturityWithDeposits
 		out.Totals.AtMaturityWithDepositsAfterTax += row.AtMaturityWithDepositsAfterTax
 		out.Totals.NoMonthlyCap = out.Totals.NoMonthlyCap || row.NoMonthlyCap
+	}
+	if out.Bonuses, err = r.liabilityBonuses(ctx, users, today); err != nil {
+		return Liability{}, err
 	}
 	return out, nil
 }

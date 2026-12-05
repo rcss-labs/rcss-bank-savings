@@ -39,6 +39,7 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 		return nil, err
 	}
 	var result []Entry
+	var changedKids []int64 // set only when reversals were really written
 	err = l.store.InTx(ctx, func(tx *store.Store) error {
 		ledger := store.Ledger{}
 		target, err := ledger.EntryByID(ctx, tx.Tx(), in.EntryID)
@@ -57,13 +58,17 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 
 		// Lock every affected plan, lower id first, before reading entries again.
 		planIDs := distinctPlanIDs(originals)
-		plans := map[int64]Plan{}
+		// All rows are locked before any is settled: settling may take the kid lock, and no plan
+		// lock may be taken while it is held.
+		locked := map[int64]Plan{}
 		for _, id := range planIDs {
-			locked, err := l.plans.LockForUpdate(ctx, tx.Tx(), id)
-			if err != nil {
+			if locked[id], err = l.plans.LockForUpdate(ctx, tx.Tx(), id); err != nil {
 				return err
 			}
-			if plans[id], err = l.settle(ctx, tx, locked); err != nil {
+		}
+		plans := map[int64]Plan{}
+		for _, id := range planIDs {
+			if plans[id], err = l.settle(ctx, tx, locked[id]); err != nil {
 				return err
 			}
 		}
@@ -143,6 +148,9 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 			if err := audit.Record(ctx, tx.Tx(), actor.UserID, "ledger.reverse", "plan", target.PlanID, detail); err != nil {
 				return err
 			}
+			for _, id := range planIDs {
+				changedKids = append(changedKids, plans[id].KidID)
+			}
 		}
 		result = ordered
 		if in.DryRun {
@@ -152,6 +160,9 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 	})
 	if err = endDryRun(err); errors.Is(err, store.ErrNotFound) {
 		return nil, ErrNotFound
+	}
+	if err == nil {
+		l.afterChange(ctx, changedKids...)
 	}
 	return result, err
 }

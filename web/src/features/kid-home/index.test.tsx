@@ -49,7 +49,12 @@ const grandmaGift: HomePlan = {
   net_if_ended_today: 10000,
 };
 
-const home: Home = { total_saved: 41260, total_interest_earned: 5260, plans: [bike, trip, grandmaGift] };
+const home: Home = {
+  total_saved: 41260,
+  total_interest_earned: 5260,
+  total_bonuses_earned: 0,
+  plans: [bike, trip, grandmaGift],
+};
 
 // The DOM text has plain spaces (testing-library normalises whitespace); the formatter uses a no-break space.
 const plainSpaces = (value: string) => value.replace(/\s/g, ' ');

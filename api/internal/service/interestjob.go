@@ -46,8 +46,15 @@ type InterestJob struct {
 	// AfterMonthClosed, when set, runs inside the month's transaction right after the
 	// interest entry is written. An error rolls the month back. It also runs inside
 	// money-operation transactions (deposits, take-outs, reversals) that settle a plan,
-	// dry runs included, which are rolled back; it must use only the given tx.
+	// dry runs included, which are rolled back; it must use only the given tx, must never pay
+	// from inside it, and an error there fails the money operation that triggered the settle.
 	AfterMonthClosed func(ctx context.Context, tx *sql.Tx, plan Plan, month calendar.Date) error
+
+	// AfterRun, when set, is called once at the end of every Run, after all plans, also when the
+	// plans could not be listed (the summary then shows nothing was processed). An error is added
+	// to RunSummary.Errors and never stops the run. ctx may already be cancelled (Run stops early
+	// then): implementations should check ctx.Err().
+	AfterRun func(ctx context.Context, summary RunSummary) error
 }
 
 func NewInterestJob(s *store.Store, clk clock.Clock, loc *time.Location) *InterestJob {
@@ -64,6 +71,7 @@ func (j *InterestJob) Run(ctx context.Context) (RunSummary, error) {
 	}
 	planIDs, err := j.store.ActivePlanIDs(ctx)
 	if err != nil {
+		summary.Errors = append(summary.Errors, j.runAfterRun(ctx, summary)...)
 		return summary, fmt.Errorf("list active plans: %w", err)
 	}
 	for _, planID := range planIDs {
@@ -78,7 +86,19 @@ func (j *InterestJob) Run(ctx context.Context) (RunSummary, error) {
 			summary.Errors = append(summary.Errors, fmt.Errorf("plan %d: %w", planID, err))
 		}
 	}
+	summary.Errors = append(summary.Errors, j.runAfterRun(ctx, summary)...)
 	return summary, nil
+}
+
+// runAfterRun calls the AfterRun hook and returns its failure, if any, as a list to append.
+func (j *InterestJob) runAfterRun(ctx context.Context, summary RunSummary) []error {
+	if j.AfterRun == nil {
+		return nil
+	}
+	if err := j.AfterRun(ctx, summary); err != nil {
+		return []error{fmt.Errorf("after run: %w", err)}
+	}
+	return nil
 }
 
 // processPlan closes the plan's due months one transaction at a time, oldest first.

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Record a bonus</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../mockup.css">
+<style>
+/* Reward pieces. Tokens only, logical properties only. Task B3 and the screen tasks move these into CSS modules. */
+.sub { color: var(--color-muted); font-size: var(--text-sm); }
+.stack-3 { display: flex; flex-direction: column; gap: var(--space-3); }
+.row-link { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); font-weight: var(--weight-medium); }
+.section > .row-between { margin-block-end: var(--space-3); }
+.section > p.sub { margin-block: calc(-1 * var(--space-2)) var(--space-3); }
+
+/* Streak: month marks. Counted = solid square with a tick; this month = outlined square that fills from the bottom; still to go = dashed empty square. */
+.marks { list-style: none; padding: 0; margin-inline: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-3); }
+.mark { position: relative; overflow: hidden; inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--radius-sm); display: grid; place-items: center; }
+.mark svg.icon { inline-size: 1rem; block-size: 1rem; stroke-width: 3; position: relative; }
+.mark-done { background: var(--color-accent); border: 2px solid var(--color-accent); color: var(--color-on-accent); }
+.mark-now { background: var(--color-surface-raised); border: 2px solid var(--color-accent); color: var(--color-accent); }
+.mark-now > i { position: absolute; inset-inline: 0; inset-block-end: 0; background: var(--color-accent-soft); border-block-start: 2px solid var(--color-accent); }
+.mark-todo { border: 2px dashed var(--color-border-strong); }
+.marks-key { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--text-xs); color: var(--color-muted); }
+.marks-key > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.marks-key .mark { inline-size: 1rem; block-size: 1rem; border-radius: 4px; }
+.marks-key .mark svg.icon { inline-size: 0.625rem; block-size: 0.625rem; }
+.streak-line { font-size: var(--text-md); font-weight: var(--weight-medium); line-height: 1.4; }
+.pays { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); color: var(--color-muted); margin-block-start: var(--space-2); }
+
+/* Achievement badge. Earned = solid filled tile; not yet = dashed outline. Each also says so in words. */
+.badge { display: flex; gap: var(--space-3); align-items: flex-start; }
+.badge-tile { flex: none; inline-size: 3rem; block-size: 3rem; border-radius: var(--radius-md); display: grid; place-items: center; }
+.badge-tile svg.icon { inline-size: 1.5rem; block-size: 1.5rem; }
+.badge-earned .badge-tile { background: var(--color-accent); border: 2px solid var(--color-accent); color: var(--color-on-accent); }
+.badge-open .badge-tile { border: 2px dashed var(--color-border-strong); color: var(--color-muted); }
+.badge-body { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.badge-small .badge-tile { inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--radius-sm); }
+.badge-small .badge-tile svg.icon { inline-size: 1.25rem; block-size: 1.25rem; }
+.badge-list > li { padding-block: var(--space-3); border-block-end: 1px solid var(--color-border); }
+.badge-list > li:first-child { padding-block-start: 0; }
+.badge-list > li:last-child { border-block-end: 0; padding-block-end: 0; }
+.progress-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); font-size: var(--text-sm); margin-block-start: var(--space-1); }
+.icon-cell { display: inline-flex; align-items: center; gap: var(--space-2); }
+.icon-cell svg.icon { color: var(--color-accent); }
+
+/* Parent Rewards: a tab bar from 720px, one select below it. Same five entries. */
+.tabs { display: none; }
+.tabs-select { margin-block-end: var(--space-5); }
+.count { min-inline-size: 1.5rem; block-size: 1.5rem; padding-inline: var(--space-1); border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent); font-size: var(--text-xs); font-weight: var(--weight-bold); display: inline-grid; place-items: center; }
+@media (min-width: 720px) {
+  .tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); border-block-end: 1px solid var(--color-border-strong); margin-block-end: var(--space-6); }
+  .tabs a { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); padding-inline: var(--space-4); color: var(--color-text); text-decoration: none; border-block-end: 3px solid transparent; margin-block-end: -1px; }
+  .tabs a[aria-current="page"] { color: var(--color-accent); font-weight: var(--weight-bold); border-block-end-color: var(--color-accent); }
+  .tabs-select { display: none; }
+}
+.cell-stack { display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }
+.dt .name-cell { min-inline-size: 8rem; }
+.dt td.num .cell-stack { align-items: flex-end; }
+.row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+@media (min-width: 1280px) { .row-actions { min-inline-size: 11.5rem; } }
+.money-layout > div { margin-block-start: var(--space-4); }
+@media (min-width: 1024px) { .money-layout > div { margin-block-start: 0; } }
+@media (max-width: 719px) {
+  .dt td .cell-stack { align-items: flex-end; text-align: end; }
+  .dt td.cell-title .cell-stack { align-items: flex-start; text-align: start; }
+  .row-actions { justify-content: flex-start; }
+}
+
+/* Settings switches: the row says On or Off in words as well. */
+.switch-row { display: flex; align-items: flex-start; gap: var(--space-3); min-block-size: var(--target-min); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); }
+.switch-row:last-of-type { border-block-end: 0; }
+.switch-row .switch-track { margin-block-start: 0.2rem; }
+.switch-row .switch-text { flex: 1; min-inline-size: 0; }
+.switch-row .switch-state { flex: none; font-size: var(--text-sm); font-weight: var(--weight-bold); min-inline-size: 2.25rem; text-align: end; }
+.switch-row[aria-disabled="true"] { color: var(--color-muted); }
+.switch-row[aria-disabled="true"] .switch-track { background: var(--color-border); }
+
+/* Simulator: native range inputs, a number field beside each. */
+input[type="range"] { inline-size: 100%; min-block-size: var(--target-min); margin: 0; accent-color: var(--color-accent); }
+.sim-control { display: flex; flex-direction: column; gap: var(--space-1); }
+.sim-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.sim-head label { font-weight: var(--weight-medium); font-size: var(--text-sm); }
+.sim-head output { font-weight: var(--weight-bold); }
+.sim-row { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: var(--space-3); align-items: center; }
+.sim-ends { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--color-muted); }
+.result { margin-block-start: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-surface-sunken); }
+.result .lg { display: block; }
+.is-loading { opacity: 0.45; }
+
+/* Icon picker: sixteen radio tiles, four to a row. */
+.icon-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.icon-choice { position: relative; min-block-size: 4rem; padding: var(--space-1); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; font-size: var(--text-xs); line-height: 1.2; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface-raised); }
+.icon-choice svg.icon { inline-size: 1.5rem; block-size: 1.5rem; }
+.icon-choice[aria-checked="true"] { border: 2px solid var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent); font-weight: var(--weight-bold); }
+.icon-choice svg.picked { display: none; position: absolute; inset-block-start: 3px; inset-inline-end: 3px; inline-size: 0.875rem; block-size: 0.875rem; stroke-width: 3; }
+.icon-choice[aria-checked="true"] svg.picked { display: block; }
+
+/* Dialog details used by the reward dialogs */
+.dialog-scrim.page-scrim { min-block-size: 100vh; border-radius: 0; }
+.dialog-scroll { display: flex; flex-direction: column; gap: var(--space-4); }
+.recap-section { padding-block-start: var(--space-4); border-block-start: 1px solid var(--color-border); }
+.recap-section > h3 { margin-block-end: var(--space-2); }
+.recap-list > li { padding-block: var(--space-2); }
+.kid-rows > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); min-block-size: var(--target-min); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); }
+.kid-rows > li:last-child { border-block-end: 0; }
+.frames { display: grid; gap: var(--space-6); margin-block-start: var(--space-10); }
+.frames > h2 { margin-block-end: calc(-1 * var(--space-2)); }
+.context-note { border-inline-start: 4px solid var(--color-border-strong); padding-inline-start: var(--space-3); color: var(--color-muted); font-size: var(--text-sm); margin-block-end: var(--space-4); }
+.strip-grid { display: grid; gap: var(--space-4); }
+.strip-grid > div + div { border-block-start: 1px solid var(--color-border); padding-block-start: var(--space-4); }
+@media (min-width: 720px) {
+  .strip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
+  .strip-grid > div + div { border-block-start: 0; padding-block-start: 0; border-inline-start: 1px solid var(--color-border); padding-inline-start: var(--space-5); }
+}
+.figures { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1024px) { .figures { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.figures .lg { overflow-wrap: anywhere; }
+</style>
+<script>(function(){var q=new URLSearchParams(location.search).get('lang');var l=q==='en'?'en':'he';var d=document.documentElement;d.lang=l;d.dir=l==='he'?'rtl':'ltr';document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('a[href$=".html"]').forEach(function(a){a.setAttribute('href',a.getAttribute('href')+'?lang='+l);});});})();</script>
+</head>
+<body class="form-page">
+<div class="shell">
+<aside class="sidebar"><span class="brand-row"><span class="brand-mark" aria-hidden="true">₪</span><span class="brand"><span lang="he">הבנק המשפחתי</span><span lang="en">Family Bank</span></span></span><nav aria-label="Main"><a href="parent-overview.html" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span><span lang="he">סקירה</span><span lang="en">Overview</span></span></a><a href="parent-plan-types.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg><span><span lang="he">סוגי תוכניות</span><span lang="en">Plan types</span></span></a><a href="parent-liability.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span><span lang="he">התחייבויות</span><span lang="en">Liability</span></span></a><a href="parent-people.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M17 5.5a3 3 0 0 1 0 5.5M18 14c2 .6 3 2.6 3 6"/></svg><span><span lang="he">אנשים</span><span lang="en">People</span></span></a><a href="parent-security.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"/></svg><span><span lang="he">אבטחה</span><span lang="en">Security</span></span></a><a href="parent-rewards-awards.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM9 11.5L6.5 3h4L12 7l1.5-4h4L15 11.5"/></svg><span><span lang="he">פרסים</span><span lang="en">Rewards</span></span></a><a href="account.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg><span><span lang="he">החשבון שלי</span><span lang="en">Account</span></span></a></nav><div class="who-block"><span lang="he">החשבון המחובר: </span><span lang="en">Signed in as </span><span lang="he">דנה</span><span lang="en">Dana</span></div></aside>
+<div class="shell-body">
+<header class="topbar topbar-app"><span class="brand-row"><span class="brand-mark" aria-hidden="true">₪</span><span class="brand"><span lang="he">הבנק המשפחתי</span><span lang="en">Family Bank</span></span></span><span class="who"><span lang="he">דנה</span><span lang="en">Dana</span></span></header>
+<main>
+<a class="back" href="parent-plan.html"><svg class="icon icon-flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span><span lang="he">חזרה לתוכנית</span><span lang="en">Back to the plan</span></span></a><div class="page-head"><div><h1><span lang="he">רישום בונוס</span><span lang="en">Record a bonus</span></h1><div class="muted"><bdi class="user-text" dir="auto">Bike</bdi> · <span lang="he">נועה</span><span lang="en">Noa</span> · <span lang="he">יתרה</span><span lang="en">balance</span> <bdi class="amt">312.60&nbsp;₪</bdi></div></div></div><div class="money-layout"><form class="form" onsubmit="return false"><div class="field"><label for="b-a"><span lang="he">סכום (₪)</span><span lang="en">Amount (₪)</span></label><input id="b-a" class="num" type="text" value="20.00"></div><div class="field"><label for="b-n"><span lang="he">הערה (לא חובה)</span><span lang="en">Note (optional)</span></label><input id="b-n" class="" type="text" value="Thanks for helping with the move" aria-describedby="b-n-h"><div class="hint" id="b-n-h"><span lang="he">הילד רואה את ההערה ליד התנועה. עד 500 תווים.</span><span lang="en">The kid sees this on the entry. Up to 500 characters.</span></div></div><p class="recorded-today"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><span><span lang="he">נרשם היום, <span lang="he">05.12.2026</span><span lang="en">05/12/2026</span></span><span lang="en">Recorded today, <span lang="he">05.12.2026</span><span lang="en">05/12/2026</span></span></span></p><div class="notice notice-info"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.1"/></svg><div><span lang="he">בונוס הוא כסף מהבנק. הוא נחשב רווח וחייב במס כשמוציאים אותו, ולא נספר במינימום החודשי, ברצפים, באתגרים או בתקרות ההפקדה. בונוס שנרשם ביד משולם מיד ונספר במגבלת הבונוס החודשית של נועה.</span><span lang="en">A bonus is money from the bank. It counts as profit and is taxed when taken out, and it does not count toward the monthly minimum, streaks, challenges or deposit limits. A bonus recorded by hand is paid at once and counts toward Noa's monthly bonus limit.</span></div></div></form><div><section class="preview" aria-labelledby="pv" aria-live="polite"><h2 id="pv"><span lang="he">מה יקרה</span><span lang="en">What will happen</span></h2><dl class="facts"><dt><span lang="he">יתרה היום</span><span lang="en">Balance today</span></dt><dd><bdi class="amt">312.60&nbsp;₪</bdi></dd><dt><span lang="he">בונוס</span><span lang="en">Bonus</span></dt><dd><bdi class="amt">+20.00&nbsp;₪</bdi></dd></dl><div class="row-between total"><span><span lang="he">יתרה חדשה</span><span lang="en">New balance</span></span><span><bdi class="amt">332.60&nbsp;₪</bdi></span></div><p class="xs muted" style="margin-block-start:var(--space-2)"><span lang="he">התצוגה המקדימה מתעדכנת אחרי כל שינוי. אי אפשר לאשר עד שהיא תואמת למה שהוקלד.</span><span lang="en">The preview refreshes after each change. Confirm stays unavailable until it matches what you typed.</span></p></section></div></div><div class="confirm-bar"><a class="btn btn-secondary" href="parent-plan.html"><span lang="he">ביטול</span><span lang="en">Cancel</span></a><a class="btn" href="parent-plan.html"><span lang="he">אישור הבונוס</span><span lang="en">Confirm bonus</span></a></div><div class="frames"><h2><span lang="he">מצבים נוספים של המסך</span><span lang="en">Other states of this screen</span></h2><section><div class="demo-frame"><div class="panel-label"><span lang="he">סכום של 0 נדחה כבר בשדה</span><span lang="en">An amount of 0 is refused at the field</span></div><div class="field"><label for="be-a"><span lang="he">סכום (₪)</span><span lang="en">Amount (₪)</span></label><input id="be-a" class="num" type="text" value="0.00" aria-describedby="be-a-h" aria-invalid="true"><div class="field-error" id="be-a-h"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.1"/></svg><span><span lang="he">הסכום חייב להיות מעל 0.</span><span lang="en">The amount must be above 0.</span></span></div></div></div></section><section><div class="demo-frame"><div class="panel-label"><span lang="he">התוכנית לא פעילה (plan_not_active): התצוגה המקדימה מסרבת</span><span lang="en">The plan is not active (plan_not_active): the preview refuses</span></div><section class="preview preview-refused"><h2><span lang="he">מה יקרה</span><span lang="en">What will happen</span></h2><div class="notice notice-error" role="alert"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v4M12 17h.1"/></svg><div><span lang="he">אפשר לרשום בונוס רק לתוכנית פעילה.</span><span lang="en">A bonus can be recorded only on an active plan.</span></div></div></section></div></section></div>
+</main>
+</div>
+</div>
+<nav class="bottombar" aria-label="Main"><a href="parent-overview.html" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span><span lang="he">סקירה</span><span lang="en">Overview</span></span></a><a href="parent-plan-types.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg><span><span lang="he">סוגי תוכניות</span><span lang="en">Plan types</span></span></a><a href="parent-liability.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span><span lang="he">התחייבויות</span><span lang="en">Liability</span></span></a><details class=""><summary><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:3"><path d="M5 12h.1M12 12h.1M19 12h.1"/></svg><span><span lang="he">עוד</span><span lang="en">More</span></span></summary><div class="sheet"><a href="parent-people.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M17 5.5a3 3 0 0 1 0 5.5M18 14c2 .6 3 2.6 3 6"/></svg><span><span lang="he">אנשים</span><span lang="en">People</span></span></a><a href="parent-security.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"/></svg><span><span lang="he">אבטחה</span><span lang="en">Security</span></span></a><a href="parent-rewards-awards.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM9 11.5L6.5 3h4L12 7l1.5-4h4L15 11.5"/></svg><span><span lang="he">פרסים</span><span lang="en">Rewards</span></span></a><a href="account.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.5-6 8-6s8 2 8 6"/></svg><span><span lang="he">החשבון שלי</span><span lang="en">Account</span></span></a></div></details></nav>
+</body>
+</html>

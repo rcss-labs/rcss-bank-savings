@@ -22,6 +22,9 @@ type Route = {
   form?: boolean;
 };
 
+/** The five sections of the parent's Rewards screen. */
+const REWARD_TABS = ['awards', 'streaks', 'challenges', 'achievements', 'settings'] as const;
+
 const PHONE = { width: 360, height: 740 } as const;
 const DESKTOP = { width: 1280, height: 800 } as const;
 
@@ -51,6 +54,7 @@ async function allRoutes(parentApi: APIRequestContext, kidUsername: string, lang
     { path: plan(matured.id), role: 'parent' },
     { path: `${plan(goal.id)}/deposit`, role: 'parent', form: true },
     { path: `${plan(goal.id)}/withdraw`, role: 'parent', form: true },
+    { path: `${plan(goal.id)}/bonus`, role: 'parent', form: true },
     { path: `${plan(matured.id)}/pay-out`, role: 'parent', form: true },
     { path: `${plan(matured.id)}/roll-over`, role: 'parent', form: true },
     { path: `${plan(goal.id)}/entries/${reversible.id}/reverse`, role: 'parent', form: true },
@@ -59,11 +63,13 @@ async function allRoutes(parentApi: APIRequestContext, kidUsername: string, lang
     { path: `/parent/plan-types/${firstType.id}`, role: 'parent' },
     { path: `/parent/open-plan?kid=${kidId}`, role: 'parent' },
     { path: '/parent/liability', role: 'parent' },
+    ...REWARD_TABS.map((tab): Route => ({ path: `/parent/rewards?tab=${tab}`, role: 'parent' })),
     { path: '/parent/people', role: 'parent' },
     { path: '/parent/security', role: 'parent' },
     { path: '/account', role: 'parent' },
     { path: '/change-password', role: 'parent' },
     { path: '/', role: 'kid' },
+    { path: '/rewards', role: 'kid' },
     { path: `/plans/${goal.id}`, role: 'kid' },
     { path: `/plans/${matured.id}`, role: 'kid' },
     { path: `/plans/${gift.id}`, role: 'kid' },
@@ -140,18 +146,37 @@ async function snapshotOf(page: Page, withNavigation: boolean): Promise<Snapshot
       text.replace(/[‎‏؜‪-‮⁦-⁩]/g, '').replace(/[  ]/g, ' ').replace(/\s+/g, ' ').trim();
     const shown = (element: Element) => (element as HTMLElement).checkVisibility();
     const nameOf = (element: Element) =>
+      // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
       clean(element.getAttribute('aria-label') ?? (element as HTMLElement).innerText ?? '');
     const main = document.querySelector('main');
-    const actions = [...(main?.querySelectorAll('a[href], button, [role="button"], summary') ?? [])]
-      .filter(shown)
-      .map((element) => `${element.tagName === 'A' ? 'link' : 'button'}: ${nameOf(element)}`)
-      .sort();
+    // A screen with sections reaches them by a tab bar on a desktop and by a select on a phone. They are the same
+    // choices, so each is listed as "section: <tab id>" whichever way the screen offers it.
+    const tab = new URL(location.href).searchParams.get('tab');
+    const picker = tab
+      ? [...(main?.querySelectorAll('select') ?? [])].find((select) =>
+          [...select.options].some((option) => option.value === tab),
+        )
+      : undefined;
+    const tabLinks = [...(main?.querySelectorAll('nav a[href*="tab="]') ?? [])];
+    const sections = (
+      picker
+        ? [...picker.options].map((option) => option.value)
+        : tabLinks.map((link) => new URL((link as HTMLAnchorElement).href).searchParams.get('tab') ?? '')
+    ).map((id) => `section: ${id}`);
+    const actions = [
+      ...[...(main?.querySelectorAll('a[href], button, [role="button"], summary') ?? [])]
+        .filter((element) => shown(element) && !tabLinks.includes(element))
+        .map((element) => `${element.tagName === 'A' ? 'link' : 'button'}: ${nameOf(element)}`),
+      ...sections,
+    ].sort();
     const navigation = includeNavigation
       ? [...document.querySelectorAll('nav a[href]')]
+          .filter((element) => !tabLinks.includes(element))
           .filter(shown)
           .map((element) => `${(element as HTMLAnchorElement).getAttribute('href') ?? ''} ${nameOf(element)}`)
           .sort()
       : [];
+    // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
     const text = clean(main?.innerText ?? '');
     const figures = [
       ...new Set([

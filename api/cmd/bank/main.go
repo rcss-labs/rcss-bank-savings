@@ -92,12 +92,24 @@ func serve(cfg config.Config) {
 	ledger := service.NewLedger(store.New(database), plans, clk, loc)
 	interestJob := service.NewInterestJob(store.New(database), clk, loc)
 	ledger.Settler = interestJob
+	rewardSettings := service.NewRewardSettings(store.New(database), clk, loc)
+	awards := service.NewAwards(store.New(database), clk, loc, plans, rewardSettings)
+	engine := service.NewRewardEngine(store.New(database), clk, loc, rewardSettings, awards)
+	interestJob.AfterMonthClosed = engine.AfterMonthClosed
+	interestJob.AfterRun = engine.AfterRun
+	ledger.AfterChange = engine.AfterLedgerChange
+	awards.AfterChange = engine.AfterLedgerChange
 	interestDone := make(chan struct{})
 	go func() {
 		defer close(interestDone)
 		interestJob.Start(ctx)
 	}()
-	handler := httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, Ledger: ledger, Reports: service.NewReports(store.New(database), plans, clk, loc), Idempotency: store.New(database), Clock: clk, CookieSecure: cfg.CookieSecure})
+	handler := httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, Ledger: ledger, Reports: service.NewReports(store.New(database), plans, clk, loc), Idempotency: store.New(database), Clock: clk, CookieSecure: cfg.CookieSecure,
+		RewardSettings: rewardSettings, StreakRules: service.NewStreakRules(store.New(database), clk, loc, rewardSettings),
+		Challenges: service.NewChallenges(store.New(database), clk, loc), Achievements: service.NewAchievements(store.New(database), clk, loc),
+		Awards: awards, Engine: engine, Recaps: service.NewRecaps(store.New(database), clk, loc),
+		RewardViews: service.NewRewardViews(store.New(database), clk, loc, rewardSettings),
+		Insights:    service.NewInsights(store.New(database), clk, loc, plans, rewardSettings)})
 	ln, err := net.Listen("tcp", cfg.ListenAddr)
 	if err != nil {
 		log.Fatalf("listen %s: %v", cfg.ListenAddr, err)

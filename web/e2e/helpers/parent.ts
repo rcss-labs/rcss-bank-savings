@@ -19,6 +19,8 @@ export const MATURED_PLAN_NAME: Record<Lang, string> = {
   en: "Last year's savings",
 };
 export const GOAL_PLAN_NAME: Record<Lang, string> = { he: 'חיסכון לאופניים', en: 'Bike savings' };
+/** The second goal plan rewards.sql adds: its goal is within reach at the seeded saving pace. */
+export const REACHABLE_GOAL_PLAN_NAME: Record<Lang, string> = { he: 'חיסכון למצלמה', en: 'Camera savings' };
 export const LONG_PLAN_NAME = 'אבcd'.repeat(25);
 
 type Json = Record<string, unknown>;
@@ -174,6 +176,7 @@ export const shekels = (agorot: number): string => (agorot / 100).toFixed(2);
 
 /** The page's text with direction marks removed. */
 export async function mainText(page: Page): Promise<string> {
+  // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
   return normalize(await page.locator('main').innerText());
 }
 
