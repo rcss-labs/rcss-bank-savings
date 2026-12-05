@@ -31,6 +31,8 @@ import { fullMonths, KIND_FIELDS, KINDS, todayIso } from './kinds';
 import { challengesMessages } from './messages';
 
 const MAX_DESCRIPTION_LENGTH = 500;
+/** The server's message when a requests_every_month period holds no full calendar month. */
+const PERIOD_REFUSED_MESSAGE = 'the period must include at least one full calendar month';
 
 type PlanFieldKey = 'conditionPlan' | 'bonusPlan';
 
@@ -142,7 +144,8 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
   const periodOrdered = startsOn !== '' && endsOn !== '' && endsOn >= startsOn;
   const noFullMonth = fields.day && periodOrdered && months.length === 0;
   // The server also refuses a period with no full month; its invalid_input is shown on the dates.
-  const periodRefused = fields.day && save.error?.code === 'invalid_input';
+  const periodRefused =
+    fields.day && save.error?.code === 'invalid_input' && save.error.message === PERIOD_REFUSED_MESSAGE;
   if (endsError === '' && ((submitted && noFullMonth) || periodRefused)) endsError = t('no_full_month');
   const dayNumber = /^\d+$/.test(day.trim()) ? Number(day.trim()) : 0;
   const dayValid = dayNumber >= 1 && dayNumber <= 28;
@@ -285,10 +288,23 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
         )}
         <div className={styles.dateRow}>
           <Field label={t('field_starts')} error={startsError}>
-            <DateInput value={startsOn} onChange={setStartsOn} />
+            <DateInput
+              value={startsOn}
+              onChange={(value) => {
+                setStartsOn(value);
+                save.reset();
+              }}
+            />
           </Field>
           <Field label={t('field_ends')} hint={t('ends_hint')} error={endsError}>
-            <DateInput value={endsOn} {...(startsOn ? { min: startsOn } : {})} onChange={setEndsOn} />
+            <DateInput
+              value={endsOn}
+              {...(startsOn ? { min: startsOn } : {})}
+              onChange={(value) => {
+                setEndsOn(value);
+                save.reset();
+              }}
+            />
           </Field>
         </div>
         {fields.day && periodOrdered && months.length > 0 ? (

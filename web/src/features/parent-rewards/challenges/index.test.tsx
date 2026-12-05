@@ -209,6 +209,12 @@ describe('parent rewards challenges tab', () => {
     }
   });
 
+  it('the condition is described in Hebrew too', () => {
+    expect(String(challengesMessages.he.cond_requests_every_month).replace('{day}', '22')).toBe(
+      'לבקש הפקדה עד יום 22 בכל חודש',
+    );
+  });
+
   it('lists who, the dates with the status, and the bonus in words', async () => {
     setup();
     const bikeRow = await rowOf(/Bike money/);
@@ -327,7 +333,9 @@ describe('parent rewards challenges tab', () => {
 
   it("the server's invalid_input for the period is shown on the dates", async () => {
     const { user } = setup({
-      'POST /api/v1/rewards/challenges': apiError(400, 'invalid_input'),
+      'POST /api/v1/rewards/challenges': apiError(400, 'invalid_input', {
+        message: 'the period must include at least one full calendar month',
+      }),
     });
     const dialog = await openAskMonthly(user);
     await fillAsk(user, dialog, '2099-07-01', '2099-08-31', '22');
@@ -338,6 +346,21 @@ describe('parent rewards challenges tab', () => {
       ).toBeInTheDocument(),
     );
     expect(within(dialog).getByLabelText('Ends on')).toBeInvalid();
+    setDate(dialog, 'Ends on', '2099-09-30');
+    expect(within(dialog).queryByText('Pick dates that include at least one full calendar month')).toBeNull();
+  });
+
+  it('another invalid_input for this kind shows the generic notice, not the dates error', async () => {
+    const { user } = setup({
+      'POST /api/v1/rewards/challenges': apiError(400, 'invalid_input', { message: 'kid is not active' }),
+    });
+    const dialog = await openAskMonthly(user);
+    await fillAsk(user, dialog, '2099-07-01', '2099-08-31', '22');
+    await user.click(saveButton(dialog));
+    expect(
+      await within(dialog).findByText('Some of the details are not valid. Please check and try again.'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Ends on')).toBeValid();
   });
 
   it('choosing a plan limits the challenge to its kid', async () => {
