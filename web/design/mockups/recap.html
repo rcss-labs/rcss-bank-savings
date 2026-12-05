@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monthly recap</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../mockup.css">
+<style>
+/* Reward pieces. Tokens only, logical properties only. Task B3 and the screen tasks move these into CSS modules. */
+.sub { color: var(--color-muted); font-size: var(--text-sm); }
+.stack-3 { display: flex; flex-direction: column; gap: var(--space-3); }
+.row-link { display: inline-flex; align-items: center; gap: var(--space-1); min-block-size: var(--target-min); font-weight: var(--weight-medium); }
+.section > .row-between { margin-block-end: var(--space-3); }
+.section > p.sub { margin-block: calc(-1 * var(--space-2)) var(--space-3); }
+
+/* Streak: month marks. Counted = solid square with a tick; this month = outlined square that fills from the bottom; still to go = dashed empty square. */
+.marks { list-style: none; padding: 0; margin-inline: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-3); }
+.mark { position: relative; overflow: hidden; inline-size: 1.75rem; block-size: 1.75rem; border-radius: var(--radius-sm); display: grid; place-items: center; }
+.mark svg.icon { inline-size: 1rem; block-size: 1rem; stroke-width: 3; position: relative; }
+.mark-done { background: var(--color-accent); border: 2px solid var(--color-accent); color: var(--color-on-accent); }
+.mark-now { background: var(--color-surface-raised); border: 2px solid var(--color-accent); color: var(--color-accent); }
+.mark-now > i { position: absolute; inset-inline: 0; inset-block-end: 0; background: var(--color-accent-soft); border-block-start: 2px solid var(--color-accent); }
+.mark-todo { border: 2px dashed var(--color-border-strong); }
+.marks-key { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--text-xs); color: var(--color-muted); }
+.marks-key > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.marks-key .mark { inline-size: 1rem; block-size: 1rem; border-radius: 4px; }
+.marks-key .mark svg.icon { inline-size: 0.625rem; block-size: 0.625rem; }
+.streak-line { font-size: var(--text-md); font-weight: var(--weight-medium); line-height: 1.4; }
+.pays { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-sm); color: var(--color-muted); margin-block-start: var(--space-2); }
+
+/* Achievement badge. Earned = solid filled tile; not yet = dashed outline. Each also says so in words. */
+.badge { display: flex; gap: var(--space-3); align-items: flex-start; }
+.badge-tile { flex: none; inline-size: 3rem; block-size: 3rem; border-radius: var(--radius-md); display: grid; place-items: center; }
+.badge-tile svg.icon { inline-size: 1.5rem; block-size: 1.5rem; }
+.badge-earned .badge-tile { background: var(--color-accent); border: 2px solid var(--color-accent); color: var(--color-on-accent); }
+.badge-open .badge-tile { border: 2px dashed var(--color-border-strong); color: var(--color-muted); }
+.badge-body { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.badge-small .badge-tile { inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--radius-sm); }
+.badge-small .badge-tile svg.icon { inline-size: 1.25rem; block-size: 1.25rem; }
+.badge-list > li { padding-block: var(--space-3); border-block-end: 1px solid var(--color-border); }
+.badge-list > li:first-child { padding-block-start: 0; }
+.badge-list > li:last-child { border-block-end: 0; padding-block-end: 0; }
+.progress-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); font-size: var(--text-sm); margin-block-start: var(--space-1); }
+.icon-cell { display: inline-flex; align-items: center; gap: var(--space-2); }
+.icon-cell svg.icon { color: var(--color-accent); }
+
+/* Parent Rewards: a tab bar from 720px, one select below it. Same five entries. */
+.tabs { display: none; }
+.tabs-select { margin-block-end: var(--space-5); }
+.count { min-inline-size: 1.5rem; block-size: 1.5rem; padding-inline: var(--space-1); border-radius: var(--radius-full); background: var(--color-accent); color: var(--color-on-accent); font-size: var(--text-xs); font-weight: var(--weight-bold); display: inline-grid; place-items: center; }
+@media (min-width: 720px) {
+  .tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); border-block-end: 1px solid var(--color-border-strong); margin-block-end: var(--space-6); }
+  .tabs a { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--target-min); padding-inline: var(--space-4); color: var(--color-text); text-decoration: none; border-block-end: 3px solid transparent; margin-block-end: -1px; }
+  .tabs a[aria-current="page"] { color: var(--color-accent); font-weight: var(--weight-bold); border-block-end-color: var(--color-accent); }
+  .tabs-select { display: none; }
+}
+.cell-stack { display: flex; flex-direction: column; gap: var(--space-1); align-items: flex-start; }
+.dt .name-cell { min-inline-size: 8rem; }
+.dt td.num .cell-stack { align-items: flex-end; }
+.row-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+@media (min-width: 1280px) { .row-actions { min-inline-size: 11.5rem; } }
+.money-layout > div { margin-block-start: var(--space-4); }
+@media (min-width: 1024px) { .money-layout > div { margin-block-start: 0; } }
+@media (max-width: 719px) {
+  .dt td .cell-stack { align-items: flex-end; text-align: end; }
+  .dt td.cell-title .cell-stack { align-items: flex-start; text-align: start; }
+  .row-actions { justify-content: flex-start; }
+}
+
+/* Settings switches: the row says On or Off in words as well. */
+.switch-row { display: flex; align-items: flex-start; gap: var(--space-3); min-block-size: var(--target-min); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); }
+.switch-row:last-of-type { border-block-end: 0; }
+.switch-row .switch-track { margin-block-start: 0.2rem; }
+.switch-row .switch-text { flex: 1; min-inline-size: 0; }
+.switch-row .switch-state { flex: none; font-size: var(--text-sm); font-weight: var(--weight-bold); min-inline-size: 2.25rem; text-align: end; }
+.switch-row[aria-disabled="true"] { color: var(--color-muted); }
+.switch-row[aria-disabled="true"] .switch-track { background: var(--color-border); }
+
+/* Simulator: native range inputs, a number field beside each. */
+input[type="range"] { inline-size: 100%; min-block-size: var(--target-min); margin: 0; accent-color: var(--color-accent); }
+.sim-control { display: flex; flex-direction: column; gap: var(--space-1); }
+.sim-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-1) var(--space-3); }
+.sim-head label { font-weight: var(--weight-medium); font-size: var(--text-sm); }
+.sim-head output { font-weight: var(--weight-bold); }
+.sim-row { display: grid; grid-template-columns: minmax(0, 1fr) 6rem; gap: var(--space-3); align-items: center; }
+.sim-ends { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--color-muted); }
+.result { margin-block-start: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-surface-sunken); }
+.result .lg { display: block; }
+.is-loading { opacity: 0.45; }
+
+/* Icon picker: sixteen radio tiles, four to a row. */
+.icon-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.icon-choice { position: relative; min-block-size: 4rem; padding: var(--space-1); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; font-size: var(--text-xs); line-height: 1.2; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); background: var(--color-surface-raised); }
+.icon-choice svg.icon { inline-size: 1.5rem; block-size: 1.5rem; }
+.icon-choice[aria-checked="true"] { border: 2px solid var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent); font-weight: var(--weight-bold); }
+.icon-choice svg.picked { display: none; position: absolute; inset-block-start: 3px; inset-inline-end: 3px; inline-size: 0.875rem; block-size: 0.875rem; stroke-width: 3; }
+.icon-choice[aria-checked="true"] svg.picked { display: block; }
+
+/* Dialog details used by the reward dialogs */
+.dialog-scrim.page-scrim { min-block-size: 100vh; border-radius: 0; }
+.dialog-scroll { display: flex; flex-direction: column; gap: var(--space-4); }
+.recap-section { padding-block-start: var(--space-4); border-block-start: 1px solid var(--color-border); }
+.recap-section > h3 { margin-block-end: var(--space-2); }
+.recap-list > li { padding-block: var(--space-2); }
+.kid-rows > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); min-block-size: var(--target-min); padding-block: var(--space-2); border-block-end: 1px solid var(--color-border); }
+.kid-rows > li:last-child { border-block-end: 0; }
+.frames { display: grid; gap: var(--space-6); margin-block-start: var(--space-10); }
+.frames > h2 { margin-block-end: calc(-1 * var(--space-2)); }
+.context-note { border-inline-start: 4px solid var(--color-border-strong); padding-inline-start: var(--space-3); color: var(--color-muted); font-size: var(--text-sm); margin-block-end: var(--space-4); }
+.strip-grid { display: grid; gap: var(--space-4); }
+.strip-grid > div + div { border-block-start: 1px solid var(--color-border); padding-block-start: var(--space-4); }
+@media (min-width: 720px) {
+  .strip-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
+  .strip-grid > div + div { border-block-start: 0; padding-block-start: 0; border-inline-start: 1px solid var(--color-border); padding-inline-start: var(--space-5); }
+}
+.figures { display: grid; gap: var(--space-4); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1024px) { .figures { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.figures .lg { overflow-wrap: anywhere; }
+</style>
+<script>(function(){var q=new URLSearchParams(location.search).get('lang');var l=q==='en'?'en':'he';var d=document.documentElement;d.lang=l;d.dir=l==='he'?'rtl':'ltr';document.addEventListener('DOMContentLoaded',function(){document.querySelectorAll('a[href$=".html"]').forEach(function(a){a.setAttribute('href',a.getAttribute('href')+'?lang='+l);});});})();</script>
+</head>
+<body>
+<div class="dialog-scrim page-scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="recap-t"><div class="dialog-head"><h2 id="recap-t"><span lang="he">נובמבר 2026 בחיסכון שלך</span><span lang="en">Your savings in November 2026</span></h2><a class="btn btn-quiet" href="#" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></a></div><div class="dialog-scroll"><p class="muted"><span lang="he">החודש נסגר. הנה מה שקרה בחיסכון שלך.</span><span lang="en">The month has closed. Here is what happened in your savings.</span></p><section class="recap-section" aria-labelledby="r1"><h3 id="r1"><span lang="he">מה הפקדת</span><span lang="en">What you put in</span></h3><dl class="facts"><dt><span lang="he">מדמי כיס</span><span lang="en">From pocket money</span></dt><dd><bdi class="amt">40.00&nbsp;₪</bdi></dd><dt><span lang="he">מכסף אחר</span><span lang="en">From other money</span></dt><dd><bdi class="amt">50.00&nbsp;₪</bdi></dd></dl></section><section class="recap-section" aria-labelledby="r2"><h3 id="r2"><span lang="he">מה הכסף הרוויח בעצמו</span><span lang="en">What your money earned by itself</span></h3><dl class="facts"><dt><span lang="he">ריבית</span><span lang="en">Interest</span></dt><dd><bdi class="amt">17.40&nbsp;₪</bdi></dd><dt><span lang="he">בונוסים ששולמו</span><span lang="en">Bonuses paid</span></dt><dd><bdi class="amt">15.00&nbsp;₪</bdi></dd></dl></section><section class="recap-section" aria-labelledby="r3"><h3 id="r3"><span lang="he">רצפים</span><span lang="en">Streaks</span></h3><ul class="recap-list"><li><div class="strong"><bdi class="user-text" dir="auto">חוסך מתמיד</bdi></div><ol class="marks" style="margin-block:var(--space-2)"><li class="mark mark-done"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span class="sr-only"><span lang="he">חודש 1: נספר</span><span lang="en">Month 1: counted</span></span></li><li class="mark mark-done"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span class="sr-only"><span lang="he">חודש 2: נספר</span><span lang="en">Month 2: counted</span></span></li><li class="mark mark-todo"><span class="sr-only"><span lang="he">חודש 3: עוד לפנינו</span><span lang="en">Month 3: still to go</span></span></li></ol><div><span lang="he">נובמבר נספר. 2 מתוך 3 חודשים.</span><span lang="en">November counted. 2 of 3 months.</span></div></li><li><div class="strong"><bdi class="user-text" dir="auto">חוסך גדול</bdi></div><div><span lang="he">נובמבר לא נספר. הספירה מתחילה מחדש, 0 מתוך 6 חודשים.</span><span lang="en">November did not count. The count starts again, 0 of 6 months.</span></div></li><li><div class="strong"><bdi class="user-text" dir="auto">Summer sprint</bdi></div><div><span class="tag tag-positive"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span lang="he">הרצף הושלם</span><span lang="en">Streak completed</span></span> <span lang="he">2 מתוך 2 חודשים.</span><span lang="en">2 of 2 months.</span></div></li></ul></section><section class="recap-section" aria-labelledby="r4"><h3 id="r4"><span lang="he">אתגרים והישגים</span><span lang="en">Challenges and achievements</span></h3><div class="stack-3"><div class="badge badge-earned badge-small"><span class="badge-tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V4M6 5h11l-2.5 3.5L17 12H6"/></svg></span><div class="badge-body"><div class="strong"><bdi class="user-text" dir="auto">Save 50 ₪ in November</bdi></div><div><span class="tag tag-positive"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span lang="he">אתגר שהושלם</span><span lang="en">Challenge completed</span></span> <span lang="he">בונוס</span><span lang="en">Bonus</span> <bdi class="amt">15.00&nbsp;₪</bdi></div></div></div><div class="badge badge-earned badge-small"><span class="badge-tile"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v4H4zM5.5 14v6h13v-6M12 10v10M12 10c-2 0-4-1-4-3a2 2 0 0 1 4 0zM12 10c2 0 4-1 4-3a2 2 0 0 0-4 0"/></svg></span><div class="badge-body"><div class="strong"><bdi class="user-text" dir="auto">Helped Grandpa</bdi></div><div><span class="tag tag-positive"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span lang="he">הישג חדש</span><span lang="en">New achievement</span></span> <span lang="he">בונוס</span><span lang="en">Bonus</span> <bdi class="amt">20.00&nbsp;₪</bdi></div></div></div></div></section><section class="recap-section" aria-labelledby="r5"><h3 id="r5"><span lang="he">המרחק ליעדים</span><span lang="en">Distance to your goals</span></h3><div class="stack-3"><div><div class="strong"><bdi class="user-text" dir="auto">Bike</bdi></div><div><div class="progress" role="progressbar" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100" aria-label="Goal progress"><span style="inline-size:33%"></span></div><div class="progress-line"><span><bdi class="amt">293.50&nbsp;₪</bdi> <span lang="he">מתוך</span><span lang="en">of</span> <bdi class="amt">900.00&nbsp;₪</bdi></span><span class="muted"><span lang="he">נשאר</span><span lang="en">Left</span>: <bdi class="amt">606.50&nbsp;₪</bdi></span></div></div></div><div class="row-between"><span class="strong"><bdi class="user-text" dir="auto">אוזניות</bdi></span><span class="tag tag-positive"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg><span lang="he">היעד הושג</span><span lang="en">Goal reached</span></span></div></div></section></div><div class="dialog-foot"><a class="btn" href="kid-home.html"><span lang="he">הבנתי</span><span lang="en">Got it</span></a></div></div></div>
+</body>
+</html>

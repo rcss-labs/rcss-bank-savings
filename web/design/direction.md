@@ -109,3 +109,67 @@ Kid screens speak to one person in the second person singular, never with slash 
 
 
 Hebrew is the default. Each page carries both languages in the markup only in the mockups (spans with `lang`); the app uses message catalogs. Dates: `dd.mm.yyyy` in Hebrew and `dd/mm/yyyy` in English. Text typed by parents (plan names, goal names, notes, usernames) is never translated and is wrapped in a `bdi` with automatic direction; the mockups mix Hebrew and English plan names and include one 70-character name (it wraps with `overflow-wrap: anywhere`).
+
+## Rewards (plan 3)
+
+Mockups: `kid-rewards`, `recap`, `kid-plan-extras`, `parent-rewards-awards`, `-streaks`, `-challenges`, `-achievements`, `-settings`, `form-bonus` and `reward-slots`, all listed in `index.html`. Each shows its screen first and, under "Other states of this screen", the empty, refused, switched-off and dialog states in dashed frames. No token was added: every reward state is drawn with the tokens above. The reward-only CSS sits in a `<style>` block at the top of each of these mockups (the same block in all ten) because this task could not edit `mockup.css`; Task B3 and the screen tasks move it into CSS modules. The app itself still has no inline styles.
+
+### Tone
+
+Real money and real progress, in the same calm bank. A reward is a line in the ledger: a sentence, an amount and a date. No mascots, coins that are not money, confetti, avatars, leaderboards, countdown pressure or streak-loss warnings (spec section 8, Principles). Nothing animates when something is earned; the recap is the one moment the app speaks first. A month that did not count is stated flatly ("November did not count. The count starts again."), never as a warning beforehand and never in red. Kid wording follows the Language section: impersonal or first person in Hebrew, no slash forms. A bonus is called "bonus" everywhere, and its status is always words: "paid into your savings", "waiting for a parent", "not paid", "bonus reversed".
+
+### Streaks
+
+A streak is read as the spec's sentence, built from three messages: "2 of 3 months at 30.00 ₪ or more." (larger, medium weight), then "This month so far: 20.00 ₪." and either "10.00 ₪ more keeps the streak." or "This month already counts." When the run is 0 the third message is "30.00 ₪ more and this month counts." A muted line under it states the bonus ("A full streak pays 10.00 ₪", omitted when the bonus is 0) and how many times it was completed.
+
+Between the rule name and the sentence sits a row of month marks, one 28 px square per required month, in reading order (an `ol` in a flex row, so it runs right to left in Hebrew with no mirrored CSS):
+
+- **Counted:** a solid accent square with a white tick.
+- **This month so far:** a white square with a 2 px accent outline that fills from the bottom with the soft accent, to the share of the amount saved so far (fill is in the block direction, so it is the same in both directions). When the month already counts it is fully filled and carries an accent tick.
+- **Still to go:** an empty square with a dashed outline.
+
+The three differ by fill, outline style and tick, not by colour. Each mark carries hidden text ("Month 3: this month, not there yet"), and a small key under the streak list names the three marks in words. In the recap a closed month has no "this month" mark.
+
+### Achievement badges and the icon set
+
+A badge is a 48 px tile with the icon, then the name, the description and a status. **Earned:** the tile is solid accent with a white icon, plus a tag with a tick, "Earned", and the date. **Not yet earned:** the tile is an empty dashed outline with a muted icon, plus the tag "Not yet", and a progress bar with "current of target" when the target is above 0. Solid against dashed and the words carry the state; colour only reinforces. A bonus is shown as an amount with its status tag once earned. The small size (36 px tile) is used in the Home strip and the recap. Hidden achievements are not in the kid's data, so nothing is drawn for them; parents see the tag "Hidden until earned" with a lock.
+
+The 16 icons (`sprout`, `coins`, `piggy-bank`, `rocket`, `flag`, `target`, `flame`, `trophy`, `star`, `medal`, `gem`, `mountain`, `calendar`, `lock`, `gift`, `crown`) are single-colour line drawings on a 24 px grid: stroke 1.75, round caps and joins, no fill, `currentColor`, the same recipe as the navigation icons. None mirrors in RTL. The paths are in the mockups (the picker in `parent-rewards-achievements` shows all 16). The picker is a radio group of 16 tiles, four to a row at every width, each at least 64 px tall with the icon and its name; the chosen tile has a 2 px accent border, bold text and a tick in its corner. The Rewards navigation item uses the `medal` drawing.
+
+### Kid Rewards screen
+
+Sections in this order, each only when its feature is on: Streaks, Challenges (open, then "Finished" with "Completed" or "Not completed" in words), Achievements (earned first), What you earned (a DataList: what for, date, bonus, bonus status), Monthly recaps (one row per month, newest first, with an "Open" button). From 1024 px Streaks and Challenges sit beside Achievements and Monthly recaps; the earned list runs full width under them. A challenge card shows the name, days left as a tag with a clock, the description, a progress bar when the kind has a target, and the bonus ("No money, just the challenge" when it is 0). What was earned stays listed after its rule, challenge or achievement is deleted or switched off (ruling R-P10). A section whose feature is off is not rendered at all. With every feature off there is one empty state saying a parent can switch rewards on; the screen has no control that changes money.
+
+### Monthly recap
+
+A Dialog: a full-height sheet below 720 px, a centred 32 rem panel above. Title "Your savings in November 2026", one line of introduction, then five short sections separated by hairlines: **What you put in** (pocket money, other money), **What your money earned by itself** (interest, bonuses paid), **Streaks** (per rule: the marks and one sentence, or "Streak completed"), **Challenges and achievements** (small badges with their bonus), **Distance to your goals** (per goal a progress bar and the amount left, or "Goal reached"). One primary button, "Got it", pinned to the bottom of the sheet on phones; the close control and Escape do the same thing. A section with nothing to say is left out rather than shown empty. When the recap feature is off the dialog does not open and the list of past recaps is hidden.
+
+### Plan extras: earnings, forecast, simulator
+
+They sit on the kid's plan screen between the chart and the entries, full width: the earnings card and the forecast card side by side from 720 px, the simulator under them. Each card loads alone; a card whose feature is off is not rendered.
+
+- **Forecast:** one sentence in the larger size ("At about 80.00 ₪ a month you reach 900.00 ₪ around 18.05.2027"), the tag "Estimate", then "20.00 ₪ more a month gets you there about 3 weeks sooner" (weeks from 14 days, days below, nothing at 0), then a muted line naming the averaging window and the plan's end date. Not reachable, capped and already reached are each one sentence (see the frames).
+- **Simulator:** two native `<input type="range">` controls, monthly deposit and time. Each has its label and its current value in words on one line above it ("80.00 ₪ a month", "6 months, until 06/2027"), the slider and a 6 rem numeric input beside it for exact entry, and the two ends of the range in small text under it. The sliders are 44 px tall, take the accent colour through `accent-color`, and follow the page direction (the minimum is at the start edge). The two controls stack on phones and sit side by side from 720 px. The chart is under them (the dashed projection line and the dotted goal line, time left to right as in every chart), then the read-out with its earlier and later buttons, then the result line in a sunken panel: "You would have 963.10 ₪", what was put in, what the bank added, and the after-tax amount for a taxed plan. While a new answer loads the last result stays and is dimmed. The first line of the card says it is only a what-if and nothing is saved.
+
+### Parent Rewards screen
+
+One screen, heading "Rewards", five tabs in this order: **Waiting bonuses, Streak rules, Challenges, Achievements, Settings**. From 720 px they are a tab bar (links in a `nav`, 44 px tall, the current one bold with a 3 px accent underline and `aria-current`); below 720 px they are one labelled `Select` with the same five entries. Each tab is a link, so back and forward work. The Waiting tab carries the number of waiting awards as a filled pill on the tab and as "(2)" in the select; with nothing waiting there is no number.
+
+- **Waiting bonuses:** "Waiting for you" lists kid, what for, bonus, why it waits, with Approve (primary) and Decline (danger outline). A line under the heading says a waiting bonus is never paid on its own and is not tried again. Approve opens a dialog stating kid, reward, amount and the plan; an award waiting with `no_plan` shows a required plan `Select` instead and Approve stays unavailable until one is chosen. Decline asks first and says the reward stays earned. Under it, "History": every award with its status in words (paid, waiting, declined, no bonus, bonus reversed), filtered by kid. An inactive kid's past awards stay in History with an "Inactive" tag.
+- **Streak rules, Challenges, Achievements:** a DataList of at most six columns (related figures share a cell: bonus with "repeats", dates with status), "New" as the primary action beside the section heading, Edit and Delete on each row, and the row actions "Mark done" (parent-decided challenges) and "Award" (parent-awarded achievements), which open a dialog with one row per kid. Add and edit happen in a Dialog. Delete asks first and says what kids already earned is kept. When the feature is off for the whole bank a warning notice says the rules are kept but nothing is counted or paid, with a link to Settings; "Mark done" and "Award" are shown unavailable with that reason. An inactive kid is listed in those dialogs without a button.
+- **Settings:** one card for the whole bank, then one card per kid in two columns from 720 px. A card holds the seven switches, each a row with its name, one line saying what the kid stops seeing, and the word On or Off at the end, then its fields and its own Save (unavailable, with "Nothing to save", until something changes). A switch that is off for the whole bank is shown off and unavailable on each kid card with "Off for the whole bank". A limit of 0 is explained under the field: "Every bonus waits for your approval." An inactive kid's card has no switches; it says every reward section is off for an inactive kid and that what was earned is kept (ruling R-P11).
+
+### Record a bonus
+
+A money form like the others: amount, optional note ("The kid sees this on the entry"), the read-only "Recorded today" line, an info notice saying a bonus is the bank's money (profit, taxed when taken out, not counted toward the minimum, streaks, challenges or deposit limits, and counted toward the kid's monthly bonus limit), the preview with the new balance, and the confirm bar "Confirm bonus".
+
+### Slots
+
+- **Kid Home (`kid-home-strip`):** one card between the totals and the plan cards. Up to three short items (closest streak with its marks, the challenge ending soonest, the newest achievement) stacked on phones and in three columns from 720 px, then "Interest this month" and a link "All rewards". With nothing to show it renders nothing.
+- **Kid Plan (`kid-plan-extras`):** the plan extras above.
+- **Parent Overview (`parent-overview-extras`):** at the end of the screen. A heading "Bonuses waiting for you" with a link "Decide in Rewards" and one row per waiting bonus (kid, what for, bonus, why it waits); it grows by one row per bonus and has no buttons of its own. Nothing waiting, nothing rendered.
+- **Parent Liability (`parent-liability-extras`):** after the totals and before the list by plan. A heading "Bonuses", one card with five figures (two per row on phones, five in a row from 1024 px), one sentence about the monthly limits, then a five-column DataList with a row per kid (limit; paid so far and this month; waiting; next month at most and without approval, each figure labelled inside its cell).
+- **Parent Plan (`parent-plan-actions`):** one secondary button, "Bonus" with the star icon, last in the action row. It takes the room of one button and is always shown; on a plan that is not active it is unavailable with the reason "only on an active plan".
+
+This replaces the "Plan 3 slots" list above where they differ: the Home strip sits above the plan cards, not under them, and there is no slot on the Parent Kid screen (per-kid reward settings live in Rewards, Settings). The plan 2 mockups still show the reserved dashed boxes and a navigation without Rewards; the reward mockups show the navigation with it (kid: Home, Rewards, Account; parent: Rewards before Account, inside More on phones).
+
