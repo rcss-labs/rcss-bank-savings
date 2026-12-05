@@ -115,7 +115,13 @@ export const achievementsMessages = defineMessages({
 
     award_title: 'למי להעניק את {name}?',
     award_inactive: 'לא פעיל, אי אפשר להעניק.',
-    award_earned: 'הושג',
+    award_earned: 'הושג {date}',
+    kid_off: 'ההישגים כבויים לילד הזה.',
+    award_conflict: 'הילד או ההישג כובו בינתיים. הרשימה עודכנה.',
+    unavailable_bank_short: 'כבוי לכל הבנק',
+    unavailable_inactive_short: 'כבוי',
+    kids_hidden_short: 'מוסתר',
+    streak_rule_deleted: '(כלל שנמחק)',
     award_done: 'ההישג הוענק ל־{kid}.',
     award_already: 'ההישג הזה כבר הושג על ידי {kid}.',
 
@@ -237,7 +243,13 @@ export const achievementsMessages = defineMessages({
 
     award_title: 'Who gets {name}?',
     award_inactive: 'Inactive, cannot be awarded.',
-    award_earned: 'Earned',
+    award_earned: 'Earned {date}',
+    kid_off: 'Achievements are switched off for this kid.',
+    award_conflict: 'The kid or the achievement was switched off. The list was reloaded.',
+    unavailable_bank_short: 'Off for the bank',
+    unavailable_inactive_short: 'Switched off',
+    kids_hidden_short: 'Hidden',
+    streak_rule_deleted: '(deleted rule)',
     award_done: '{kid} was awarded it.',
     award_already: '{kid} has already earned this one.',
 

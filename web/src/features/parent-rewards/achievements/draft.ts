@@ -49,7 +49,7 @@ export function draftFrom(achievement: Achievement | null): AchievementDraft {
       multiple: '',
       count: '',
       streakRuleId: '',
-      bonus: null,
+      bonus: 0,
       hidden: false,
       active: true,
     };
@@ -91,6 +91,17 @@ export function parseCount(raw: string): number | null {
 /** The multiple in words: 200 is "2", 250 is "2.5". */
 export function formatMultiple(percent: number): string {
   return String(percent / 100);
+}
+
+export type CountKind = 'plans_held_to_end' | 'goals_reached' | 'challenges_completed' | 'streak_completed';
+
+export function isCountKind(kind: AchievementKind): kind is CountKind {
+  return (
+    kind === 'plans_held_to_end' ||
+    kind === 'goals_reached' ||
+    kind === 'challenges_completed' ||
+    kind === 'streak_completed'
+  );
 }
 
 /** The field each kind takes; the other parameters are sent as null. */

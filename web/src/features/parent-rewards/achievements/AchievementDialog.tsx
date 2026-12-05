@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import {
   type Achievement,
   type AchievementInput,
@@ -32,6 +32,7 @@ import {
   checkDraft,
   type DraftProblem,
   draftFrom,
+  isCountKind,
   KINDS,
   parameterFor,
   previewTarget,
@@ -74,12 +75,14 @@ const COUNT_LABEL = {
   goals_reached: 'goals_count_label',
   challenges_completed: 'challenges_count_label',
   streak_completed: 'streak_count_label',
-} as const satisfies Partial<Record<AchievementKind, MessageKey>>;
+} as const satisfies Record<string, MessageKey>;
 
 type AchievementDialogProps = {
   open: boolean;
   /** The achievement being edited, or null for a new one. */
   achievement: Achievement | null;
+  /** True when a kid has already earned it: the kind and its parameter are then fixed. */
+  locked: boolean;
   icons: IconId[];
   streakRules: StreakRule[];
   onClose(): void;
@@ -91,6 +94,7 @@ type AchievementDialogProps = {
 export function AchievementDialog({
   open,
   achievement,
+  locked,
   icons,
   streakRules,
   onClose,
@@ -99,11 +103,19 @@ export function AchievementDialog({
   const t = useT(achievementsMessages);
   const tCommon = useT(common);
   const tErrors = useT(errors);
-  const iconGroupName = useId();
+  const idPrefix = useId();
+  const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<AchievementDraft>(() => draftFrom(achievement));
   const [submitted, setSubmitted] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
   // One key per distinct request: a retry of the same save reuses it, so the server records it once.
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
+
+  // A failed submit moves focus to the first field the server or the form marked invalid.
+  useEffect(() => {
+    if (focusRequest === 0) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [focusRequest]);
 
   const save = useAction(async (input: AchievementInput) => {
     if (achievement) return updateAchievement(achievement.id, input);
@@ -123,7 +135,10 @@ export function AchievementDialog({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (input === null) return;
+    if (input === null) {
+      setFocusRequest((count) => count + 1);
+      return;
+    }
     const saved = await save.run(input);
     if (saved) onSaved(t(achievement ? 'saved_updated' : 'saved_created'));
   };
@@ -133,8 +148,6 @@ export function AchievementDialog({
     label: t(KIND_TEXT[kind].label),
     description: t(KIND_TEXT[kind].note),
   }));
-
-  const iconName = (id: IconId): string => t(ICON_TEXT[id]);
 
   let parameterField: ReactNode = null;
   switch (parameter) {
@@ -167,7 +180,7 @@ export function AchievementDialog({
     case 'count':
       parameterField = (
         <Field
-          label={t(COUNT_LABEL[draft.kind as keyof typeof COUNT_LABEL])}
+          label={isCountKind(draft.kind) ? t(COUNT_LABEL[draft.kind]) : ''}
           error={problemText('count', 'count_error')}
         >
           <TextInput
@@ -178,7 +191,13 @@ export function AchievementDialog({
         </Field>
       );
       break;
-    case 'streak':
+    case 'streak': {
+      const ruleKnown = streakRules.some((rule) => String(rule.id) === draft.streakRuleId);
+      const ruleOptions = streakRules.map((rule) => ({ value: String(rule.id), label: rule.name }));
+      // A rule that was deleted keeps its place so the field is not blank; saving then fails on the server.
+      if (draft.streakRuleId !== '' && !ruleKnown) {
+        ruleOptions.push({ value: draft.streakRuleId, label: t('streak_rule_deleted') });
+      }
       parameterField = (
         <>
           <Field
@@ -189,10 +208,7 @@ export function AchievementDialog({
             <Select
               value={draft.streakRuleId}
               onChange={(event) => change({ streakRuleId: event.target.value })}
-              options={[
-                { value: '', label: t('streak_rule_choose') },
-                ...streakRules.map((rule) => ({ value: String(rule.id), label: rule.name })),
-              ]}
+              options={[{ value: '', label: t('streak_rule_choose') }, ...ruleOptions]}
             />
           </Field>
           <Field label={t('streak_count_label')} error={problemText('count', 'count_error')}>
@@ -205,12 +221,13 @@ export function AchievementDialog({
         </>
       );
       break;
+    }
     case 'none':
       parameterField = <p className={styles.muted}>{t('kind_no_field')}</p>;
       break;
   }
 
-  const hiddenHintId = `${iconGroupName}-hidden-hint`;
+  const hiddenHintId = `${idPrefix}-hidden-hint`;
   const preview: AchievementBadgeProps['achievement'] = {
     id: achievement?.id ?? 0,
     name: draft.name,
@@ -225,7 +242,7 @@ export function AchievementDialog({
   };
 
   const conflict = achievement !== null && save.error?.code === 'conflict';
-  const formId = `${iconGroupName}-form`;
+  const formId = `${idPrefix}-form`;
 
   return (
     <Dialog
@@ -244,8 +261,8 @@ export function AchievementDialog({
         </>
       }
     >
-      <form id={formId} onSubmit={submit} className={styles.dialogForm} noValidate>
-        {conflict ? <Notice tone="warning">{t('conflict_locked')}</Notice> : null}
+      <form id={formId} ref={formRef} onSubmit={submit} className={styles.dialogForm} noValidate>
+        {locked || conflict ? <Notice tone="warning">{t('conflict_locked')}</Notice> : null}
         {save.error && !conflict ? <Notice tone="error">{errorMessage(tErrors, save.error)}</Notice> : null}
 
         <Field label={t('name_label')} error={problemText('name', 'name_error')}>
@@ -260,24 +277,24 @@ export function AchievementDialog({
         </Field>
 
         <div className={styles.field}>
-          <div className={styles.legend} id={`${iconGroupName}-legend`}>
+          <div className={styles.legend} id={`${idPrefix}-icon-legend`}>
             {t('icon_legend')}
           </div>
-          <div className={styles.iconGrid} role="radiogroup" aria-labelledby={`${iconGroupName}-legend`}>
+          <div className={styles.iconGrid} role="radiogroup" aria-labelledby={`${idPrefix}-icon-legend`}>
             {icons.map((id) => {
               const checked = draft.icon === id;
               return (
                 <label key={id} className={styles.iconChoice}>
                   <input
                     type="radio"
-                    name={iconGroupName}
+                    name={`${idPrefix}-icon`}
                     value={id}
                     checked={checked}
                     onChange={() => change({ icon: id })}
                     className={styles.radioInput}
                   />
                   <RewardIcon id={id} />
-                  <span>{iconName(id)}</span>
+                  <span>{t(ICON_TEXT[id])}</span>
                   {checked ? (
                     <span className={styles.tick}>
                       <CheckIcon />
@@ -289,13 +306,15 @@ export function AchievementDialog({
           </div>
         </div>
 
-        <RadioGroup
-          legend={t('kind_legend')}
-          options={kindOptions}
-          value={draft.kind}
-          onChange={(value) => change({ kind: value as AchievementKind })}
-        />
-        {parameterField}
+        <fieldset disabled={locked} className={styles.plainFieldset}>
+          <RadioGroup
+            legend={t('kind_legend')}
+            options={kindOptions}
+            value={draft.kind}
+            onChange={(value) => change({ kind: value as AchievementKind })}
+          />
+          {parameterField}
+        </fieldset>
 
         <Field label={t('bonus_label')} hint={t('bonus_hint')} error={problemText('bonus', 'bonus_error')}>
           <MoneyInput value={draft.bonus} parse={parseMoney} onChange={(value) => change({ bonus: value })} />

@@ -3,9 +3,11 @@ import { AppLink } from '@/app/AppLink';
 import { paths } from '@/app/paths';
 import {
   type Achievement,
+  type Award,
   getRewardSettings,
   type IconId,
   listAchievements,
+  listAwards,
   listIcons,
   listStreakRules,
   listUsers,
@@ -36,6 +38,7 @@ type Loaded = {
   settings: RewardSettings;
   streakRules: StreakRule[];
   icons: IconId[];
+  awards: Award[];
 };
 
 /** The Achievements tab: the list of achievements, and add, edit, award and delete in dialogs. */
@@ -45,14 +48,15 @@ export default function AchievementsTab() {
   const tErrors = useT(errors);
   const format = useFormat();
   const state = useLoad(async (signal): Promise<Loaded> => {
-    const [achievements, users, settings, streakRules, icons] = await Promise.all([
+    const [achievements, users, settings, streakRules, icons, awards] = await Promise.all([
       listAchievements(signal),
       listUsers(signal),
       getRewardSettings(signal),
       listStreakRules(signal),
       listIcons(signal),
+      listAwards({}, signal),
     ]);
-    return { achievements, users, settings, streakRules, icons };
+    return { achievements, users, settings, streakRules, icons, awards };
   }, []);
 
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
@@ -73,9 +77,22 @@ export default function AchievementsTab() {
   }
   if (!state.data) return <LoadingState label={tCommon('loading')} />;
 
-  const { achievements, users, settings, streakRules, icons } = state.data;
+  const { achievements, users, settings, streakRules, icons, awards } = state.data;
   const kids = users.filter((user) => user.role === 'kid');
   const featureOff = !settings.bank.achievements;
+  const switchedOffKidIds = new Set(
+    settings.kids.filter((kid) => !kid.achievements).map((kid) => kid.kid_id),
+  );
+  // Any award for an achievement fixes its condition on the server, so the form locks it up front.
+  const lockedIds = new Set(
+    awards.flatMap((award) => (award.achievement_id === null ? [] : [award.achievement_id])),
+  );
+  const earnedOnFor = (achievementId: number) =>
+    new Map(
+      awards
+        .filter((award) => award.achievement_id === achievementId)
+        .map((award) => [award.kid_id, award.earned_on] as const),
+    );
 
   const open = (next: OpenDialog) => {
     setDialog(next);
@@ -91,9 +108,13 @@ export default function AchievementsTab() {
   };
 
   // The server refuses an award when the feature is off, or when the achievement is switched off.
-  const awardUnavailable = (achievement: Achievement): string | null => {
-    if (featureOff) return t('unavailable_bank');
-    if (!achievement.active) return t('unavailable_inactive');
+  const awardUnavailable = (achievement: Achievement): { long: string; short: string } | null => {
+    if (featureOff) {
+      return { long: t('unavailable_bank'), short: t('unavailable_bank_short') };
+    }
+    if (!achievement.active) {
+      return { long: t('unavailable_inactive'), short: t('unavailable_inactive_short') };
+    }
     return null;
   };
 
@@ -132,7 +153,7 @@ export default function AchievementsTab() {
         achievement.hidden ? (
           <Tag>
             <RewardIcon id="lock" />
-            {t('kids_hidden')}
+            {t('kids_hidden_short')}
           </Tag>
         ) : (
           <span>{t('kids_visible')}</span>
@@ -155,7 +176,7 @@ export default function AchievementsTab() {
             <Button disabled={reason !== null} onClick={() => open({ kind: 'award', achievement })}>
               {t('action_award')}
             </Button>
-            {reason ? <span className={styles.reason}>{reason}</span> : null}
+            {reason ? <span className={styles.reason}>{reason.short}</span> : null}
           </>
         ) : null}
         <Button variant="secondary" onClick={() => open({ kind: 'edit', achievement })}>
@@ -200,6 +221,7 @@ export default function AchievementsTab() {
           key={`edit-${openings}`}
           open={dialogOpen}
           achievement={dialog.achievement}
+          locked={dialog.achievement !== null && lockedIds.has(dialog.achievement.id)}
           icons={icons}
           streakRules={streakRules}
           onClose={close}
@@ -212,9 +234,12 @@ export default function AchievementsTab() {
           open={dialogOpen}
           achievement={dialog.achievement}
           kids={kids}
+          earnedOn={earnedOnFor(dialog.achievement.id)}
+          switchedOffKidIds={switchedOffKidIds}
           unavailable={awardUnavailable(dialog.achievement)}
           closeLabel={t('close')}
           onClose={close}
+          onChanged={state.reload}
         />
       ) : null}
       {dialog?.kind === 'delete' ? (

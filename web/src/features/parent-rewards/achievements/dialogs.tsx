@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import {
   type Achievement,
   ApiError,
@@ -8,6 +8,7 @@ import {
   type User,
 } from '@/lib/api';
 import { useAction } from '@/lib/async';
+import { useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
 import { Button, Dialog, Notice, UserText } from '@/ui';
@@ -18,21 +19,41 @@ type AwardDialogProps = {
   open: boolean;
   achievement: Achievement;
   kids: User[];
-  /** Why nobody can be awarded right now (feature off, or the achievement is switched off); null when awarding is possible. */
-  unavailable: string | null;
+  /** Kid id to the date that kid earned this achievement. */
+  earnedOn: Map<number, string>;
+  /** Kids whose achievements are switched off. */
+  switchedOffKidIds: Set<number>;
+  /** Why nobody can be awarded right now, in full and short form; null when awarding is possible. */
+  unavailable: { long: string; short: string } | null;
   closeLabel: string;
   onClose(): void;
+  /** Called after a grant or a refusal that changed the server's data; the screen reloads its list. */
+  onChanged(): void;
 };
 
-/** Grants a parent-awarded achievement to one kid per row; each grant has its own idempotency key. */
-export function AwardDialog({ open, achievement, kids, unavailable, closeLabel, onClose }: AwardDialogProps) {
+type Outcome = { tone: 'success' | 'error'; text: string };
+
+/** Grants a parent-awarded achievement to one kid per row. A kid who has it shows the date and no button. */
+export function AwardDialog({
+  open,
+  achievement,
+  kids,
+  earnedOn,
+  switchedOffKidIds,
+  unavailable,
+  closeLabel,
+  onClose,
+  onChanged,
+}: AwardDialogProps) {
   const t = useT(achievementsMessages);
   const tCommon = useT(common);
   const tErrors = useT(errors);
+  const format = useFormat();
+  const idPrefix = useId();
   const [busyKidId, setBusyKidId] = useState<number | null>(null);
-  const [outcome, setOutcome] = useState<{ kidId: number; tone: 'success' | 'error'; text: string } | null>(
-    null,
-  );
+  const [granted, setGranted] = useState(false);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // One key per kid and achievement: a retry of the same grant reuses it.
   const keys = useRef(new Map<number, string>());
 
   const award = async (kid: User) => {
@@ -44,14 +65,20 @@ export function AwardDialog({ open, achievement, kids, unavailable, closeLabel, 
     try {
       await grantAchievement(achievement.id, kid.id, key);
       keys.current.delete(kid.id);
-      setOutcome({ kidId: kid.id, tone: 'success', text: t('award_done', { kid: kidName }) });
+      setGranted(true);
+      setOutcome({ tone: 'success', text: t('award_done', { kid: kidName }) });
+      onChanged();
     } catch (caught) {
       const error = caught instanceof ApiError ? caught : new ApiError(0, 'unknown', String(caught));
       if (error.code === 'already_awarded') {
         keys.current.delete(kid.id);
-        setOutcome({ kidId: kid.id, tone: 'error', text: t('award_already', { kid: kidName }) });
+        setOutcome({ tone: 'error', text: t('award_already', { kid: kidName }) });
+        onChanged();
+      } else if (error.code === 'conflict') {
+        setOutcome({ tone: 'error', text: t('award_conflict') });
+        onChanged();
       } else {
-        setOutcome({ kidId: kid.id, tone: 'error', text: errorMessage(tErrors, error) });
+        setOutcome({ tone: 'error', text: errorMessage(tErrors, error) });
       }
     } finally {
       setBusyKidId(null);
@@ -65,22 +92,38 @@ export function AwardDialog({ open, achievement, kids, unavailable, closeLabel, 
       title={t('award_title', { name: isolate(achievement.name) })}
       closeLabel={closeLabel}
       footer={
-        <Button variant="secondary" onClick={onClose}>
-          {tCommon('cancel')}
-        </Button>
+        granted ? (
+          <Button variant="secondary" onClick={onClose}>
+            {closeLabel}
+          </Button>
+        ) : (
+          <Button variant="secondary" onClick={onClose}>
+            {tCommon('cancel')}
+          </Button>
+        )
       }
     >
       <div className={styles.dialogForm}>
         <p className={styles.muted}>{t('section_intro')}</p>
-        {unavailable ? <Notice tone="warning">{unavailable}</Notice> : null}
+        {unavailable ? <Notice tone="warning">{unavailable.long}</Notice> : null}
         {outcome ? (
           <Notice tone={outcome.tone === 'success' ? 'success' : 'error'}>{outcome.text}</Notice>
         ) : null}
-        <ul className={styles.kidList}>
-          {kids.map((kid) => (
-            <li key={kid.id} className={styles.kidRow}>
-              <UserText className={styles.strong}>{kid.display_name}</UserText>
-              {kid.active ? (
+        <div className={styles.kidList}>
+          {kids.map((kid) => {
+            const nameId = `${idPrefix}-kid-${kid.id}`;
+            const earned = earnedOn.get(kid.id);
+            let action: ReactNode;
+            if (earned !== undefined) {
+              action = (
+                <span className={styles.muted}>{t('award_earned', { date: format.date(earned) })}</span>
+              );
+            } else if (!kid.active) {
+              action = <span className={styles.muted}>{t('award_inactive')}</span>;
+            } else if (switchedOffKidIds.has(kid.id)) {
+              action = <span className={styles.muted}>{t('kid_off')}</span>;
+            } else {
+              action = (
                 <Button
                   pending={busyKidId === kid.id}
                   disabled={unavailable !== null || (busyKidId !== null && busyKidId !== kid.id)}
@@ -88,12 +131,18 @@ export function AwardDialog({ open, achievement, kids, unavailable, closeLabel, 
                 >
                   {t('action_award')}
                 </Button>
-              ) : (
-                <span className={styles.muted}>{t('award_inactive')}</span>
-              )}
-            </li>
-          ))}
-        </ul>
+              );
+            }
+            return (
+              <fieldset key={kid.id} aria-labelledby={nameId} className={styles.kidRow}>
+                <UserText id={nameId} className={styles.strong}>
+                  {kid.display_name}
+                </UserText>
+                {action}
+              </fieldset>
+            );
+          })}
+        </div>
       </div>
     </Dialog>
   );
