@@ -381,7 +381,7 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 		for _, pl := range ledgers {
 			effectivePlans = append(effectivePlans, pl.plan)
 		}
-		if row.HasntAsked, err = r.hasntAsked(ctx, u, effectivePlans, today); err != nil {
+		if row.HasntAsked, err = r.hasntAsked(ctx, u, effectivePlans, row.PocketMoneyDeposited, today); err != nil {
 			return Overview{}, err
 		}
 		overview.Kids = append(overview.Kids, row)

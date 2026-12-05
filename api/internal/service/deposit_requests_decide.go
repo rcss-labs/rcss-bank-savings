@@ -56,6 +56,10 @@ func (d *DepositRequests) Approve(ctx context.Context, actor Principal, requestI
 	if err != nil {
 		return DepositResult{}, err
 	}
+	if request.Status == "expired" {
+		// Only an ended plan expires a request, so say that rather than "not pending".
+		return DepositResult{}, ErrPlanNotActive
+	}
 	if request.Status != "pending" {
 		return DepositResult{}, ErrRequestNotPending
 	}
@@ -70,6 +74,9 @@ func (d *DepositRequests) Approve(ctx context.Context, actor Principal, requestI
 			locked, err := store.DepositRequestForUpdate(ctx, tx.DB(), requestID, tz)
 			if err != nil {
 				return err
+			}
+			if locked.Status == "expired" {
+				return ErrPlanNotActive
 			}
 			if locked.Status != "pending" {
 				return ErrRequestNotPending

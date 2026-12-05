@@ -40,7 +40,7 @@ func writeDepositRequestError(w http.ResponseWriter, r *http.Request, err error)
 	case errors.Is(err, service.ErrDateOutOfWindow):
 		WriteError(w, http.StatusConflict, CodeDateOutOfWindow, "the effective date is outside the allowed window")
 	case errors.Is(err, service.ErrRequestForbidden):
-		WriteError(w, http.StatusForbidden, CodeForbidden, "only a kid can ask for a deposit")
+		WriteError(w, http.StatusForbidden, CodeForbidden, "only the kid who owns the request can do this")
 	case errors.Is(err, service.ErrNotFound):
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 	case errors.Is(err, service.ErrFeatureDisabled):

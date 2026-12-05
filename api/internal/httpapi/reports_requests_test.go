@@ -56,6 +56,7 @@ func TestOverview_HasntAsked(t *testing.T) {
 		status   string // empty means no request at all
 		on       string // deposit date for a deposited request
 		reversed bool   // a reversal cancels the deposit
+		minMet   bool   // a parent's direct pocket-money deposit covers the kid's minimum
 		want     bool
 	}{
 		{name: "no requests", want: true},
@@ -65,6 +66,7 @@ func TestOverview_HasntAsked(t *testing.T) {
 		{name: "declined only", status: "declined", want: true},
 		{name: "cancelled only", status: "cancelled", want: true},
 		{name: "deposited in May", status: "deposited", on: "2026-05-20", want: true},
+		{name: "minimum met by a direct parent deposit", minMet: true, want: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -73,6 +75,11 @@ func TestOverview_HasntAsked(t *testing.T) {
 			plan := w.plan(kid, nil, nil)
 			if tc.status != "" {
 				w.insertRequest(kid.UserID, planID(plan), tc.status, tc.on)
+			}
+			if tc.minMet {
+				w.sql(`UPDATE users SET min_saving_agorot = 1000 WHERE id = $1`, kid.UserID)
+				w.sql(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date)
+					VALUES ($1, 'deposit', 1000, 'pocket_money', '2026-06-10')`, planID(plan))
 			}
 			if tc.reversed {
 				w.sql(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, effective_date, reverses_entry_id)
