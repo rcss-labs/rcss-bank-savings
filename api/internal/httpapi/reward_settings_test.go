@@ -26,6 +26,7 @@ type rewardFeaturesJSON struct {
 	Simulator    bool `json:"simulator"`
 	Earnings     bool `json:"earnings"`
 	Recap        bool `json:"recap"`
+	Requests     bool `json:"requests"`
 }
 
 type rewardBankJSON struct {
@@ -33,6 +34,7 @@ type rewardBankJSON struct {
 	DefaultMonthlyBonusLimitAgorot int64 `json:"default_monthly_bonus_limit_agorot"`
 	ForecastWindowMonths           int   `json:"forecast_window_months"`
 	ForecastExtraAgorot            int64 `json:"forecast_extra_agorot"`
+	ReminderStartDay               *int  `json:"reminder_start_day,omitempty"`
 }
 
 type rewardKidJSON struct {
@@ -48,7 +50,7 @@ type rewardSettingsJSON struct {
 
 func allRewardFeaturesOn() rewardFeaturesJSON {
 	return rewardFeaturesJSON{Streaks: true, Challenges: true, Achievements: true, Forecast: true,
-		Simulator: true, Earnings: true, Recap: true}
+		Simulator: true, Earnings: true, Recap: true, Requests: true}
 }
 
 // validRewardBank is a bank body that passes validation; tests change one field at a time.
@@ -337,4 +339,146 @@ func TestRewardSettings_ChangeIsAudited(t *testing.T) {
 		t.Errorf("kid audit row = (%q, %q, %d, limit %q), want (reward_settings.update_kid, user, %d, 100)",
 			kidAction, kidSubjectType, kidSubjectID, kidLimit, annID)
 	}
+}
+
+func offRequests(f *rewardFeaturesJSON) { f.Requests = false }
+
+func TestRewardSettings_RequestsSwitchDefaultsOn_StartDay15(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	api.SeedKid("ann", kidPassword)
+	api.SeedKid("ben", kidPassword)
+
+	got := getRewardSettings(t, dad)
+	if !got.Bank.Requests || intValue(got.Bank.ReminderStartDay) != 15 {
+		t.Errorf("bank requests = %v, start day = %d, want true and 15", got.Bank.Requests, got.Bank.ReminderStartDay)
+	}
+	if len(got.Kids) != 2 {
+		t.Fatalf("kids = %d, want 2", len(got.Kids))
+	}
+	for _, kid := range got.Kids {
+		if !kid.Requests {
+			t.Errorf("kid %d requests = false, want true", kid.KidID)
+		}
+	}
+}
+
+func TestRewardSettings_RequestsIsBankAndKid(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		bankOn, kidOn, want bool
+	}{
+		{"both on", true, true, true},
+		{"bank off", false, true, false},
+		{"kid off", true, false, false},
+		{"both off", false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := testutil.NewAPI(t)
+			dad := api.SeedParent("dad", parentPassword)
+			api.SeedKid("ann", kidPassword)
+			kidID := userIDByUsername(t, api, "ann")
+			bank := validRewardBank()
+			bank.Requests = tc.bankOn
+			if res := dad.Do("PUT", rewardSettingsPath, bank); res.Status != http.StatusOK {
+				t.Fatalf("PUT bank: %d %s", res.Status, res.Body)
+			}
+			kid := rewardKidJSON{KidID: kidID, rewardFeaturesJSON: allRewardFeaturesOn()}
+			kid.Requests = tc.kidOn
+			if res := dad.Do("PUT", rewardKidPath(kidID), kid); res.Status != http.StatusOK {
+				t.Fatalf("PUT kid: %d %s", res.Status, res.Body)
+			}
+			settings := service.NewRewardSettings(api.Store, api.Clock, time.UTC)
+			effective, err := settings.Effective(context.Background(), api.Store.DB(), kidID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if effective.Features.Requests != tc.want {
+				t.Errorf("effective requests = %v, want %v", effective.Features.Requests, tc.want)
+			}
+		})
+	}
+}
+
+func TestRewardSettings_StartDayValidation(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	api.SeedKid("ann", kidPassword)
+	kidID := userIDByUsername(t, api, "ann")
+
+	for _, day := range []int{0, 29} {
+		bank := validRewardBank()
+		bank.ReminderStartDay = &day
+		res := dad.Do("PUT", rewardSettingsPath, bank)
+		if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" {
+			t.Errorf("start day %d: %d %s, want 400 invalid_input", day, res.Status, res.Body)
+		}
+	}
+	for _, day := range []int{1, 28} {
+		bank := validRewardBank()
+		bank.ReminderStartDay = &day
+		if res := dad.Do("PUT", rewardSettingsPath, bank); res.Status != http.StatusOK {
+			t.Fatalf("start day %d: %d %s, want 200", day, res.Status, res.Body)
+		}
+		if got := intValue(getRewardSettings(t, dad).Bank.ReminderStartDay); got != day {
+			t.Errorf("stored start day = %d, want %d", got, day)
+		}
+	}
+
+	body := map[string]any{"kid_id": kidID, "reminder_start_day": 3, "requests": true}
+	if res := dad.Do("PUT", rewardKidPath(kidID), body); res.Status != http.StatusOK {
+		t.Fatalf("PUT kid: %d %s", res.Status, res.Body)
+	}
+	if got := intValue(getRewardSettings(t, dad).Bank.ReminderStartDay); got != 28 {
+		t.Errorf("bank start day = %d after a kid body carried one, want it ignored (28)", got)
+	}
+	var kidRows int
+	if err := api.DB.QueryRow(`SELECT count(*) FROM reward_settings WHERE kid_id IS NOT NULL AND reminder_start_day IS NOT NULL`).Scan(&kidRows); err != nil || kidRows != 0 {
+		t.Errorf("kid rows with a start day = %d (err %v), want 0", kidRows, err)
+	}
+}
+
+func TestRewardSettings_SaveWithoutTheNewFieldsKeepsThem(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	api.SeedKid("ann", kidPassword)
+	kidID := userIDByUsername(t, api, "ann")
+
+	bank := validRewardBank()
+	twenty := 20
+	bank.Requests, bank.ReminderStartDay = false, &twenty
+	if res := dad.Do("PUT", rewardSettingsPath, bank); res.Status != http.StatusOK {
+		t.Fatalf("PUT bank: %d %s", res.Status, res.Body)
+	}
+	if res := dad.Do("PUT", rewardKidPath(kidID), map[string]any{"streaks": true, "requests": false}); res.Status != http.StatusOK {
+		t.Fatalf("PUT kid: %d %s", res.Status, res.Body)
+	}
+
+	// A plan 3 shaped bank body has neither requests nor reminder_start_day.
+	planThreeBank := map[string]any{"streaks": true, "challenges": true, "achievements": true, "forecast": true,
+		"simulator": true, "earnings": true, "recap": true, "default_monthly_bonus_limit_agorot": 0,
+		"forecast_window_months": 3, "forecast_extra_agorot": 2000}
+	if res := dad.Do("PUT", rewardSettingsPath, planThreeBank); res.Status != http.StatusOK {
+		t.Fatalf("PUT plan 3 bank: %d %s", res.Status, res.Body)
+	}
+	planThreeKid := map[string]any{"kid_id": kidID, "monthly_bonus_limit_agorot": 0, "streaks": true, "challenges": true,
+		"achievements": true, "forecast": true, "simulator": true, "earnings": true, "recap": true}
+	if res := dad.Do("PUT", rewardKidPath(kidID), planThreeKid); res.Status != http.StatusOK {
+		t.Fatalf("PUT plan 3 kid: %d %s", res.Status, res.Body)
+	}
+
+	got := getRewardSettings(t, dad)
+	if got.Bank.Requests || intValue(got.Bank.ReminderStartDay) != 20 {
+		t.Errorf("bank requests = %v, start day = %d, want false and 20 kept", got.Bank.Requests, got.Bank.ReminderStartDay)
+	}
+	if len(got.Kids) != 1 || got.Kids[0].Requests {
+		t.Errorf("kids = %+v, want the kid's requests switch kept off", got.Kids)
+	}
+}
+
+func intValue(p *int) int {
+	if p == nil {
+		return -1
+	}
+	return *p
 }

@@ -21,6 +21,8 @@ const (
 	KindStreakCompleted     = "streak_completed"
 	KindChallengesCompleted = "challenges_completed"
 	KindParentAwarded       = "parent_awarded"
+	KindRequestsDeposited   = "requests_deposited"
+	KindRequestsOnTime      = "requests_on_time"
 )
 
 type Achievement struct {

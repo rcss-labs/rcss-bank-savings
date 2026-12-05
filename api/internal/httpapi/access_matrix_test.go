@@ -148,6 +148,7 @@ func matrixRows() []matrixRow {
 	for _, area := range [][]matrixRow{
 		settingsMatrixRows(), streaksMatrixRows(), challengesMatrixRows(), achievementsMatrixRows(),
 		awardsMatrixRows(), recapsMatrixRows(), kidrewardsMatrixRows(), insightsMatrixRows(),
+		requestsMatrixRows(), remindersMatrixRows(),
 	} {
 		rows = append(rows, area...)
 	}
@@ -205,6 +206,7 @@ func newMatrixWorld(t *testing.T) matrixWorld {
 	for _, seed := range []func(*testing.T, *matrixWorld){
 		seedSettingsMatrix, seedStreaksMatrix, seedChallengesMatrix, seedAchievementsMatrix,
 		seedAwardsMatrix, seedRecapsMatrix, seedKidrewardsMatrix, seedInsightsMatrix,
+		seedRequestsMatrix, seedRemindersMatrix,
 	} {
 		seed(t, &w)
 	}

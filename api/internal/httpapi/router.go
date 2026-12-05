@@ -28,6 +28,9 @@ type Deps struct {
 	Recaps         *service.Recaps
 	RewardViews    *service.RewardViews
 	Insights       *service.Insights
+	// Deposit requests and reminders (plan 4).
+	DepositRequests *service.DepositRequests
+	Reminders       *service.Reminders
 	// Idempotency and Clock enable Idempotency-Key support on money POSTs; without Idempotency the
 	// header is ignored; a nil Clock means the system clock.
 	Idempotency  IdempotencyStore
@@ -211,6 +214,12 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 		}
 		if deps.Insights != nil {
 			registerInsightsRoutes(mux, deps, scope)
+		}
+		if deps.DepositRequests != nil {
+			registerDepositRequestsRoutes(mux, deps, scope)
+		}
+		if deps.Reminders != nil {
+			registerRemindersRoutes(mux, deps, scope)
 		}
 	}
 	return mux
