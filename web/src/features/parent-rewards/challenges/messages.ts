@@ -79,9 +79,9 @@ export const challengesMessages = defineMessages({
     kind_parent_decides_text: 'למה שהאפליקציה לא יכולה למדוד. הורה מסמן שבוצע.',
     kind_requests_every_month: 'בקשת הפקדה בזמן בכל חודש',
     kind_requests_every_month_text:
-      'בכל חודש קלנדרי מלא בתקופה: בקשה שהוגשה עד היום בחודש שנבחר למטה והופקדה באותו חודש.',
+      'בכל חודש קלנדרי מלא בתקופה: בקשה שהוגשה עד התאריך שנבחר בחודש (למטה) והופקדה באותו חודש.',
     field_day: 'עד יום בחודש (כולל)',
-    day_error: 'צריך יום בין 1 ל-28.',
+    day_error: 'צריך יום בין 1 ל־28.',
     months_count: 'החודשים שנספרים: {months}',
     no_full_month: 'צריך לבחור תאריכים שכוללים לפחות חודש קלנדרי מלא',
     field_amount: 'סכום',

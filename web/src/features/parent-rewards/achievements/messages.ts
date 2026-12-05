@@ -67,7 +67,7 @@ export const achievementsMessages = defineMessages({
     requests_count_label: 'מספר הבקשות שאושרו',
     on_time_count_label: 'מספר החודשים השונים',
     day_label: 'עד יום בחודש',
-    day_hint: 'בקשה נספרת אם הוגשה עד היום הזה בחודש והופקדה בהמשך, גם אם האישור הגיע אחרי היום הזה.',
+    day_hint: 'בקשה נספרת אם הוגשה עד התאריך שנבחר בחודש והופקדה בהמשך, גם אם האישור הגיע אחריו.',
     day_error: 'יום בחודש, מספר שלם בין 1 ל־28.',
     goals_count_label: 'מספר היעדים',
     challenges_count_label: 'מספר האתגרים',
@@ -105,8 +105,8 @@ export const achievementsMessages = defineMessages({
     cond_challenges_completed: { one: 'אתגר אחד שהושלם', other: '{count} אתגרים שהושלמו' },
     cond_requests_deposited: { one: 'בקשת הפקדה אחת אושרה', other: '{count} בקשות הפקדה אושרו' },
     cond_requests_on_time: {
-      one: 'ביקש עד יום {day} בחודש, בחודש אחד',
-      other: 'ביקש עד יום {day} בחודש, ב־{count} חודשים שונים',
+      one: 'הוגשה בקשה עד יום {day} בחודש, בחודש אחד',
+      other: 'הוגשה בקשה עד יום {day} בחודש, ב־{count} חודשים שונים',
     },
     cond_parent_awarded: 'הורה מעניק',
 

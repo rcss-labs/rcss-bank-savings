@@ -39,10 +39,12 @@ export function RecapView({ recap }: { recap: Recap }) {
         </dl>
         {(data.requests_made ?? 0) > 0 && (
           <p>
-            {t('recap_requests_line', {
-              count: data.requests_made ?? 0,
-              deposited: t('recap_requests_deposited', { count: data.requests_deposited ?? 0 }),
-            })}
+            {(data.requests_deposited ?? 0) > 0
+              ? t('recap_requests_line', {
+                  count: data.requests_made ?? 0,
+                  deposited: t('recap_requests_deposited', { count: data.requests_deposited ?? 0 }),
+                })
+              : t('recap_requests_made_only', { count: data.requests_made ?? 0 })}
           </p>
         )}
       </Section>

@@ -37,7 +37,7 @@ export const settingsMessages = defineMessages({
     extra_error: 'הסכום חייב להיות מעל 0.',
     amount_error: 'צריך סכום של 0 ומעלה.',
     start_day_label: 'התזכורת מתחילה ביום',
-    start_day_hint: 'מהיום הזה בחודש, הילדים רואים תזכורת לבקש הפקדה. ההישג "בזמן ×3" משתמש ביום 20.',
+    start_day_hint: 'מהיום הזה בחודש, הילדים רואים תזכורת לבקש הפקדה.',
     start_day_error: 'צריך מספר שלם בין 1 ל־28.',
     nothing_to_save: 'אין שינויים לשמור',
     unsaved_change: 'יש שינוי שלא נשמר',
@@ -85,8 +85,7 @@ export const settingsMessages = defineMessages({
     extra_error: 'The amount must be above 0.',
     amount_error: 'Enter an amount of 0 or more.',
     start_day_label: 'Reminder starts on day',
-    start_day_hint:
-      "From this day of the month, kids see the reminder to ask. The starter 'On time ×3' achievement uses day 20.",
+    start_day_hint: 'From this day of the month, kids see the reminder to ask.',
     start_day_error: 'Enter a number from 1 to 28.',
     nothing_to_save: 'Nothing to save',
     unsaved_change: 'There is an unsaved change',

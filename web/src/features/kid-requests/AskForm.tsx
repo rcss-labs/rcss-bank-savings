@@ -14,7 +14,7 @@ import {
   type RequestSource,
 } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
-import { amountText, useFormat } from '@/lib/format';
+import { amountText, MAX_AGOROT, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { useNavigate, useSearchParam } from '@/lib/router';
 import {
@@ -89,6 +89,7 @@ type BodyProps = { plan: Plan; options: RequestOptions; reloadOptions(): void };
 /** The amount in the address is in agorot; anything else is ignored. */
 function prefilledAmount(raw: string | null): AmountState {
   const agorot = raw !== null && /^\d+$/.test(raw) ? Number(raw) : 0;
+  if (!Number.isSafeInteger(agorot) || agorot > MAX_AGOROT) return { value: null, raw: '' };
   return agorot > 0 ? { value: agorot, raw: amountText(agorot) } : { value: null, raw: '' };
 }
 
