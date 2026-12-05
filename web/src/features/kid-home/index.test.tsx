@@ -59,6 +59,9 @@ const home: Home = {
 // The DOM text has plain spaces (testing-library normalises whitespace); the formatter uses a no-break space.
 const plainSpaces = (value: string) => value.replace(/\s/g, ' ');
 
+const figureWithText = (text: string) => (_: string, el: Element | null) =>
+  el?.tagName === 'BDI' && plainSpaces(el.textContent ?? '') === text;
+
 const headingFor: Record<Lang, string> = { he: 'החיסכון שלי', en: 'My savings' };
 
 function screenWith(homeBody: Home, options: { lang: Lang; viewport?: 'phone' | 'desktop' }) {
@@ -90,7 +93,9 @@ describe('kid home', () => {
 
       expect(await screen.findByRole('heading', { level: 1, name: headingFor[lang] })).toBeInTheDocument();
       expect(document.documentElement).toHaveAttribute('dir', lang === 'he' ? 'rtl' : 'ltr');
-      expect(screen.getByText(plainSpaces(formatMoney(home.total_saved, lang)))).toBeInTheDocument();
+      expect(
+        screen.getByText(figureWithText(plainSpaces(formatMoney(home.total_saved, lang)))),
+      ).toBeInTheDocument();
       expect(
         screen.getByText(plainSpaces(formatMoney(home.total_interest_earned, lang))),
       ).toBeInTheDocument();
@@ -140,8 +145,17 @@ describe('kid home', () => {
     screenWith(home, { lang: 'en' });
 
     expect(await screen.findByText('Total saved')).toBeInTheDocument();
-    expect(screen.getByText('₪412.60')).toBeInTheDocument();
+    expect(screen.getByText(figureWithText('₪412.60'))).toBeInTheDocument();
     expect(screen.getByText('₪52.60')).toBeInTheDocument();
+  });
+
+  it('splits the hero balance into shekels and smaller agorot', async () => {
+    screenWith(home, { lang: 'en' });
+
+    expect(await screen.findByText('Total saved')).toBeInTheDocument();
+    const figure = screen.getByText(figureWithText('₪412.60'));
+    expect(figure.querySelector('.minor')?.textContent).toBe('.60');
+    expect(figure.querySelector('.unit')?.textContent).toBe('₪');
   });
 
   it('a goal plan shows progress and the amount left', async () => {
