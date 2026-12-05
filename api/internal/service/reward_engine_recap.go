@@ -42,6 +42,15 @@ func (e *RewardEngine) writeRecap(ctx context.Context, q Querier, view kidView, 
 		OtherDeposited:       rewards.DepositsNet(view.Plans, first, last, "external", 0),
 		Streaks:              streaks,
 	}
+	for _, fact := range view.requestFacts { // empty with requests off
+		if !calendar.MonthStart(fact.CreatedOn).Equal(first) {
+			continue
+		}
+		data.RequestsMade++
+		if hasLiveDeposit(fact) {
+			data.RequestsDeposited++
+		}
+	}
 	heldAPlan := false
 	for _, plan := range view.Plans {
 		stored := namesByID[plan.ID]

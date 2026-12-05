@@ -43,6 +43,9 @@ func (e *RewardEngine) evaluateChallenges(ctx context.Context, q Querier, view k
 		if awarded[challenge.ID] || challenge.StartsOn.After(view.Today) || challenge.Kind == rewards.ChallengeParentDecides {
 			continue
 		}
+		if challenge.Kind == rewards.ChallengeRequestsEveryMonth && !view.Settings.Features.Requests {
+			continue // skipped, never failed: it is evaluated again when requests are switched on
+		}
 		endMonth := calendar.MonthStart(challenge.EndsOn)
 		if endMonth.Before(firstPlanMonth) {
 			continue // it ended before the kid had any plan
@@ -53,7 +56,7 @@ func (e *RewardEngine) evaluateChallenges(ctx context.Context, q Querier, view k
 		if (closing != nil && endMonth.Before(*closing)) || (closing == nil && anyClosed && !endMonth.After(lastClosed)) {
 			continue
 		}
-		status := rewards.EvaluateChallenge(toRewardChallenge(challenge), view.Plans, view.Today)
+		status := challengeStatus(challenge, view.Plans, view.Requests, view.Today)
 		if status.Outcome != rewards.OutcomeCompleted {
 			continue
 		}
@@ -82,5 +85,17 @@ func toRewardChallenge(c store.Challenge) rewards.Challenge {
 	if c.ConditionPlanID != nil {
 		out.PlanID = *c.ConditionPlanID
 	}
+	if c.DayOfMonth != nil {
+		out.DayOfMonth = *c.DayOfMonth
+	}
 	return out
+}
+
+// challengeStatus decides a challenge today. The requests_every_month kind reads the kid's requests;
+// every other kind reads the plans. The engine, the kid's view and the bonus report all use it.
+func challengeStatus(c store.Challenge, plans []rewards.Plan, requests []rewards.Request, today calendar.Date) rewards.ChallengeStatus {
+	if c.Kind == rewards.ChallengeRequestsEveryMonth {
+		return rewards.EvaluateRequestChallenge(toRewardChallenge(c), requests, today)
+	}
+	return rewards.EvaluateChallenge(toRewardChallenge(c), plans, today)
 }

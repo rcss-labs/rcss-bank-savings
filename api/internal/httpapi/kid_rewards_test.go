@@ -388,3 +388,77 @@ func TestKidRewards_ChallengeNotStartedYetIsHidden(t *testing.T) {
 		t.Fatalf("challenges = %+v, want none", got.Challenges)
 	}
 }
+
+// request inserts a deposit request of the world's kid created on the given day. With depositedOn
+// set it is a deposited request linked to a deposit entry dated that day; with reverse also set, that
+// deposit is reversed.
+func (w *recapWorld) request(status, createdOn, depositedOn string, reverse bool) {
+	w.t.Helper()
+	var entryID any
+	if depositedOn != "" {
+		var id int64
+		err := w.api.DB.QueryRow(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date, created_by)
+			VALUES ($1, 'deposit', 1000, 'pocket_money', $2, $3) RETURNING id`, w.planID, depositedOn, w.parentID()).Scan(&id)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		entryID = id
+		if reverse {
+			w.entryReversing(id, depositedOn)
+		}
+	}
+	decided := "now()"
+	if status == "pending" {
+		decided = "NULL"
+	}
+	w.exec(`INSERT INTO deposit_requests (kid_id, plan_id, amount_agorot, source, status, created_at, decided_at, ledger_entry_id)
+		VALUES ($1, $2, 1000, 'pocket_money', $3, ($4 || ' 12:00')::timestamp AT TIME ZONE 'Asia/Jerusalem', `+decided+`, $5)`,
+		w.kidID, w.planID, status, createdOn, entryID)
+}
+
+func (w *recapWorld) entryReversing(entryID int64, day string) {
+	w.t.Helper()
+	w.exec(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, effective_date, reverses_entry_id)
+		VALUES ($1, 'reversal', -1000, $2, $3)`, w.planID, day, entryID)
+}
+
+func TestKidRewards_RequestKindsShowCounts(t *testing.T) {
+	w := newRecapWorld(t)
+	w.exec(`UPDATE achievements SET active = false`)
+	var achievementID int64
+	if err := w.api.DB.QueryRow(`INSERT INTO achievements (name, description, icon, kind, target_count, day_of_month, bonus_agorot, hidden, active, created_by)
+		VALUES ('On time x3', '', 'star', 'requests_on_time', 3, 20, 0, false, true, $1) RETURNING id`, w.parentID()).Scan(&achievementID); err != nil {
+		t.Fatal(err)
+	}
+	var challengeID int64
+	if err := w.api.DB.QueryRow(`INSERT INTO challenges (name, description, applies_to_all, starts_on, ends_on, kind, day_of_month, bonus_agorot, active, created_by)
+		VALUES ('Every month', '', true, '2026-06-01', '2026-07-31', 'requests_every_month', 20, 500, true, $1) RETURNING id`, w.parentID()).Scan(&challengeID); err != nil {
+		t.Fatal(err)
+	}
+	w.request("deposited", "2026-05-10", "2026-05-12", false)
+	w.request("deposited", "2026-06-10", "2026-06-12", false)
+	w.request("deposited", "2026-06-22", "2026-06-23", false) // late in June: June already counted
+
+	got, _ := w.kidRewards(w.kidClient(), w.kidID)
+	if !got.Features["requests"] {
+		t.Fatalf("features = %v, want requests on", got.Features)
+	}
+	var found bool
+	for _, a := range got.Achievements {
+		if a.ID == achievementID {
+			found = true
+			if a.Kind != "requests_on_time" || a.Earned || a.Current != 2 || a.Target != 3 {
+				t.Fatalf("achievement = %+v, want 2 of 3 not earned", a)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("achievements = %+v, want the on-time one", got.Achievements)
+	}
+	if len(got.Challenges.Open) != 1 || got.Challenges.Open[0].ID != challengeID {
+		t.Fatalf("challenges = %+v, want the one open", got.Challenges)
+	}
+	if o := got.Challenges.Open[0]; o.Kind != "requests_every_month" || o.Current != 1 || o.Target != 2 {
+		t.Fatalf("open challenge = %+v, want 1 of 2 months", o)
+	}
+}
