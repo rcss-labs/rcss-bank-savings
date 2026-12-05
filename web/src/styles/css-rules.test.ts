@@ -29,6 +29,14 @@ describe('stylesheets', () => {
     expect(readFileSync(`${webRoot}src/styles/tokens.css`, 'utf8')).toBe(approved);
   });
 
+  it('tokens.css carries no legacy alias', () => {
+    const raw = readFileSync(`${webRoot}src/styles/tokens.css`, 'utf8');
+    expect(raw).not.toMatch(/legacy-aliases/);
+    expect(raw).not.toMatch(
+      /--(color-surface-raised|color-surface-sunken|color-border|weight-bold|radius-full|elev-2|text-display|font-features-figures):/,
+    );
+  });
+
   it('pads both inline sides of the money input so the currency sign never overlaps', () => {
     const css = entries.find((entry) => entry.path === '/src/ui/MoneyInput/MoneyInput.module.css')?.css ?? '';
     expect(css).toMatch(/padding-inline:\s*var\(--space-8\)\s*;/);
