@@ -39,7 +39,10 @@ func (e *RewardEngine) evaluateAchievements(ctx context.Context, q Querier, view
 		if earned[achievement.ID] {
 			continue
 		}
-		counts := rewards.Counts{ChallengesCompleted: challengesCompleted}
+		if isRequestAchievement(achievement.Kind) && !view.Settings.Features.Requests {
+			continue // skipped, never failed: it is evaluated again when requests are switched on
+		}
+		counts := rewards.Counts{ChallengesCompleted: challengesCompleted, Requests: view.Requests}
 		if achievement.StreakRuleID != nil {
 			counts.StreakCompletions = streakCompletions[*achievement.StreakRuleID]
 		}
@@ -70,5 +73,13 @@ func toRewardAchievement(a Achievement) rewards.Achievement {
 	if a.TargetCount != nil {
 		converted.Count = *a.TargetCount
 	}
+	if a.DayOfMonth != nil {
+		converted.DayOfMonth = *a.DayOfMonth
+	}
 	return converted
+}
+
+// isRequestAchievement is true for the kinds that read the kid's deposit requests.
+func isRequestAchievement(kind string) bool {
+	return kind == rewards.KindRequestsDeposited || kind == rewards.KindRequestsOnTime
 }

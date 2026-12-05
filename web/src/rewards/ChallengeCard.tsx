@@ -47,10 +47,16 @@ function OpenCard({ challenge }: { challenge: OpenChallenge }) {
           />
           <div className={styles.progressLine}>
             <bdi>
-              {t('challenge_progress_of', {
-                current: format.money(challenge.current_agorot),
-                target: format.money(challenge.target_agorot),
-              })}
+              {challenge.kind === 'requests_every_month'
+                ? t('challenge_months_progress_of', {
+                    count: challenge.target_agorot,
+                    current: challenge.current_agorot,
+                    target: challenge.target_agorot,
+                  })
+                : t('challenge_progress_of', {
+                    current: format.money(challenge.current_agorot),
+                    target: format.money(challenge.target_agorot),
+                  })}
             </bdi>
             <span className={styles.muted}>
               {t('challenge_until', { date: format.date(challenge.ends_on) })}

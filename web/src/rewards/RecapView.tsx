@@ -37,6 +37,16 @@ export function RecapView({ recap }: { recap: Recap }) {
           <dt>{t('recap_other')}</dt>
           <dd>{money(data.other_deposited_agorot)}</dd>
         </dl>
+        {(data.requests_made ?? 0) > 0 && (
+          <p>
+            {(data.requests_deposited ?? 0) > 0
+              ? t('recap_requests_line', {
+                  count: data.requests_made ?? 0,
+                  deposited: t('recap_requests_deposited', { count: data.requests_deposited ?? 0 }),
+                })
+              : t('recap_requests_made_only', { count: data.requests_made ?? 0 })}
+          </p>
+        )}
       </Section>
 
       <Section id="recap-earned" title={t('recap_earned')}>

@@ -30,6 +30,8 @@ type API struct {
 	// Engine and Awards are the reward collaborators, wired to the job and the ledger as in main.
 	Engine *service.RewardEngine
 	Awards *service.Awards
+	// Requests is the deposit request service (plan 4), wired as in main.
+	Requests *service.DepositRequests
 	// Handler serves requests; tests may wrap it or mount extra routes before creating clients.
 	Handler http.Handler
 }
@@ -60,14 +62,16 @@ func NewAPI(t *testing.T) *API {
 	job.AfterRun = engine.AfterRun
 	ledger.AfterChange = engine.AfterLedgerChange
 	awards.AfterChange = engine.AfterLedgerChange
-	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk, Ledger: ledger, Job: job, Engine: engine, Awards: awards,
+	requests := service.NewDepositRequests(st, clk, loc, plans, ledger, settings)
+	return &API{T: t, DB: d, Store: st, Auth: auth, Clock: clk, Ledger: ledger, Job: job, Engine: engine, Awards: awards, Requests: requests,
 		Handler: httpapi.NewRouter(httpapi.SQLPinger(d), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(st), Plans: plans, Ledger: ledger,
 			Reports: service.NewReports(st, plans, clk, loc), Idempotency: st, Clock: clk,
 			RewardSettings: settings, StreakRules: service.NewStreakRules(st, clk, loc, settings),
 			Challenges: service.NewChallenges(st, clk, loc), Achievements: service.NewAchievements(st, clk, loc),
 			Awards: awards, Engine: engine, Recaps: service.NewRecaps(st, clk, loc),
-			RewardViews: service.NewRewardViews(st, clk, loc, settings),
-			Insights:    service.NewInsights(st, clk, loc, plans, settings)})}
+			RewardViews:     service.NewRewardViews(st, clk, loc, settings),
+			Insights:        service.NewInsights(st, clk, loc, plans, settings),
+			DepositRequests: requests, Reminders: service.NewReminders(st, clk, loc, settings)})}
 }
 
 // RunJob runs the interest job once and fails the test on any error in its summary.

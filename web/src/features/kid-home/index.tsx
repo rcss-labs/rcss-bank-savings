@@ -43,6 +43,7 @@ export default function KidHome() {
             </div>
           </Card>
 
+          <Slot name="kid-home-reminder" props={{}} />
           <Slot name="kid-home-strip" props={{}} />
 
           <section className={styles.plansSection} aria-labelledby="kid-home-plans">

@@ -29,6 +29,11 @@ export const rewardMessages = defineMessages({
     challenge_progress: 'התקדמות באתגר',
     challenge_until: 'עד {date}',
     challenge_progress_of: '{current} מתוך {target}',
+    challenge_months_progress_of: {
+      one: '{current} מתוך חודש אחד',
+      two: '{current} מתוך חודשיים',
+      other: '{current} מתוך {target} חודשים',
+    },
     challenge_bonus: 'השלמה מזכה ב־{bonus}',
     challenge_no_money: 'בלי כסף, רק האתגר',
     challenge_parent_marks: 'הורה מסמן כשזה הושלם',
@@ -67,6 +72,10 @@ export const rewardMessages = defineMessages({
     challenge_progress: 'Challenge progress',
     challenge_until: 'Until {date}',
     challenge_progress_of: '{current} of {target}',
+    challenge_months_progress_of: {
+      one: '{current} of {target} month',
+      other: '{current} of {target} months',
+    },
     challenge_bonus: 'Completing it pays {bonus}',
     challenge_no_money: 'No money, just the challenge',
     challenge_parent_marks: 'A parent marks it when it is done',

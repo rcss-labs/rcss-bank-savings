@@ -34,6 +34,10 @@ type kidView struct {
 	Settings EffectiveRewards
 	Plans    []rewards.Plan
 	Today    calendar.Date
+	// Requests are the kid's deposit requests as the rules see them; filled only while the requests
+	// feature is on for the kid. requestFacts are the same requests with every status, for the recap.
+	Requests     []rewards.Request
+	requestFacts []store.RequestFact
 
 	// openMonth is, per plan, the first month whose interest is not credited yet. Only active
 	// plans matter for closing months.
@@ -155,7 +159,32 @@ func (e *RewardEngine) loadKid(ctx context.Context, q Querier, kidID int64) (kid
 			view.activePlans = append(view.activePlans, plan.ID)
 		}
 	}
+	if settings.Features.Requests {
+		if view.requestFacts, err = store.RequestFacts(ctx, q, kidID, e.loc.String()); err != nil {
+			return kidView{}, err
+		}
+		view.Requests = toRewardRequests(view.requestFacts)
+	}
 	return view, nil
+}
+
+// hasLiveDeposit is true for a deposited request whose deposit has not been reversed.
+func hasLiveDeposit(fact store.RequestFact) bool {
+	return fact.Status == "deposited" && !fact.Reversed && fact.DepositedOn != nil
+}
+
+// toRewardRequests converts stored request facts into the shape the pure reward rules read. A request
+// counts as deposited only while its deposit is live: deposited status and no reversal.
+func toRewardRequests(facts []store.RequestFact) []rewards.Request {
+	out := make([]rewards.Request, 0, len(facts))
+	for _, fact := range facts {
+		request := rewards.Request{CreatedOn: fact.CreatedOn}
+		if hasLiveDeposit(fact) {
+			request.Deposited, request.DepositedOn = true, *fact.DepositedOn
+		}
+		out = append(out, request)
+	}
+	return out
 }
 
 // toRewardPlan converts a plan and its ledger into the shape the pure reward rules read.

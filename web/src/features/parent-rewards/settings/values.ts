@@ -6,6 +6,8 @@ export type BankValues = {
   limit: number | null;
   window: string;
   extra: number | null;
+  /** The reminder start day as typed; reminderStartDay turns it into a number when saved. */
+  startDay: string;
 };
 
 export type KidValues = {
@@ -15,6 +17,8 @@ export type KidValues = {
 
 export const FORECAST_WINDOW_MIN = 1;
 export const FORECAST_WINDOW_MAX = 12;
+export const REMINDER_START_DAY_MIN = 1;
+export const REMINDER_START_DAY_MAX = 28;
 
 function featuresOf(source: Features): Features {
   return {
@@ -25,6 +29,7 @@ function featuresOf(source: Features): Features {
     simulator: source.simulator,
     earnings: source.earnings,
     recap: source.recap,
+    requests: source.requests,
   };
 }
 
@@ -34,6 +39,7 @@ export function bankValues(bank: BankRewardSettings): BankValues {
     limit: bank.default_monthly_bonus_limit_agorot,
     window: String(bank.forecast_window_months),
     extra: bank.forecast_extra_agorot,
+    startDay: String(bank.reminder_start_day),
   };
 }
 
@@ -49,6 +55,14 @@ export function forecastWindow(text: string): number | null {
   return months >= FORECAST_WINDOW_MIN && months <= FORECAST_WINDOW_MAX ? months : null;
 }
 
+/** The reminder start day in whole days from 1 to 28, or null when the text is not such a whole number. */
+export function reminderStartDay(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const day = Number(trimmed);
+  return day >= REMINDER_START_DAY_MIN && day <= REMINDER_START_DAY_MAX ? day : null;
+}
+
 export function isLimit(limit: number | null): limit is number {
   return limit !== null && limit >= 0;
 }
@@ -60,12 +74,14 @@ export function isExtra(extra: number | null): extra is number {
 /** The request body for the bank card, or null when a field would be refused. */
 export function bankRequest(values: BankValues): BankRewardSettings | null {
   const window = forecastWindow(values.window);
-  if (!isLimit(values.limit) || window === null || !isExtra(values.extra)) return null;
+  const startDay = reminderStartDay(values.startDay);
+  if (!isLimit(values.limit) || window === null || !isExtra(values.extra) || startDay === null) return null;
   return {
     ...values.features,
     default_monthly_bonus_limit_agorot: values.limit,
     forecast_window_months: window,
     forecast_extra_agorot: values.extra,
+    reminder_start_day: startDay,
   };
 }
 
@@ -81,6 +97,7 @@ export function defaultKidSettings(kidId: number, bank: BankRewardSettings): Kid
     simulator: true,
     earnings: true,
     recap: true,
+    requests: true,
     monthly_bonus_limit_agorot: bank.default_monthly_bonus_limit_agorot,
   };
 }

@@ -17,19 +17,23 @@ type RewardSettingsRow struct {
 	Simulator               bool
 	Earnings                bool
 	Recap                   bool
+	Requests                bool
 	MonthlyBonusLimitAgorot int64
 	ForecastWindowMonths    int
 	ForecastExtraAgorot     int64
+	ReminderStartDay        int // bank row only; 0 on kid rows
 }
 
 const rewardSettingsColumns = `coalesce(kid_id, 0), streaks_enabled, challenges_enabled, achievements_enabled,
 	forecast_enabled, simulator_enabled, earnings_enabled, recap_enabled, monthly_bonus_limit_agorot,
-	coalesce(forecast_window_months, 0), coalesce(forecast_extra_agorot, 0)`
+	coalesce(forecast_window_months, 0), coalesce(forecast_extra_agorot, 0),
+	requests_enabled, coalesce(reminder_start_day, 0)`
 
 func scanRewardSettings(row interface{ Scan(dest ...any) error }) (RewardSettingsRow, error) {
 	var r RewardSettingsRow
 	err := row.Scan(&r.KidID, &r.Streaks, &r.Challenges, &r.Achievements, &r.Forecast, &r.Simulator,
-		&r.Earnings, &r.Recap, &r.MonthlyBonusLimitAgorot, &r.ForecastWindowMonths, &r.ForecastExtraAgorot)
+		&r.Earnings, &r.Recap, &r.MonthlyBonusLimitAgorot, &r.ForecastWindowMonths, &r.ForecastExtraAgorot,
+		&r.Requests, &r.ReminderStartDay)
 	return r, err
 }
 
@@ -77,10 +81,10 @@ func UpdateBankRewardRow(ctx context.Context, q Querier, r RewardSettingsRow) er
 	_, err := q.ExecContext(ctx, `UPDATE reward_settings SET
 		streaks_enabled = $1, challenges_enabled = $2, achievements_enabled = $3, forecast_enabled = $4,
 		simulator_enabled = $5, earnings_enabled = $6, recap_enabled = $7, monthly_bonus_limit_agorot = $8,
-		forecast_window_months = $9, forecast_extra_agorot = $10
+		forecast_window_months = $9, forecast_extra_agorot = $10, requests_enabled = $11, reminder_start_day = $12
 		WHERE kid_id IS NULL`,
 		r.Streaks, r.Challenges, r.Achievements, r.Forecast, r.Simulator, r.Earnings, r.Recap,
-		r.MonthlyBonusLimitAgorot, r.ForecastWindowMonths, r.ForecastExtraAgorot)
+		r.MonthlyBonusLimitAgorot, r.ForecastWindowMonths, r.ForecastExtraAgorot, r.Requests, r.ReminderStartDay)
 	return err
 }
 
@@ -89,10 +93,11 @@ func UpdateBankRewardRow(ctx context.Context, q Querier, r RewardSettingsRow) er
 func UpsertKidRewardRow(ctx context.Context, q Querier, r RewardSettingsRow) error {
 	res, err := q.ExecContext(ctx, `UPDATE reward_settings SET
 		streaks_enabled = $1, challenges_enabled = $2, achievements_enabled = $3, forecast_enabled = $4,
-		simulator_enabled = $5, earnings_enabled = $6, recap_enabled = $7, monthly_bonus_limit_agorot = $8
-		WHERE kid_id = $9`,
+		simulator_enabled = $5, earnings_enabled = $6, recap_enabled = $7, monthly_bonus_limit_agorot = $8,
+		requests_enabled = $9
+		WHERE kid_id = $10`,
 		r.Streaks, r.Challenges, r.Achievements, r.Forecast, r.Simulator, r.Earnings, r.Recap,
-		r.MonthlyBonusLimitAgorot, r.KidID)
+		r.MonthlyBonusLimitAgorot, r.Requests, r.KidID)
 	if err != nil {
 		return err
 	}
@@ -101,8 +106,8 @@ func UpsertKidRewardRow(ctx context.Context, q Querier, r RewardSettingsRow) err
 	}
 	_, err = q.ExecContext(ctx, `INSERT INTO reward_settings (kid_id, streaks_enabled, challenges_enabled,
 		achievements_enabled, forecast_enabled, simulator_enabled, earnings_enabled, recap_enabled,
-		monthly_bonus_limit_agorot) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		monthly_bonus_limit_agorot, requests_enabled) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		r.KidID, r.Streaks, r.Challenges, r.Achievements, r.Forecast, r.Simulator, r.Earnings, r.Recap,
-		r.MonthlyBonusLimitAgorot)
+		r.MonthlyBonusLimitAgorot, r.Requests)
 	return err
 }

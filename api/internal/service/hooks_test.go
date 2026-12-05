@@ -226,3 +226,74 @@ func TestRecordSystem_WritesNullActor(t *testing.T) {
 		t.Fatalf("audit row = actor null %v, %s %d, amount %d; want a null actor, award 7, 500", actorIsNull, subjectType, subjectID, amount)
 	}
 }
+
+func (cw *changeWorld) auditRows() int {
+	var n int
+	if err := cw.api.DB.QueryRow(`SELECT count(*) FROM audit_log`).Scan(&n); err != nil {
+		cw.api.T.Fatal(err)
+	}
+	return n
+}
+
+func TestLedger_DepositWith_HooksRunInsideTheTransaction(t *testing.T) {
+	cw := newChangeWorld(t)
+	ctx := context.Background()
+	in := service.DepositInput{PlanID: cw.planID, Amount: 1000, Source: service.SourceExternal}
+	rowsBefore, auditBefore := cw.ledgerRows(), cw.auditRows()
+
+	boom := errors.New("hook failed")
+	var lockedPlan int64
+	_, err := cw.api.Ledger.DepositWith(ctx, cw.dad, in, service.DepositHooks{
+		AfterLock: func(_ *store.Store, plan service.Plan) error { lockedPlan = plan.ID; return nil },
+		AfterInsert: func(_ *store.Store, _ service.Plan, entry service.Entry) error {
+			if entry.ID == 0 {
+				t.Error("AfterInsert saw an entry without an ID")
+			}
+			return boom
+		},
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("err = %v, want the AfterInsert error", err)
+	}
+	if lockedPlan != cw.planID {
+		t.Errorf("AfterLock saw plan %d, want %d", lockedPlan, cw.planID)
+	}
+	if cw.ledgerRows() != rowsBefore || cw.auditRows() != auditBefore || len(cw.calls) != 0 {
+		t.Fatalf("a failed hook left rows %d->%d, audit %d->%d, AfterChange calls %v; want nothing written",
+			rowsBefore, cw.ledgerRows(), auditBefore, cw.auditRows(), cw.calls)
+	}
+
+	hooked := 0
+	count := func() error { hooked++; return nil }
+	if _, err := cw.api.Ledger.DepositWith(ctx, cw.dad, in, service.DepositHooks{
+		AfterLock:   func(*store.Store, service.Plan) error { return count() },
+		AfterInsert: func(*store.Store, service.Plan, service.Entry) error { return count() },
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if hooked != 2 {
+		t.Errorf("hooks ran %d times, want 2", hooked)
+	}
+	cw.expectOneCall(t, "deposit with hooks", rowsBefore)
+}
+
+func TestLedger_DepositWith_DryRunSkipsAfterInsert(t *testing.T) {
+	cw := newChangeWorld(t)
+	rowsBefore, auditBefore := cw.ledgerRows(), cw.auditRows()
+	lockRan, insertRan := false, false
+	_, err := cw.api.Ledger.DepositWith(context.Background(), cw.dad,
+		service.DepositInput{PlanID: cw.planID, Amount: 1000, Source: service.SourceExternal, DryRun: true},
+		service.DepositHooks{
+			AfterLock:   func(*store.Store, service.Plan) error { lockRan = true; return nil },
+			AfterInsert: func(*store.Store, service.Plan, service.Entry) error { insertRan = true; return nil },
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !lockRan || insertRan {
+		t.Errorf("AfterLock ran = %v, AfterInsert ran = %v, want true and false", lockRan, insertRan)
+	}
+	if cw.ledgerRows() != rowsBefore || cw.auditRows() != auditBefore || len(cw.calls) != 0 {
+		t.Errorf("a dry run wrote rows or called AfterChange")
+	}
+}

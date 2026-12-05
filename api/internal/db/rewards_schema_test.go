@@ -76,7 +76,7 @@ func TestRewardsSchema_OneSettingsRowPerKid(t *testing.T) {
 	}
 	_, err := d.Exec(`INSERT INTO reward_settings (kid_id) VALUES ($1)`, kid)
 	requireSQLState(t, err, sqlstateUnique)
-	_, err = d.Exec(`INSERT INTO reward_settings (kid_id, forecast_window_months, forecast_extra_agorot) VALUES (NULL, 3, 2000)`)
+	_, err = d.Exec(`INSERT INTO reward_settings (kid_id, forecast_window_months, forecast_extra_agorot, reminder_start_day) VALUES (NULL, 3, 2000, 15)`)
 	requireSQLState(t, err, sqlstateUnique)
 }
 

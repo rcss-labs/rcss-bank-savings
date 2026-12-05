@@ -22,6 +22,7 @@ function achievement(overrides: Pick<Achievement, 'id' | 'name'> & Partial<Achie
     multiple_percent: null,
     target_count: null,
     streak_rule_id: null,
+    day_of_month: null,
     bonus_agorot: 0,
     hidden: false,
     active: true,
@@ -80,6 +81,7 @@ const ICON_NAMES_EN = [
 ];
 
 type SetupOptions = {
+  lang?: 'en' | 'he';
   list?: Achievement[];
   awards?: ReturnType<typeof award>[];
   bankAchievements?: boolean;
@@ -104,7 +106,7 @@ function settingsBody({ bankAchievements = true, kidsWithAchievementsOff = [] }:
 function setup(overrides: Overrides = {}, options: SetupOptions = {}): { api: MockApi; user: UserEvent } {
   return renderScreen(<ParentRewards />, {
     path: '/parent/rewards?tab=achievements',
-    lang: 'en',
+    lang: options.lang ?? 'en',
     viewport: 'desktop',
     api: {
       'GET /api/v1/rewards/achievements': { body: options.list ?? [interest, grandpa, surprise] },
@@ -174,6 +176,11 @@ describe('parent rewards achievements tab', () => {
     { kind: 'Challenges completed', shows: ['Number of challenges'] },
     { kind: 'A streak completed', shows: ['Streak rule', 'How many times the rule is completed'] },
     { kind: 'Awarded by a parent', shows: [] as string[] },
+    { kind: 'A number of deposit requests approved', shows: ['Number of requests approved'] },
+    {
+      kind: 'Asked on time in a number of different months',
+      shows: ['Number of different months', 'On or before day'],
+    },
   ])('kind "$kind" shows only its own parameter', async ({ kind, shows }) => {
     const { user } = setup();
     const dialog = await openNewDialog(user);
@@ -186,6 +193,9 @@ describe('parent rewards achievements tab', () => {
       'Number of challenges',
       'Streak rule',
       'How many times the rule is completed',
+      'Number of requests approved',
+      'Number of different months',
+      'On or before day',
     ];
     for (const label of allParameterLabels) {
       if (shows.includes(label)) {
@@ -260,7 +270,207 @@ describe('parent rewards achievements tab', () => {
       bonus_agorot: 0,
       hidden: false,
       active: true,
+      day_of_month: null,
       ...expected,
+    });
+  });
+
+  it('requests_on_time sends target_count and day_of_month', async () => {
+    const { api, user } = setup();
+    const dialog = await openNewDialog(user);
+    await user.type(within(dialog).getByLabelText('Name'), 'Steady asker');
+    await user.click(
+      within(dialog).getByRole('radio', {
+        name: 'Asked on time in a number of different months',
+      }),
+    );
+    await user.type(within(dialog).getByLabelText('Number of different months'), '3');
+    await user.type(within(dialog).getByLabelText('On or before day'), '20');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(callsTo(api, 'POST', '/api/v1/rewards/achievements')).toHaveLength(1));
+    const body = callsTo(api, 'POST', '/api/v1/rewards/achievements')[0]?.body as Record<string, unknown>;
+    expect(body).toMatchObject({
+      kind: 'requests_on_time',
+      target_count: 3,
+      day_of_month: 20,
+    });
+  });
+
+  it('requests_deposited sends day_of_month null', async () => {
+    const { api, user } = setup();
+    const dialog = await openNewDialog(user);
+    await user.type(within(dialog).getByLabelText('Name'), 'Requester');
+    await user.click(
+      within(dialog).getByRole('radio', {
+        name: 'A number of deposit requests approved',
+      }),
+    );
+    await user.type(within(dialog).getByLabelText('Number of requests approved'), '5');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(callsTo(api, 'POST', '/api/v1/rewards/achievements')).toHaveLength(1));
+    expect(callsTo(api, 'POST', '/api/v1/rewards/achievements')[0]?.body).toMatchObject({
+      kind: 'requests_deposited',
+      target_count: 5,
+      day_of_month: null,
+    });
+  });
+
+  it('refuses day 0 and 29 at the field', async () => {
+    const { api, user } = setup();
+    const dialog = await openNewDialog(user);
+    await user.type(within(dialog).getByLabelText('Name'), 'Steady asker');
+    await user.click(
+      within(dialog).getByRole('radio', {
+        name: 'Asked on time in a number of different months',
+      }),
+    );
+    await user.type(within(dialog).getByLabelText('Number of different months'), '3');
+    const day = within(dialog).getByLabelText('On or before day');
+
+    for (const typed of ['0', '29']) {
+      await user.clear(day);
+      await user.type(day, typed);
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      expect(await within(dialog).findByText('A day from 1 to 28.')).toBeInTheDocument();
+    }
+    expect(callsTo(api, 'POST', '/api/v1/rewards/achievements')).toHaveLength(0);
+  });
+
+  it('the condition is described in words for the two new kinds', async () => {
+    const list = [
+      achievement({
+        id: 12,
+        name: 'Deposits once',
+        kind: 'requests_deposited',
+        threshold_agorot: null,
+        target_count: 1,
+      }),
+      achievement({
+        id: 13,
+        name: 'Deposits many',
+        kind: 'requests_deposited',
+        threshold_agorot: null,
+        target_count: 3,
+      }),
+      achievement({
+        id: 14,
+        name: 'On time once',
+        kind: 'requests_on_time',
+        threshold_agorot: null,
+        target_count: 1,
+        day_of_month: 15,
+      }),
+      achievement({
+        id: 15,
+        name: 'On time often',
+        kind: 'requests_on_time',
+        threshold_agorot: null,
+        target_count: 3,
+        day_of_month: 20,
+      }),
+    ];
+    setup({}, { list });
+    const table = await achievementsTable();
+    expect(
+      within(rowNamed(table, /Deposits once/)).getByText('1 deposit request approved'),
+    ).toBeInTheDocument();
+    expect(
+      within(rowNamed(table, /Deposits many/)).getByText('3 deposit requests approved'),
+    ).toBeInTheDocument();
+    expect(
+      within(rowNamed(table, /On time once/)).getByText('Asked by day 15 of the month in 1 month'),
+    ).toBeInTheDocument();
+    expect(
+      within(rowNamed(table, /On time often/)).getByText(
+        'Asked by day 20 of the month in 3 different months',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('the condition of the two new kinds is described in Hebrew too', async () => {
+    const list = [
+      achievement({
+        id: 12,
+        name: 'Deposits many',
+        kind: 'requests_deposited',
+        threshold_agorot: null,
+        target_count: 3,
+      }),
+      achievement({
+        id: 15,
+        name: 'On time often',
+        kind: 'requests_on_time',
+        threshold_agorot: null,
+        target_count: 3,
+        day_of_month: 20,
+      }),
+    ];
+    setup({}, { lang: 'he', list });
+    const table = await screen.findByRole('table', { name: 'הישגים' });
+    expect(within(rowNamed(table, /Deposits many/)).getByText('3 בקשות הפקדה אושרו')).toBeInTheDocument();
+    expect(
+      within(rowNamed(table, /On time often/)).getByText('הוגשה בקשה עד יום 20 בחודש, ב־3 חודשים שונים'),
+    ).toBeInTheDocument();
+  });
+
+  it('editing a starter On time ×3 loads 3 and 20', async () => {
+    const starter = achievement({
+      id: 11,
+      name: 'On time ×3',
+      kind: 'requests_on_time',
+      threshold_agorot: null,
+      target_count: 3,
+      day_of_month: 20,
+    });
+    const { api, user } = setup(
+      { 'PATCH /api/v1/rewards/achievements/11': { body: starter } },
+      { list: [starter] },
+    );
+    const table = await achievementsTable();
+    await user.click(
+      within(rowNamed(table, /On time ×3/)).getByRole('button', {
+        name: 'Edit',
+      }),
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Edit achievement',
+    });
+    expect(
+      within(dialog).getByRole('radio', {
+        name: 'Asked on time in a number of different months',
+      }),
+    ).toBeChecked();
+    expect(within(dialog).getByLabelText('Number of different months')).toHaveValue('3');
+    expect(within(dialog).getByLabelText('On or before day')).toHaveValue('20');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callsTo(api, 'PATCH', '/api/v1/rewards/achievements/11')).toHaveLength(1));
+    expect(callsTo(api, 'PATCH', '/api/v1/rewards/achievements/11')[0]?.body).toMatchObject({
+      kind: 'requests_on_time',
+      target_count: 3,
+      day_of_month: 20,
+    });
+  });
+
+  it('switching to requests_deposited after typing a day sends day_of_month null', async () => {
+    const { api, user } = setup();
+    const dialog = await openNewDialog(user);
+    await user.type(within(dialog).getByLabelText('Name'), 'Switcher');
+    await user.click(
+      within(dialog).getByRole('radio', { name: 'Asked on time in a number of different months' }),
+    );
+    await user.type(within(dialog).getByLabelText('Number of different months'), '3');
+    await user.type(within(dialog).getByLabelText('On or before day'), '20');
+    await user.click(within(dialog).getByRole('radio', { name: 'A number of deposit requests approved' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(callsTo(api, 'POST', '/api/v1/rewards/achievements')).toHaveLength(1));
+    expect(callsTo(api, 'POST', '/api/v1/rewards/achievements')[0]?.body).toMatchObject({
+      kind: 'requests_deposited',
+      target_count: 3,
+      day_of_month: null,
     });
   });
 
@@ -531,6 +741,7 @@ describe('parent rewards achievements tab', () => {
       multiple_percent: null,
       target_count: null,
       streak_rule_id: null,
+      day_of_month: null,
       bonus_agorot: 0,
       hidden: false,
       active: true,

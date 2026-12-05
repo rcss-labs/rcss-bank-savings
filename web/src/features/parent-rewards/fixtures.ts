@@ -47,6 +47,8 @@ export const bankSettings: BankRewardSettings = {
   simulator: true,
   earnings: true,
   recap: true,
+  requests: true,
+  reminder_start_day: 15,
   default_monthly_bonus_limit_agorot: 5000,
   forecast_window_months: 3,
   forecast_extra_agorot: 1000,
@@ -66,6 +68,7 @@ export function rewardSettings(
       simulator: true,
       earnings: true,
       recap: true,
+      requests: true,
     })),
   };
 }

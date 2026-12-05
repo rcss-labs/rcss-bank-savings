@@ -130,6 +130,7 @@ describe('reward slots', () => {
                 display_name: 'Noa',
                 total_saved: 0,
                 pocket_money_deposited: 0,
+                hasnt_asked: false,
                 min_saving: 0,
                 shortfall: false,
                 matured: [],

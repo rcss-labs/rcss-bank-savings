@@ -36,6 +36,8 @@ const (
 	minMultiplePercent = 101
 	maxMultiplePercent = 10000
 	maxTargetCount     = 1000
+	minDayOfMonth      = 1
+	maxDayOfMonth      = 28
 )
 
 // Achievements manages the achievement catalogue.
@@ -66,6 +68,10 @@ func cloneAchievement(a Achievement) Achievement {
 		v := *a.StreakRuleID
 		a.StreakRuleID = &v
 	}
+	if a.DayOfMonth != nil {
+		v := *a.DayOfMonth
+		a.DayOfMonth = &v
+	}
 	return a
 }
 
@@ -86,16 +92,18 @@ func (s *Achievements) validateAchievement(ctx context.Context, tx *store.Store,
 	if a.Bonus < 0 || a.Bonus > money.MaxAmount {
 		return ErrInvalidInput{"bonus_agorot must be from 0 up to the maximum amount"}
 	}
-	var wantThreshold, wantMultiple, wantCount, wantRule bool
+	var wantThreshold, wantMultiple, wantCount, wantRule, wantDay bool
 	switch a.Kind {
 	case rewards.KindInterestTotal:
 		wantThreshold = true
 	case rewards.KindBalanceMultiple:
 		wantMultiple = true
-	case rewards.KindPlansHeldToEnd, rewards.KindGoalsReached, rewards.KindChallengesCompleted:
+	case rewards.KindPlansHeldToEnd, rewards.KindGoalsReached, rewards.KindChallengesCompleted, rewards.KindRequestsDeposited:
 		wantCount = true
 	case rewards.KindStreakCompleted:
 		wantCount, wantRule = true, true
+	case rewards.KindRequestsOnTime:
+		wantCount, wantDay = true, true
 	case rewards.KindParentAwarded:
 	default:
 		return ErrInvalidInput{"kind is not a known achievement kind"}
@@ -109,6 +117,7 @@ func (s *Achievements) validateAchievement(ctx context.Context, tx *store.Store,
 		{"multiple_percent", a.MultiplePercent != nil, wantMultiple},
 		{"target_count", a.TargetCount != nil, wantCount},
 		{"streak_rule_id", a.StreakRuleID != nil, wantRule},
+		{"day_of_month", a.DayOfMonth != nil, wantDay},
 	} {
 		switch {
 		case p.want && !p.given:
@@ -124,6 +133,8 @@ func (s *Achievements) validateAchievement(ctx context.Context, tx *store.Store,
 		return ErrInvalidInput{"multiple_percent must be between 101 and 10000"}
 	case wantCount && (*a.TargetCount < 1 || *a.TargetCount > maxTargetCount):
 		return ErrInvalidInput{"target_count must be between 1 and 1000"}
+	case wantDay && (*a.DayOfMonth < minDayOfMonth || *a.DayOfMonth > maxDayOfMonth):
+		return ErrInvalidInput{"day_of_month must be between 1 and 28"}
 	}
 	if wantRule && checkStreakRule {
 		exists, err := tx.AchievementStreakRuleExists(ctx, *a.StreakRuleID)
@@ -142,7 +153,8 @@ func sameCondition(a, b Achievement) bool {
 		ptrValue(a.Threshold) == ptrValue(b.Threshold) &&
 		ptrValue(a.MultiplePercent) == ptrValue(b.MultiplePercent) &&
 		ptrValue(a.TargetCount) == ptrValue(b.TargetCount) &&
-		ptrValue(a.StreakRuleID) == ptrValue(b.StreakRuleID)
+		ptrValue(a.StreakRuleID) == ptrValue(b.StreakRuleID) &&
+		ptrValue(a.DayOfMonth) == ptrValue(b.DayOfMonth)
 }
 
 // ptrValue turns a nil pointer into nil and any other into its value, so two parameters compare by value.

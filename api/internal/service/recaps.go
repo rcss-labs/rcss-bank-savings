@@ -43,6 +43,10 @@ type RecapData struct {
 	ChallengesCompleted  []RecapItem   `json:"challenges_completed"`
 	AchievementsEarned   []RecapItem   `json:"achievements_earned"`
 	Goals                []RecapGoal   `json:"goals"`
+	// RequestsMade counts the requests created in the month, whatever became of them;
+	// RequestsDeposited those among them whose deposit is live. Both are 0 with requests off.
+	RequestsMade      int `json:"requests_made"`
+	RequestsDeposited int `json:"requests_deposited"`
 }
 
 // Recap is one month's recap as a kid or parent reads it.

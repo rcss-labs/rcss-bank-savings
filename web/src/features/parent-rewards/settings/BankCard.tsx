@@ -7,7 +7,15 @@ import { Button, Field, MoneyInput, Notice, TextInput } from '@/ui';
 import { FeatureSwitches } from './FeatureSwitches';
 import { settingsMessages } from './messages';
 import styles from './Settings.module.css';
-import { type BankValues, bankRequest, bankValues, forecastWindow, isExtra, isLimit } from './values';
+import {
+  type BankValues,
+  bankRequest,
+  bankValues,
+  forecastWindow,
+  isExtra,
+  isLimit,
+  reminderStartDay,
+} from './values';
 
 type BankCardProps = {
   bank: BankRewardSettings;
@@ -30,6 +38,7 @@ export function BankCard({ bank, onSaved }: BankCardProps) {
   const limitError = submitted && !isLimit(draft.limit) ? t('amount_error') : '';
   const windowError = submitted && forecastWindow(draft.window) === null ? t('window_error') : '';
   const extraError = submitted && !isExtra(draft.extra) ? t('extra_error') : '';
+  const startDayError = submitted && reminderStartDay(draft.startDay) === null ? t('start_day_error') : '';
 
   const change = (next: Partial<BankValues>) => {
     setDraft((current) => ({ ...current, ...next }));
@@ -86,6 +95,13 @@ export function BankCard({ bank, onSaved }: BankCardProps) {
             parse={parseMoney}
             toText={amountText}
             onChange={(value) => change({ extra: value })}
+          />
+        </Field>
+        <Field label={t('start_day_label')} hint={t('start_day_hint')} error={startDayError}>
+          <TextInput
+            inputMode="numeric"
+            value={draft.startDay}
+            onChange={(event) => change({ startDay: event.target.value })}
           />
         </Field>
         <div className={styles.footer}>

@@ -162,18 +162,26 @@ func (v *RewardViews) build(ctx context.Context, q Querier, kidID int64) (KidRew
 		Achievements: []KidAchievement{},
 		Awards:       kidAwards(awards),
 	}
+	var requests []rewards.Request
+	if features.Requests {
+		facts, err := store.RequestFacts(ctx, q, kidID, v.loc.String())
+		if err != nil {
+			return KidRewards{}, err
+		}
+		requests = toRewardRequests(facts)
+	}
 	if features.Streaks {
 		if out.Streaks, err = v.streaks(ctx, q, kidID, plans, today); err != nil {
 			return KidRewards{}, err
 		}
 	}
 	if features.Challenges {
-		if out.Challenges, err = v.challenges(ctx, q, kidID, plans, awards, today); err != nil {
+		if out.Challenges, err = v.challenges(ctx, q, kidID, plans, requests, features.Requests, awards, today); err != nil {
 			return KidRewards{}, err
 		}
 	}
 	if features.Achievements {
-		if out.Achievements, err = v.achievements(ctx, q, kidID, plans, awards, today); err != nil {
+		if out.Achievements, err = v.achievements(ctx, q, kidID, plans, requests, features.Requests, awards, today); err != nil {
 			return KidRewards{}, err
 		}
 	}
@@ -224,8 +232,8 @@ func (v *RewardViews) streaks(ctx context.Context, q Querier, kidID int64, plans
 // failed otherwise. Like the engine, it ignores a challenge that ended before the kid's first plan
 // opened, and, for a kid with no plans, every challenge that has ended. A parent_decides challenge
 // shows as failed once its end month closes, and flips to completed if a parent marks it.
-func (v *RewardViews) challenges(ctx context.Context, q Querier, kidID int64, plans []rewards.Plan, awards []Award,
-	today calendar.Date) (KidChallenges, error) {
+func (v *RewardViews) challenges(ctx context.Context, q Querier, kidID int64, plans []rewards.Plan, requests []rewards.Request,
+	requestsOn bool, awards []Award, today calendar.Date) (KidChallenges, error) {
 	out := KidChallenges{Open: []KidOpenChallenge{}, Finished: []KidFinishedChallenge{}}
 	challenges, err := store.ChallengesForKid(ctx, q, kidID)
 	if err != nil {
@@ -250,6 +258,9 @@ func (v *RewardViews) challenges(ctx context.Context, q Querier, kidID int64, pl
 		if awarded[challenge.ID] || challenge.StartsOn.After(today) {
 			continue
 		}
+		if challenge.Kind == rewards.ChallengeRequestsEveryMonth && !requestsOn {
+			continue // an unawarded request challenge is hidden while requests are off
+		}
 		if len(plans) == 0 {
 			if today.After(challenge.EndsOn) {
 				continue
@@ -257,7 +268,7 @@ func (v *RewardViews) challenges(ctx context.Context, q Querier, kidID int64, pl
 		} else if calendar.MonthStart(challenge.EndsOn).Before(firstPlanMonth(plans)) {
 			continue
 		}
-		status := rewards.EvaluateChallenge(toRewardChallenge(challenge), plans, today)
+		status := challengeStatus(challenge, plans, requests, today)
 		monthClosed := anyClosed && !calendar.MonthStart(challenge.EndsOn).After(lastClosed)
 		if status.Outcome == rewards.OutcomeFailed || monthClosed {
 			out.Finished = append(out.Finished, KidFinishedChallenge{ID: challenge.ID, Name: challenge.Name,
@@ -293,8 +304,8 @@ func firstPlanMonth(plans []rewards.Plan) calendar.Date {
 	return first
 }
 
-func (v *RewardViews) achievements(ctx context.Context, q Querier, kidID int64, plans []rewards.Plan, awards []Award,
-	today calendar.Date) ([]KidAchievement, error) {
+func (v *RewardViews) achievements(ctx context.Context, q Querier, kidID int64, plans []rewards.Plan, requests []rewards.Request,
+	requestsOn bool, awards []Award, today calendar.Date) ([]KidAchievement, error) {
 	active, err := store.ActiveAchievements(ctx, q)
 	if err != nil {
 		return nil, err
@@ -327,7 +338,10 @@ func (v *RewardViews) achievements(ctx context.Context, q Querier, kidID int64, 
 		if !earned && (achievement.Hidden || !achievement.Active) {
 			continue
 		}
-		counts := rewards.Counts{ChallengesCompleted: challengesCompleted}
+		if !earned && !requestsOn && isRequestAchievement(achievement.Kind) {
+			continue // an unearned request achievement is hidden while requests are off
+		}
+		counts := rewards.Counts{ChallengesCompleted: challengesCompleted, Requests: requests}
 		if achievement.StreakRuleID != nil {
 			counts.StreakCompletions = streakCompletions[*achievement.StreakRuleID]
 		}

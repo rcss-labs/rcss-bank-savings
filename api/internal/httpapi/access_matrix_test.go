@@ -148,6 +148,7 @@ func matrixRows() []matrixRow {
 	for _, area := range [][]matrixRow{
 		settingsMatrixRows(), streaksMatrixRows(), challengesMatrixRows(), achievementsMatrixRows(),
 		awardsMatrixRows(), recapsMatrixRows(), kidrewardsMatrixRows(), insightsMatrixRows(),
+		requestsMatrixRows(), remindersMatrixRows(),
 	} {
 		rows = append(rows, area...)
 	}
@@ -205,6 +206,7 @@ func newMatrixWorld(t *testing.T) matrixWorld {
 	for _, seed := range []func(*testing.T, *matrixWorld){
 		seedSettingsMatrix, seedStreaksMatrix, seedChallengesMatrix, seedAchievementsMatrix,
 		seedAwardsMatrix, seedRecapsMatrix, seedKidrewardsMatrix, seedInsightsMatrix,
+		seedRequestsMatrix, seedRemindersMatrix,
 	} {
 		seed(t, &w)
 	}
@@ -226,7 +228,8 @@ func kidWritableRoutes() []string {
 // A kid is view-only: this list changes only when the spec grants a kid a new write, and then the
 // task that adds it updates this test in its own commit.
 func TestAccessMatrix_KidWritableRoutesArePinned(t *testing.T) {
-	want := []string{"POST /api/v1/auth/logout", "POST /api/v1/me/password", "PATCH /api/v1/me", "POST /api/v1/kids/{id}/recaps/{month}/seen"}
+	want := []string{"POST /api/v1/auth/logout", "POST /api/v1/me/password", "PATCH /api/v1/me", "POST /api/v1/kids/{id}/recaps/{month}/seen",
+		"POST /api/v1/deposit-requests", "POST /api/v1/deposit-requests/{id}/cancel"}
 	slices.Sort(want)
 	if got := kidWritableRoutes(); !slices.Equal(got, want) {
 		t.Errorf("rows marked kidMayWrite = %v, want exactly %v", got, want)

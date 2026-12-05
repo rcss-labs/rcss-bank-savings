@@ -68,6 +68,8 @@ const KIND_TEXT = {
   streak_completed: { label: 'kind_streak_completed', note: 'kind_streak_completed_note' },
   challenges_completed: { label: 'kind_challenges_completed', note: 'kind_challenges_completed_note' },
   parent_awarded: { label: 'kind_parent_awarded', note: 'kind_parent_awarded_note' },
+  requests_deposited: { label: 'kind_requests_deposited', note: 'kind_requests_deposited_note' },
+  requests_on_time: { label: 'kind_requests_on_time', note: 'kind_requests_on_time_note' },
 } as const satisfies Record<AchievementKind, { label: MessageKey; note: MessageKey }>;
 
 const COUNT_LABEL = {
@@ -75,6 +77,7 @@ const COUNT_LABEL = {
   goals_reached: 'goals_count_label',
   challenges_completed: 'challenges_count_label',
   streak_completed: 'streak_count_label',
+  requests_deposited: 'requests_count_label',
 } as const satisfies Record<string, MessageKey>;
 
 type AchievementDialogProps = {
@@ -190,6 +193,26 @@ export function AchievementDialog({
             onChange={(event) => change({ count: event.target.value })}
           />
         </Field>
+      );
+      break;
+    case 'count_day':
+      parameterField = (
+        <>
+          <Field label={t('on_time_count_label')} error={problemText('count', 'count_error')}>
+            <TextInput
+              inputMode="numeric"
+              value={draft.count}
+              onChange={(event) => change({ count: event.target.value })}
+            />
+          </Field>
+          <Field label={t('day_label')} hint={t('day_hint')} error={problemText('day', 'day_error')}>
+            <TextInput
+              inputMode="numeric"
+              value={draft.day}
+              onChange={(event) => change({ day: event.target.value })}
+            />
+          </Field>
+        </>
       );
       break;
     case 'streak': {

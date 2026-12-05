@@ -23,6 +23,17 @@ export const recapMessages = defineMessages({
     recap_goal_progress: 'התקדמות ליעד',
     recap_goal_left: 'נשאר',
     recap_goal_reached: 'היעד הושג',
+    recap_requests_line: {
+      one: 'ביקשת לחסוך פעם אחת ({deposited})',
+      two: 'ביקשת לחסוך פעמיים ({deposited})',
+      other: 'ביקשת לחסוך {count} פעמים ({deposited})',
+    },
+    recap_requests_made_only: {
+      one: 'ביקשת לחסוך פעם אחת',
+      two: 'ביקשת לחסוך פעמיים',
+      other: 'ביקשת לחסוך {count} פעמים',
+    },
+    recap_requests_deposited: { one: 'הופקדה אחת', other: '{count} הופקדו' },
   },
   en: {
     recap_intro: 'The month has closed. Here is what happened in your savings.',
@@ -45,5 +56,14 @@ export const recapMessages = defineMessages({
     recap_goal_progress: 'Goal progress',
     recap_goal_left: 'Left',
     recap_goal_reached: 'Goal reached',
+    recap_requests_line: {
+      one: 'You asked to save {count} time ({deposited})',
+      other: 'You asked to save {count} times ({deposited})',
+    },
+    recap_requests_made_only: {
+      one: 'You asked to save {count} time',
+      other: 'You asked to save {count} times',
+    },
+    recap_requests_deposited: '{count} deposited',
   },
 });

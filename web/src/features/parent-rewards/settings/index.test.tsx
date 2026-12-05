@@ -17,6 +17,7 @@ const kidSettings = (kidId: number, overrides: Partial<KidRewardSettings> = {}):
   simulator: true,
   earnings: true,
   recap: true,
+  requests: true,
   ...overrides,
 });
 
@@ -97,6 +98,87 @@ describe('parent rewards settings', () => {
     expect(streaks).not.toBeChecked();
     expect(streaks).toBeDisabled();
     expect(within(noa).getByText('Off for the whole bank')).toBeInTheDocument();
+  });
+
+  it('shows eight switches, deposit requests last', async () => {
+    setup();
+    const bank = await region('Whole bank');
+    expect(within(bank).getAllByRole('switch')).toHaveLength(8);
+    const last = within(bank).getAllByRole('switch')[7] as HTMLElement;
+    expect(last).toHaveAccessibleName('Deposit requests and reminders');
+    expect(within(bank).getByText(/kids cannot ask/)).toBeInTheDocument();
+  });
+
+  it('saving the bank card sends requests', async () => {
+    const { api, user } = setup();
+    const bank = await region('Whole bank');
+    await user.click(within(bank).getByRole('switch', { name: 'Deposit requests and reminders' }));
+    await user.click(within(bank).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+    expect(puts(api)[0]?.path).toBe('/api/v1/rewards/settings');
+    expect(puts(api)[0]?.body).toMatchObject({ requests: false, reminder_start_day: 15 });
+  });
+
+  it('saving a kid card sends requests', async () => {
+    const { api, user } = setup();
+    const noa = await region('Noa');
+    await user.click(within(noa).getByRole('switch', { name: 'Deposit requests and reminders' }));
+    await user.click(within(noa).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+    expect(puts(api)[0]?.body).toMatchObject({ requests: false });
+  });
+
+  it('requests off for the bank is disabled per kid with the reason', async () => {
+    setup({ bank: { requests: false }, kids: [kidSettings(NOA.id), kidSettings(AMIT.id)] });
+    const noa = await region('Noa');
+    const requests = within(noa).getByRole('switch', { name: 'Deposit requests and reminders' });
+    expect(requests).not.toBeChecked();
+    expect(requests).toBeDisabled();
+    expect(within(noa).getByText('Off for the whole bank')).toBeInTheDocument();
+  });
+
+  it('loads the start day from the bank settings', async () => {
+    setup();
+    const bank = await region('Whole bank');
+    expect(within(bank).getByRole('textbox', { name: 'Reminder starts on day' })).toHaveValue('15');
+    expect(
+      within(bank).getByText('From this day of the month, kids see the reminder to ask.'),
+    ).toBeInTheDocument();
+  });
+
+  it('saves the start day with the bank card', async () => {
+    const { api, user } = setup();
+    const bank = await region('Whole bank');
+    const startDay = within(bank).getByRole('textbox', { name: 'Reminder starts on day' });
+    await user.clear(startDay);
+    await user.type(startDay, '20');
+    await user.click(within(bank).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+    expect(puts(api)[0]?.path).toBe('/api/v1/rewards/settings');
+    expect(puts(api)[0]?.body).toMatchObject({ reminder_start_day: 20 });
+  });
+
+  it.each([
+    ['0', '0'],
+    ['29', '29'],
+    ['2.5', '2.5'],
+    ['empty', ''],
+  ])('refuses the start day %s at the field', async (_label, entered) => {
+    const { api, user } = setup();
+    const bank = await region('Whole bank');
+    const startDay = within(bank).getByRole('textbox', { name: 'Reminder starts on day' });
+    await user.clear(startDay);
+    if (entered) await user.type(startDay, entered);
+    await user.click(within(bank).getByRole('button', { name: 'Save' }));
+
+    expect(within(bank).getByText('Enter a number from 1 to 28.')).toBeInTheDocument();
+    expect(puts(api)).toHaveLength(0);
+  });
+
+  it('the kid cards have no start day', async () => {
+    setup();
+    const noa = await region('Noa');
+    expect(within(noa).queryByRole('textbox', { name: 'Reminder starts on day' })).not.toBeInTheDocument();
   });
 
   it('a limit of 0 is explained', async () => {

@@ -224,6 +224,10 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
           <Actions plan={plan} summary={summary} onRename={() => setRenaming(true)} f={f} />
         </Card>
 
+        <div className={styles.wide}>
+          <Slot name="parent-plan-requests" props={{ plan, summary }} />
+        </div>
+
         <section className={styles.wide} aria-labelledby={entriesHeadingId}>
           <h2 id={entriesHeadingId} className={styles.heading}>
             {t('entries_title')}

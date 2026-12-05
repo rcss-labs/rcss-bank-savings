@@ -313,6 +313,7 @@ type OverviewKid struct {
 	Shortfall            bool           `json:"shortfall"`
 	Matured              []MaturedPlan  `json:"matured"`
 	AwardsWaiting        []WaitingAward `json:"awards_waiting"`
+	HasntAsked           bool           `json:"hasnt_asked"`
 }
 
 // MaturedPlan is a matured plan waiting to be collected.
@@ -374,6 +375,13 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 		}
 		row.Shortfall = row.PocketMoneyDeposited < row.MinSaving
 		if row.AwardsWaiting, err = r.awardsWaiting(ctx, u.ID); err != nil {
+			return Overview{}, err
+		}
+		effectivePlans := make([]Plan, 0, len(ledgers))
+		for _, pl := range ledgers {
+			effectivePlans = append(effectivePlans, pl.plan)
+		}
+		if row.HasntAsked, err = r.hasntAsked(ctx, u, effectivePlans, row.PocketMoneyDeposited, today); err != nil {
 			return Overview{}, err
 		}
 		overview.Kids = append(overview.Kids, row)

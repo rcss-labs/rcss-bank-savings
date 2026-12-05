@@ -154,6 +154,10 @@ function PlanView({ plan, summary, series, entries }: PlanViewProps) {
         </Card>
 
         <div className={styles.wide}>
+          <Slot name="kid-plan-requests" props={{ plan, summary }} />
+        </div>
+
+        <div className={styles.wide}>
           <Slot name="kid-plan-extras" props={{ plan, summary }} />
         </div>
 

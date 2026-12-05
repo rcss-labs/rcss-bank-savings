@@ -444,3 +444,92 @@ func TestChallenge_CompleteRefusals(t *testing.T) {
 		t.Errorf("kid not on the challenge: want 409 conflict, got %d %s", res.Status, res.Body)
 	}
 }
+
+// everyMonthBody is a requests_every_month challenge over July and August 2026 for kid ann.
+func (w challengeWorld) everyMonthBody(overrides map[string]any) map[string]any {
+	body := w.challengeBody("requests_every_month", map[string]any{"starts_on": "2026-07-01", "ends_on": "2026-08-31", "day_of_month": 20})
+	for k, v := range overrides {
+		if v == nil {
+			delete(body, k)
+		} else {
+			body[k] = v
+		}
+	}
+	return body
+}
+
+func TestChallenge_CreateRequestsEveryMonth(t *testing.T) {
+	w := newChallengeWorld(t)
+	got := w.create(t, w.everyMonthBody(nil))
+	if got["kind"] != "requests_every_month" || got["day_of_month"] != float64(20) {
+		t.Fatalf("created = %v, want requests_every_month with day_of_month 20", got)
+	}
+}
+
+func TestChallenge_RequestsEveryMonthNeedsAFullMonth(t *testing.T) {
+	w := newChallengeWorld(t)
+	const message = "the period must include at least one full calendar month"
+	for name, period := range map[string][2]string{
+		"starts on the 2nd, ends on the 31st": {"2026-07-02", "2026-07-31"},
+		"straddles two partial months":        {"2026-07-15", "2026-08-14"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			res := w.dad.Do("POST", challengesPath, w.everyMonthBody(map[string]any{"starts_on": period[0], "ends_on": period[1]}))
+			if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" || !strings.Contains(string(res.Body), message) {
+				t.Fatalf("want 400 invalid_input with %q, got %d %s", message, res.Status, res.Body)
+			}
+		})
+	}
+	valid := w.create(t, w.everyMonthBody(map[string]any{"starts_on": "2026-07-15", "ends_on": "2026-09-10"}))
+	res := w.dad.Do("PATCH", challengeURL(valid), map[string]any{"ends_on": "2026-07-20"})
+	if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" || !strings.Contains(string(res.Body), message) {
+		t.Fatalf("shorten to no full month: want 400 invalid_input with %q, got %d %s", message, res.Status, res.Body)
+	}
+}
+
+func TestChallenge_RequestsEveryMonthValidation(t *testing.T) {
+	w := newChallengeWorld(t)
+	cases := map[string]struct {
+		kind      string
+		overrides map[string]any
+	}{
+		"no day":                 {"requests_every_month", map[string]any{"day_of_month": nil}},
+		"day zero":               {"requests_every_month", map[string]any{"day_of_month": 0}},
+		"day 29":                 {"requests_every_month", map[string]any{"day_of_month": 29}},
+		"with an amount":         {"requests_every_month", map[string]any{"amount_agorot": 100}},
+		"with a source":          {"requests_every_month", map[string]any{"source": "external"}},
+		"with a condition plan":  {"requests_every_month", map[string]any{"condition_plan_id": w.annGoal}},
+		"deposit_total with day": {"deposit_total", map[string]any{"day_of_month": 20}},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			body := w.challengeBody(c.kind, map[string]any{"starts_on": "2026-07-01", "ends_on": "2026-08-31", "day_of_month": 20})
+			for k, v := range c.overrides {
+				if v == nil {
+					delete(body, k)
+				} else {
+					body[k] = v
+				}
+			}
+			res := w.dad.Do("POST", challengesPath, body)
+			if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" {
+				t.Fatalf("want 400 invalid_input, got %d %s", res.Status, res.Body)
+			}
+		})
+	}
+}
+
+func TestChallenge_DayOfMonthLockedAfterFirstAward(t *testing.T) {
+	w := newChallengeWorld(t)
+	challenge := w.create(t, w.everyMonthBody(nil))
+	if _, err := w.api.DB.Exec(`INSERT INTO awards (kid_id, source_kind, challenge_id, title, recap_month, earned_on, bonus_agorot, status)
+		VALUES ($1, 'challenge', $2, 'Save up', '2026-07-01', '2026-07-20', 0, 'no_bonus')`, w.ann, int64(challenge["id"].(float64))); err != nil {
+		t.Fatal(err)
+	}
+	if res := w.dad.Do("PATCH", challengeURL(challenge), map[string]any{"day_of_month": 21}); res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Fatalf("change day after award: want 409 conflict, got %d %s", res.Status, res.Body)
+	}
+	if res := w.dad.Do("PATCH", challengeURL(challenge), map[string]any{"name": "Renamed", "day_of_month": 20}); res.Status != http.StatusOK {
+		t.Fatalf("edit name and resend day after award: %d %s", res.Status, res.Body)
+	}
+}

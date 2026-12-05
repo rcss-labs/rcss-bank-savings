@@ -1,0 +1,21 @@
+.reminder {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin-block-start: var(--space-6);
+}
+
+.text {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Only the last two days get the warning tone; it is a colour plus the sentence, never the error tone. */
+.warning {
+  border-color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.action {
+  justify-self: start;
+}

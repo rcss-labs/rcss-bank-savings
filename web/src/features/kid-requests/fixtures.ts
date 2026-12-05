@@ -1,0 +1,76 @@
+import type { DepositRequest, Plan, PlanSummary, RequestOptions } from '@/lib/api';
+
+export const plan: Plan = {
+  id: 7,
+  kid_id: 2,
+  plan_type_id: 1,
+  name: 'Bike',
+  goal_name: null,
+  goal_amount_agorot: null,
+  opened_on: '2026-06-05',
+  bonus_until: '2027-06-04',
+  matures_on: '2027-12-04',
+  status: 'active',
+  accepts_pocket_money: true,
+  accepts_external: true,
+  accepts_rollover: false,
+  bonus_rate_bp: 7959,
+  bonus_months: 12,
+  base_rate_bp: 400,
+  term_months: 18,
+  monthly_cap_agorot: 20000,
+  total_cap_agorot: null,
+  withdrawal_rule: 'free',
+  penalty_months: 0,
+  tax_rate_bp: 0,
+  is_goal: false,
+};
+
+export const summary: PlanSummary = {
+  plan_id: 7,
+  status: 'active',
+  today: '2026-12-04',
+  balance_agorot: 31260,
+  deposits_total_agorot: 26000,
+  profit_agorot: 5260,
+  interest_earned_agorot: 5060,
+  bonuses_earned_agorot: 0,
+  current_rate_bp: 7959,
+  net_if_ended_today_agorot: 31260,
+  earliest_deposit_date: '2026-12-01',
+  monthly_cap_remaining_agorot: 16000,
+  total_cap_remaining_agorot: null,
+  goal_remaining_agorot: null,
+  goal_reached: null,
+};
+
+export const bothSources: RequestOptions = {
+  can_ask: true,
+  reason: '',
+  sources: ['pocket_money', 'external'],
+  max_agorot: 16000,
+  pending_agorot: 0,
+};
+
+let nextId = 1;
+export const request = (overrides: Partial<DepositRequest> = {}): DepositRequest => ({
+  id: nextId++,
+  kid_id: 2,
+  kid_name: 'Noa',
+  plan_id: 7,
+  plan_name: 'Bike',
+  amount_agorot: 2000,
+  source: 'pocket_money',
+  note: '',
+  status: 'pending',
+  created_at: '2026-12-03T09:00:00Z',
+  created_on: '2026-12-03',
+  age_days: 1,
+  decided_at: null,
+  decided_by: null,
+  decline_reason: '',
+  ledger_entry_id: null,
+  deposit_reversed: false,
+  approve_by: '2026-12-31',
+  ...overrides,
+});

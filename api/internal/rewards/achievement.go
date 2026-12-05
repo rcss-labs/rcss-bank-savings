@@ -21,6 +21,8 @@ const (
 	KindStreakCompleted     = "streak_completed"
 	KindChallengesCompleted = "challenges_completed"
 	KindParentAwarded       = "parent_awarded"
+	KindRequestsDeposited   = "requests_deposited"
+	KindRequestsOnTime      = "requests_on_time"
 )
 
 type Achievement struct {
@@ -28,10 +30,14 @@ type Achievement struct {
 	Threshold       money.Agorot
 	MultiplePercent int
 	Count           int
+	DayOfMonth      int
 }
 
 // Counts are the award totals the caller reads from the award table.
-type Counts struct{ StreakCompletions, ChallengesCompleted int }
+type Counts struct {
+	StreakCompletions, ChallengesCompleted int
+	Requests                               []Request
+}
 
 // AchievementEarned reports whether the kid's plans and award counts meet the
 // condition. parent_awarded is only ever given by a parent, never by code.
@@ -61,6 +67,10 @@ func AchievementProgress(a Achievement, plans []Plan, counts Counts, _ calendar.
 		return int64(counts.StreakCompletions), int64(a.Count)
 	case KindChallengesCompleted:
 		return int64(counts.ChallengesCompleted), int64(a.Count)
+	case KindRequestsDeposited:
+		return int64(RequestsDeposited(counts.Requests)), int64(a.Count)
+	case KindRequestsOnTime:
+		return int64(OnTimeMonths(counts.Requests, a.DayOfMonth)), int64(a.Count)
 	}
 	return 0, 1
 }

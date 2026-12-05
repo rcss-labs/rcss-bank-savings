@@ -9,11 +9,12 @@ import (
 
 // Challenge kinds (the values stored in challenges.kind).
 const (
-	ChallengeDepositTotal   = "deposit_total"
-	ChallengeNoWithdrawals  = "no_withdrawals"
-	ChallengeGoalReached    = "goal_reached"
-	ChallengeBalanceAtLeast = "balance_at_least"
-	ChallengeParentDecides  = "parent_decides"
+	ChallengeDepositTotal       = "deposit_total"
+	ChallengeNoWithdrawals      = "no_withdrawals"
+	ChallengeGoalReached        = "goal_reached"
+	ChallengeBalanceAtLeast     = "balance_at_least"
+	ChallengeParentDecides      = "parent_decides"
+	ChallengeRequestsEveryMonth = "requests_every_month"
 )
 
 // Challenge is a time-boxed condition. PlanID 0 means all plans.
@@ -23,6 +24,7 @@ type Challenge struct {
 	Amount           money.Agorot
 	Source           string
 	PlanID           int64
+	DayOfMonth       int
 }
 
 // Outcome is where a challenge stands.

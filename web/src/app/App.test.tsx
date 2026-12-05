@@ -149,6 +149,23 @@ describe('App', () => {
     });
   });
 
+  describe('a parent cannot open /plans/1/ask and a kid cannot open /parent/requests/1/approve', () => {
+    it('sends a parent to the overview', async () => {
+      renderApp({
+        path: '/plans/1/ask',
+        me: TEST_PARENT,
+        lang: 'en',
+        api: { 'GET /api/v1/overview': { body: { kids: [] } } },
+      });
+      expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    });
+
+    it('sends a kid to the kid home', async () => {
+      renderApp({ path: '/parent/requests/1/approve', me: TEST_KID, lang: 'en', api: kidHomeApi });
+      expect(await screen.findByRole('heading', { name: 'My savings' })).toBeInTheDocument();
+    });
+  });
+
   it('an expired session sends the user to sign-in and back', async () => {
     const { user } = renderApp({
       path: '/parent/people',

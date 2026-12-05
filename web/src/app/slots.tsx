@@ -8,6 +8,12 @@ export type SlotProps = {
   'parent-overview-extras': { overview: Overview };
   'parent-liability-extras': { liability: Liability };
   'parent-plan-actions': { plan: Plan; summary: PlanSummary };
+  // Plan 4 (deposit requests), registered in app/requests.ts.
+  'kid-home-reminder': Record<string, never>;
+  'kid-plan-requests': { plan: Plan; summary: PlanSummary };
+  'kid-rewards-requests': Record<string, never>;
+  'parent-overview-requests': { overview: Overview; onChanged: () => void };
+  'parent-plan-requests': { plan: Plan; summary: PlanSummary };
 };
 
 export type SlotName = keyof SlotProps;

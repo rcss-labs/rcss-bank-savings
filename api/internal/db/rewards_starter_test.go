@@ -23,6 +23,8 @@ var starterKinds = map[string]bool{
 	"goals_reached":        true,
 	"streak_completed":     true,
 	"challenges_completed": true,
+	"requests_deposited":   true,
+	"requests_on_time":     true,
 }
 
 type expectedRule struct {
@@ -50,9 +52,11 @@ var expectedAchievements = map[string]expectedAchievement{
 	"יעד הושג":     {icon: "target", kind: "goals_reached", target: 1},
 	"שלושה רצפים":  {icon: "flame", kind: "streak_completed", target: 3, streakRuleName: "חוסך מתמיד"},
 	"שלושה אתגרים": {icon: "trophy", kind: "challenges_completed", target: 3},
+	"בקשה ראשונה":  {icon: "gift", kind: "requests_deposited", target: 1},
+	"בזמן ×3":      {icon: "calendar", kind: "requests_on_time", target: 3},
 }
 
-func TestStarter_TwoStreakRulesAndSevenAchievements(t *testing.T) {
+func TestStarter_TwoStreakRulesAndNineAchievements(t *testing.T) {
 	d := testutil.NewDB(t)
 
 	ruleRows, err := d.Query(`SELECT name, amount_agorot, months, bonus_agorot, repeats, applies_to_all, active,

@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
 import type { Overview } from '@/lib/api';
@@ -14,6 +15,7 @@ const overview: Overview = {
       display_name: 'Noa',
       total_saved: 41260,
       pocket_money_deposited: 4000,
+      hasnt_asked: false,
       min_saving: 2000,
       shortfall: false,
       matured: [],
@@ -24,6 +26,7 @@ const overview: Overview = {
       display_name: 'Amit',
       total_saved: 130310,
       pocket_money_deposited: 1000,
+      hasnt_asked: false,
       min_saving: 2000,
       shortfall: true,
       matured: [{ plan_id: 7, name: 'Trip to Eilat', balance: 65900, matures_on: '2026-12-03' }],
@@ -59,6 +62,25 @@ describe('parent overview', () => {
     for (const [key, message] of Object.entries(overviewMessages.en)) {
       expect(hebrew.test(textOf(message)), `en.${key}`).toBe(false);
     }
+  });
+
+  it('keeps the body mounted while the overview reloads', async () => {
+    let mounts = 0;
+    let reload: () => void = () => {};
+    registerSlot('parent-overview-requests', ({ onChanged }) => {
+      reload = onChanged;
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return null;
+    });
+    renderOverview(overview);
+    await kidRow('Noa');
+    expect(mounts).toBe(1);
+    act(() => reload());
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(await kidRow('Noa')).toBeInTheDocument();
+    expect(mounts).toBe(1);
   });
 
   it('flags a shortfall in words', async () => {

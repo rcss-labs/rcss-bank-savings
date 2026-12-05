@@ -30,6 +30,10 @@ export function conditionText(
         ? t('cond_streak_completed', { count, rule: isolate(rule.name) })
         : t('cond_streak_missing', { count });
     }
+    case 'requests_deposited':
+      return t('cond_requests_deposited', { count });
+    case 'requests_on_time':
+      return t('cond_requests_on_time', { count, day: achievement.day_of_month ?? 0 });
     case 'parent_awarded':
       return t('cond_parent_awarded');
   }
