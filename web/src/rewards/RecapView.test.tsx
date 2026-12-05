@@ -45,6 +45,21 @@ describe('RecapView requests line', () => {
     }
   });
 
+  it('leaves the deposited parenthesis out when nothing was deposited', () => {
+    const cases: ['en' | 'he', string][] = [
+      ['en', 'You asked to save 3 times'],
+      ['he', 'ביקשת לחסוך 3 פעמים'],
+    ];
+    for (const [lang, phrase] of cases) {
+      const { unmount } = renderWithLang(
+        <RecapView recap={recapWith({ requests_made: 3, requests_deposited: 0 })} />,
+        lang,
+      );
+      expect(screen.getByText(phrase), lang).toBeTruthy();
+      unmount();
+    }
+  });
+
   it('leaves the line out when nothing was asked', () => {
     renderWithLang(<RecapView recap={recapWith({ requests_made: 0, requests_deposited: 0 })} />, 'en');
     expect(requestsLine()).toBeNull();

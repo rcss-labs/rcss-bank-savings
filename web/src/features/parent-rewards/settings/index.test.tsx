@@ -142,9 +142,7 @@ describe('parent rewards settings', () => {
     const bank = await region('Whole bank');
     expect(within(bank).getByRole('textbox', { name: 'Reminder starts on day' })).toHaveValue('15');
     expect(
-      within(bank).getByText(
-        "From this day of the month, kids see the reminder to ask. The starter 'On time ×3' achievement uses day 20.",
-      ),
+      within(bank).getByText('From this day of the month, kids see the reminder to ask.'),
     ).toBeInTheDocument();
   });
 

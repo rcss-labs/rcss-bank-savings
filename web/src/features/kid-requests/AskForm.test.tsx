@@ -72,6 +72,12 @@ describe('AskForm', () => {
     expect(screen.getByRole('radio', { name: 'Pocket money' })).not.toBeChecked();
   });
 
+  it('ignores a huge amount in the address', async () => {
+    renderAsk({ path: '/plans/7/ask?amount=99999999999999999999&source=external' });
+    await form();
+    expect(amountField()).toHaveValue('');
+  });
+
   it('asks for the source only when the plan accepts both', async () => {
     const { user, api } = renderAsk({
       options: { sources: ['external'] },
@@ -88,7 +94,7 @@ describe('AskForm', () => {
   it('shows the up-to hint net of pending requests', async () => {
     renderAsk({ options: { max_agorot: 12000, pending_agorot: 4000 } });
     await form();
-    expect(screen.getByText(/You can ask for up to .*120\.00 this month/)).toBeInTheDocument();
+    expect(screen.getByText(/Room left to ask: .*120\.00/)).toBeInTheDocument();
   });
 
   it('has no up-to hint when the plan has no cap', async () => {
@@ -192,7 +198,7 @@ describe('AskForm', () => {
       },
     });
     await form();
-    expect(screen.getByText(/up to .*160\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Room left to ask: .*160\.00/)).toBeInTheDocument();
     await user.click(sendButton());
     expect(await screen.findByText(/more than you can ask for right now/)).toBeInTheDocument();
     expect(await screen.findAllByText(/up to .*60\.00/)).not.toHaveLength(0);

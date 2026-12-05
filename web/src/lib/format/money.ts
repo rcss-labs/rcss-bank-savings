@@ -1,7 +1,7 @@
 import { type Lang, LOCALE } from '@/lib/i18n/messages';
 import { BIDI_MARKS } from './bidi';
 
-const MAX_AGOROT = 10_000_000_000;
+export const MAX_AGOROT = 10_000_000_000;
 const WHITESPACE = /\s/g;
 const GROUPED_OR_PLAIN_INTEGER = /^(?:\d{1,3}(?:,\d{3})+|\d+)$/;
 const WITH_DOT = /^(\d{1,3}(?:,\d{3})+|\d+)\.(\d{1,2})$/;

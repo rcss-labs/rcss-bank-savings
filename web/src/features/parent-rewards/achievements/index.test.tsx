@@ -411,7 +411,7 @@ describe('parent rewards achievements tab', () => {
     const table = await screen.findByRole('table', { name: 'הישגים' });
     expect(within(rowNamed(table, /Deposits many/)).getByText('3 בקשות הפקדה אושרו')).toBeInTheDocument();
     expect(
-      within(rowNamed(table, /On time often/)).getByText('ביקש עד יום 20 בחודש, ב־3 חודשים שונים'),
+      within(rowNamed(table, /On time often/)).getByText('הוגשה בקשה עד יום 20 בחודש, ב־3 חודשים שונים'),
     ).toBeInTheDocument();
   });
 

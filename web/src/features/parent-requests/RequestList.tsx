@@ -7,7 +7,7 @@ import { parentRequestsMessages } from './messages';
 import styles from './parent-requests.module.css';
 import { RequestRows } from './RequestRows';
 
-/** Oldest first; the server answers newest first. */
+/** The parent list is oldest first; the server answers newest first. */
 const oldestFirst = (requests: DepositRequest[]) =>
   [...requests].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id - b.id);
 
