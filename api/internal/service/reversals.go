@@ -59,7 +59,11 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 		planIDs := distinctPlanIDs(originals)
 		plans := map[int64]Plan{}
 		for _, id := range planIDs {
-			if plans[id], err = l.plans.LockForUpdate(ctx, tx.Tx(), id); err != nil {
+			locked, err := l.plans.LockForUpdate(ctx, tx.Tx(), id)
+			if err != nil {
+				return err
+			}
+			if plans[id], err = l.settle(ctx, tx, locked); err != nil {
 				return err
 			}
 		}
@@ -141,9 +145,12 @@ func (l *Ledger) Reverse(ctx context.Context, actor Principal, in ReverseInput) 
 			}
 		}
 		result = ordered
+		if in.DryRun {
+			return errDryRunRollback
+		}
 		return nil
 	})
-	if errors.Is(err, store.ErrNotFound) {
+	if err = endDryRun(err); errors.Is(err, store.ErrNotFound) {
 		return nil, ErrNotFound
 	}
 	return result, err

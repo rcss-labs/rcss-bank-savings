@@ -1,6 +1,6 @@
 # Family Bank
 
-Go + PostgreSQL backend. Go code lives in `api/`.
+Go + PostgreSQL backend. Go code lives in `api/`. The React web app lives in `web/`.
 
 ## Pinned versions (looked up 2026-12-04)
 
@@ -9,20 +9,68 @@ Go + PostgreSQL backend. Go code lives in `api/`.
 | Go | 1.27.4 (build image `golang:1.27.4-alpine3.24`) |
 | PostgreSQL | `postgres:19.0-alpine3.24` |
 | Runtime image | `debian:trixie-20261123-slim` (owner decision, replaces distroless; runs as non-root UID 10001) |
+| Node (web build image) | `node:26.14.0-alpine3.24` |
+| nginx (web runtime image) | `nginx:1.30.8-alpine3.24` (runs as the non-root `nginx` user, uid 101) |
 | Backup image | `postgres:19.0-alpine3.24` plus bash (same as `db`; runs as non-root UID 70) |
 | pgx | v5.13.0 |
 | golang.org/x/crypto | v0.59.0 |
+
+## Web app versions (looked up on npm 2026-12-04, pinned exactly in `web/package.json`)
+
+Node 26.14.0 (`web/.nvmrc`). Every package is the newest stable release on the lookup date; TypeScript 7 and Vite 8 worked together with Vitest 5, so no package fell back a major.
+
+| Package | Version |
+|---|---|
+| react, react-dom | 19.3.1 |
+| typescript | 7.0.2 |
+| vite | 8.4.1 |
+| @vitejs/plugin-react | 6.3.1 |
+| vitest | 5.1.2 |
+| jsdom | 31.0.1 |
+| @testing-library/react | 16.3.3 |
+| @testing-library/dom | 10.4.2 |
+| @testing-library/user-event | 14.6.14 |
+| @testing-library/jest-dom | 8.0.0 |
+| @playwright/test | 1.65.2 |
+| @biomejs/biome | 2.6.10 |
+| @types/react / @types/react-dom / @types/node | 19.3.3 / 19.3.0 / 26.6.11 |
+
+Make targets (run from the repository root): `make web-install` (`npm ci`), `make web-lint`, `make web-test`, `make web-build`, `make e2e`. Inside `web/`: `npm run dev` (proxies `/api` to `VITE_API_TARGET`, default `http://127.0.0.1:8080`), `typecheck`, `format`, `test:watch`, `e2e` (needs a running stack; use `make e2e`).
+
+## End-to-end tests
+
+`make e2e` runs the real stack (the real images and nginx, nothing mocked; `compose.e2e.yaml` gives `db` an in-memory data directory, publishes `web` on `127.0.0.1:${E2E_PORT}` only and keeps `backup` off) and drives it with Playwright (`web/e2e/`). It brings the stack up and waits for health, installs the Playwright browsers if missing (`npx playwright install chromium webkit`), runs `playwright test`, always removes the stack with its volumes afterwards, and exits with Playwright's exit code. `make test-all` runs `test`, `web-lint`, `web-test`, `web-build` and `e2e`.
+
+- `E2E_PROJECT` (default `bank-e2e`) names the compose project and `E2E_PORT` (default `58080`) the host port, so two worktrees can run at once, for example `E2E_PROJECT=bank-e2e-b E2E_PORT=58081 make e2e`. Neither touches the Go test database (`bank-test`).
+- Once per run `web/e2e/global-setup.ts` seeds the bank: the first parent through `bank create-parent`, two parents and, for each of the four projects (`phone-he`, `phone-en`, `desktop-he`, `desktop-en`), a kid and an extra `fresh-...` kid whose temporary password is untouched, and the plan types Pocket and Gift, all through the API. Past history cannot be made through the API (plans open today), so `web/e2e/seed/history.sql` inserts it (a 5-month goal plan, a 14-month plan past its term, and a Gift plan with a 100-character name), with dates computed from today. The api is then restarted so its start-up interest job credits every missed month and matures the old plan; the seed fails with a clear message if that did not happen. Tests therefore compare the page with figures read from the API, never with fixed amounts.
+- The seeded accounts and passwords are throw-away values in `web/e2e/seed/seed.ts`.
+- `phone-he-webkit` runs only the tests tagged `@smoke`, in WebKit.
+- To rerun specs against a stack that is already up and seeded, set `E2E_REUSE_SEED=1` (the seed cannot run twice; the `fresh-...` test needs a new stack).
+- What the specs cover (each runs in all four projects, so phone and desktop in Hebrew and English; the `@smoke` ones also in WebKit):
+  - `auth`, `kid`, `access`: sign-in, the forced password choice, the kid's home and plan screens, and who may open what.
+  - `parent-setup`: adding a kid who must choose a password, resetting a kid's password, creating, editing and stopping a plan type, opening a plan with one adjusted term, deactivating and reactivating a kid, and changing and restoring the kids' and the parents' password policies.
+  - `parent-money`: a deposit (preview, cap, kid's view), a deposit refused above the cap, an early withdrawal and its reversal, a rollover with the tax waived, a payout that closes the plan, a double-tapped confirm and a backdated deposit. A tap is used on phones and the keyboard on desktops.
+  - `parent-reports`: the overview's minimum flag and ready-to-collect list, the liability totals against the plan rows, the kid settings, and the refusal to deactivate yourself. The money specs pay the matured plan out, so this spec reverses that payout first, as a parent would.
+  - `parity` (spec section 7): for every screen of both roles (about 26 routes, with ids from the seed) the same links and buttons and the same amounts and dates at 360 px and 1280 px, no sideways scroll at 360 px and at 720, 820 and 1023 px, every control at least 44 px, one `h1` and the right direction, keyboard reach and no focus trap, and no request to another origin. Phone and desktop are compared in one browser, one after the other, rather than across projects, because all projects share one database and change it between sweeps. On a phone the money forms replace the bottom navigation with the confirm bar by design, so navigation is not compared on those screens.
+- Wall-clock time of `make e2e` on a developer laptop with warm Docker image caches: about 10.5 minutes (633 s on the last run: 182 tests passed and 10 skipped, the skips being the phone/desktop-only variants). The `parity` sweeps (cached per project) are the longest part. The other suites are fast: Go tests, then `npm test` about 10 s, lint and build under a minute. `make test-all` is their sum, about 11 minutes (654 s on the last run). The first run after a fresh checkout also downloads the browsers and builds the images.
+- Running the whole suite against a reused stack (`E2E_REUSE_SEED=1`) works only once: the money specs spend the seeded plans.
 
 ## Development
 
 - `cp .env.example .env` and set `POSTGRES_PASSWORD` (`.env` is git-ignored).
 - `make test` starts the shared test database (`bank-test` compose project, host port 55442) and runs the Go tests.
-- `make up` / `make down` run the main stack; `GET http://localhost:8080/api/v1/health`.
+- `make up` / `make down` run the main stack; the app is at `http://localhost:8080` and `GET http://localhost:8080/api/v1/health` goes through nginx to the api.
+- `make dev-api` starts `db` and `api` with the api published on `127.0.0.1:8080` only (`compose.dev.yaml`), for `npm run dev` in `web/`.
+- `make web-image-test` checks a running stack's web service (routing, caching, security headers); it uses `WEB_PORT` (default 8080); set `WEB_COMPOSE_PROJECT=<project>` to also check that `web` cannot resolve `db`.
 - Never run `make test-db-down` while other worktrees are testing.
+
+## API notes
+
+- Money POSTs (`POST /plans`, deposits, withdrawals, payouts, rollovers, `POST /entries/{id}/reversal`) accept an optional `Idempotency-Key` header, 8 to 64 characters of `A-Z a-z 0-9 _ -`. Retrying the same request with the same key returns the first answer (with `Idempotency-Replayed: true`) and records nothing twice. The same key on a different request is 409 `idempotency_key_reused`; a retry while the first is still running is 409 `request_in_progress`. Keys are per user, kept for 24 hours, ignored on dry runs, and freed when the request fails.
 
 ## Environment variables
 
-`POSTGRES_*`, `COOKIE_SECURE` and `BACKUP_KEEP_DAYS` are set in `.env` (see `.env.example`) and passed on by `compose.yaml`. `LISTEN_ADDR` and `TIMEZONE` are read by the api only; compose does not set them, so the defaults apply unless you add them to the `api` service.
+`POSTGRES_*`, `COOKIE_SECURE`, `WEB_PORT` and `BACKUP_KEEP_DAYS` are set in `.env` (see `.env.example`) and passed on by `compose.yaml`. `LISTEN_ADDR` and `TIMEZONE` are read by the api only; compose does not set them, so the defaults apply unless you add them to the `api` service.
 
 | Variable | Read by | Default | Meaning |
 |---|---|---|---|
@@ -33,6 +81,7 @@ Go + PostgreSQL backend. Go code lives in `api/`.
 | `LISTEN_ADDR` | api (`config.Load`) | `:8080` | Address the api listens on inside its container. |
 | `TIMEZONE` | api (`config.Load`) | `Asia/Jerusalem` | Time zone for calendar dates and the nightly interest run. |
 | `COOKIE_SECURE` | api (`config.Load`), compose | `false` | Set `true` behind HTTPS so the session cookie is marked `Secure`. |
+| `WEB_PORT` | compose (`web`) | `8080` | Host port the app is published on. |
 | `BACKUP_KEEP_DAYS` | backup (`backup.sh`), compose | `30` | Days of dumps to keep; a whole number, 1 or more (anything else stops the container at start-up). |
 
 ## Runbook
@@ -41,7 +90,7 @@ Go + PostgreSQL backend. Go code lives in `api/`.
 
 1. `cp .env.example .env` and set `POSTGRES_PASSWORD` (URL-safe: it is embedded in `DATABASE_URL`).
 2. `mkdir -p backups`. The backup container runs as UID 70 (`postgres`); on Linux hosts run `sudo chown 70 backups` so it can write there.
-3. `docker compose up -d --build --wait` starts `db`, `api` and `backup`; all three must report healthy (`docker compose ps`).
+3. `docker compose up -d --build --wait` starts `db`, `api`, `web` and `backup`; all four must report healthy (`docker compose ps`). The app is then at `http://<host>:8080` (or `WEB_PORT`).
 
 ### Create the first parent
 
@@ -76,4 +125,10 @@ The backup image is single-stage on purpose: it is the pinned PostgreSQL image p
 
 ### Hardening
 
-`db` and `backup` sit on an internal-only network (no outbound route); `db` publishes no port. `api` is on that network plus a normal one for its published port: until plan 2 adds the `web` service, `api` publishes 8080 on all host interfaces, so anyone who can reach the host can reach the API. All services have CPU and memory limits and `restart: unless-stopped`; `api` and `backup` run with a read-only root filesystem and all capabilities dropped.
+Networks: `data` (db, api, backup) and `app` (api, web) are internal-only (no outbound route), so `web` cannot reach the database and `backup` cannot reach `web` (it shares `data` with the api, as the spec allows). Only `web` also joins the normal `public` network, and it is the only service that publishes a port (`WEB_PORT`, default 8080, on all host interfaces). The api is reachable from `web` only; nginx forwards `/api/` to it. All services have CPU and memory limits and `restart: unless-stopped`; `api`, `web` and `backup` run with a read-only root filesystem and all capabilities dropped; `web` runs as uid 101 with `/tmp` as tmpfs and sets a strict Content-Security-Policy plus the usual hardening headers on every response.
+
+### HTTPS
+
+The app is served over plain HTTP on the home network, so nginx sends no `Strict-Transport-Security` header. When you put an HTTPS proxy in front, set `COOKIE_SECURE=true` in `.env` (so the session cookie is `Secure`) and add HSTS at that proxy.
+
+nginx sets `X-Forwarded-Proto` from its own connection, so the api always sees `http`. A future HTTPS proxy in front must terminate TLS and handle (or pass through) that header deliberately.

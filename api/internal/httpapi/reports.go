@@ -64,3 +64,30 @@ func (h reportHandlers) liability(w http.ResponseWriter, r *http.Request) {
 	}
 	WriteJSON(w, http.StatusOK, liability)
 }
+
+func (h reportHandlers) summary(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	summary, err := h.reports.Summary(r.Context(), PrincipalFrom(r.Context()), id)
+	if err != nil {
+		writeReportError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, summary)
+}
+
+// kidHome is a parent's view of a kid's home screen.
+func (h reportHandlers) kidHome(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	home, err := h.reports.KidHome(r.Context(), id)
+	if err != nil {
+		writeReportError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, home)
+}

@@ -1,0 +1,89 @@
+/* Phones: a full-height sheet. From 720px: a centred 32rem panel. */
+.dialog {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  block-size: 100%;
+  max-block-size: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  color: var(--color-text);
+  background: var(--color-surface-raised);
+}
+
+.dialog::backdrop {
+  background: rgb(28 36 33 / 0.5);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  block-size: 100%;
+  padding: var(--space-4);
+}
+
+/* The only part that scrolls, so the head and the footer stay in view. */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-block: auto;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--target-min);
+  min-inline-size: var(--target-min);
+  color: var(--color-accent);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.foot {
+  flex: none;
+  display: flex;
+  gap: var(--space-3);
+}
+
+.foot > * {
+  flex: 1;
+}
+
+@media (min-width: 720px) {
+  .dialog {
+    inline-size: 32rem;
+    block-size: fit-content;
+    max-block-size: calc(100vh - var(--space-8));
+    margin: auto;
+    border-radius: var(--radius-lg);
+    box-shadow: var(--elev-2);
+  }
+
+  .panel {
+    block-size: auto;
+    max-block-size: calc(100vh - var(--space-8));
+  }
+
+  .foot {
+    justify-content: flex-end;
+  }
+
+  .foot > * {
+    flex: none;
+  }
+}

@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -50,8 +51,8 @@ func TestUpdateUser_DeactivationWaitsForParentLocksThenRefuses(t *testing.T) {
 	}
 	select {
 	case err := <-done:
-		if !errors.Is(err, service.ErrConflict) {
-			t.Fatalf("second deactivation err = %v, want ErrConflict", err)
+		if !errors.Is(err, service.ErrLastParent) {
+			t.Fatalf("second deactivation err = %v, want ErrLastParent", err)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("second deactivation never finished")
@@ -94,5 +95,85 @@ func TestChangeOwnPassword_WaitsForConcurrentResetAndDoesNotOverwriteIt(t *testi
 	}
 	if !password.Verify(user.PasswordHash, "reset-pass-777") {
 		t.Fatal("the reset password was overwritten")
+	}
+}
+
+// runConcurrently starts both calls together and returns their errors.
+func runConcurrently(a, b func() error) (error, error) {
+	var wg sync.WaitGroup
+	var errA, errB error
+	start := make(chan struct{})
+	wg.Add(2)
+	go func() { defer wg.Done(); <-start; errA = a() }()
+	go func() { defer wg.Done(); <-start; errB = b() }()
+	close(start)
+	wg.Wait()
+	return errA, errB
+}
+
+// Each call locks its target and then needs a key lock on the actor row (audit foreign key),
+// which the other call holds; without a fixed lock order this deadlocks. 40 rounds.
+func TestUpdateUser_ParentsPatchingEachOtherDoNotDeadlock(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	mom := api.SeedParent("mom", parentPassword)
+	people := service.NewPeople(api.Store, api.Clock)
+	ctx := context.Background()
+
+	for round := 0; round < 40; round++ {
+		name := "name-" + string(rune('a'+round%26))
+		patch := service.UserPatch{DisplayName: &name}
+		errA, errB := runConcurrently(
+			func() error { _, err := people.UpdateUser(ctx, dad.UserID, mom.UserID, patch); return err },
+			func() error { _, err := people.UpdateUser(ctx, mom.UserID, dad.UserID, patch); return err },
+		)
+		if errA != nil || errB != nil {
+			t.Fatalf("round %d: errors %v / %v", round, errA, errB)
+		}
+	}
+}
+
+func TestResetPassword_ParentsResettingEachOtherDoNotDeadlock(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	mom := api.SeedParent("mom", parentPassword)
+	people := service.NewPeople(api.Store, api.Clock)
+	ctx := context.Background()
+
+	for round := 0; round < 40; round++ {
+		errA, errB := runConcurrently(
+			func() error { return people.ResetPassword(ctx, dad.UserID, mom.UserID, "Temp-pass-456!") },
+			func() error { return people.ResetPassword(ctx, mom.UserID, dad.UserID, "Temp-pass-789!") },
+		)
+		if errA != nil || errB != nil {
+			t.Fatalf("round %d: errors %v / %v", round, errA, errB)
+		}
+	}
+}
+
+func TestUpdateUser_ConcurrentMutualDeactivationLeavesOneParent(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	mom := api.SeedParent("mom", parentPassword)
+	people := service.NewPeople(api.Store, api.Clock)
+	ctx := context.Background()
+	inactive := false
+	patch := service.UserPatch{Active: &inactive}
+
+	errA, errB := runConcurrently(
+		func() error { _, err := people.UpdateUser(ctx, dad.UserID, mom.UserID, patch); return err },
+		func() error { _, err := people.UpdateUser(ctx, mom.UserID, dad.UserID, patch); return err },
+	)
+	succeeded := 0
+	for _, err := range []error{errA, errB} {
+		switch {
+		case err == nil:
+			succeeded++
+		case !errors.Is(err, service.ErrLastParent):
+			t.Fatalf("unexpected error %v", err)
+		}
+	}
+	if succeeded != 1 {
+		t.Fatalf("%d deactivations succeeded (errors %v / %v), want exactly 1", succeeded, errA, errB)
 	}
 }

@@ -1,0 +1,10 @@
+node_modules
+dist
+playwright-report
+test-results
+*.tsbuildinfo
+Dockerfile
+.dockerignore
+nginx.test.sh
+design
+e2e

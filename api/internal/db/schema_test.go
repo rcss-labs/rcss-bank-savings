@@ -230,3 +230,24 @@ func TestSchema_ZeroCashTakeOutAllowedAndTaxRateRangeEnforced(t *testing.T) {
 	_, err = d.Exec(`UPDATE plan_types SET tax_rate_bp = -1`)
 	requireSQLState(t, err, sqlstateCheck)
 }
+
+func TestMigrate_0003Applies(t *testing.T) {
+	d := testutil.NewDB(t)
+	var columns int
+	if err := d.QueryRow(`SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'idempotency_keys'
+		AND column_name IN ('user_id', 'key', 'request_hash', 'status_code', 'response_body', 'created_at')`).Scan(&columns); err != nil {
+		t.Fatal(err)
+	}
+	if columns != 6 {
+		t.Fatalf("idempotency_keys has %d of the 6 expected columns", columns)
+	}
+	var pk string
+	if err := d.QueryRow(`SELECT string_agg(a.attname, ',' ORDER BY a.attnum) FROM pg_index i
+		JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY (i.indkey)
+		WHERE i.indrelid = 'idempotency_keys'::regclass AND i.indisprimary`).Scan(&pk); err != nil {
+		t.Fatal(err)
+	}
+	if pk != "user_id,key" {
+		t.Fatalf("primary key = %q, want user_id,key", pk)
+	}
+}

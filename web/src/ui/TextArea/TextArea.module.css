@@ -1,0 +1,35 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.textarea {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--target-min);
+  padding: var(--space-3);
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.textarea[aria-invalid="true"] {
+  border-color: var(--color-negative);
+  border-width: 2px;
+}
+
+.counter {
+  align-self: flex-end;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.nearLimit {
+  color: var(--color-warning);
+  font-weight: var(--weight-medium);
+}

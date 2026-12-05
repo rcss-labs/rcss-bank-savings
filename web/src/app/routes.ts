@@ -1,0 +1,88 @@
+import type { ComponentType } from 'react';
+import Account from '@/features/account';
+import ChangePassword from '@/features/change-password';
+import KidHome from '@/features/kid-home';
+import KidPlan from '@/features/kid-plan';
+import { DepositForm, PayoutForm, ReversalForm, RolloverForm, WithdrawalForm } from '@/features/money-forms';
+import NotFound from '@/features/not-found';
+import ParentKid from '@/features/parent-kid';
+import ParentLiability from '@/features/parent-liability';
+import ParentOpenPlan from '@/features/parent-open-plan';
+import ParentOverview from '@/features/parent-overview';
+import ParentPeople from '@/features/parent-people';
+import ParentPlan from '@/features/parent-plan';
+import { PlanTypeEdit, PlanTypesList } from '@/features/parent-plan-types';
+import ParentSecurity from '@/features/parent-security';
+import SignIn from '@/features/sign-in';
+
+export type AppRoute = {
+  name: string;
+  path: string;
+  access: 'public' | 'any' | 'kid' | 'parent';
+  component: ComponentType;
+  /** Money forms: on phones the confirm bar takes the place of the bottom navigation bar. */
+  formPage?: boolean;
+};
+
+/** First match wins, so `/parent/plan-types/new` comes before `/parent/plan-types/:planTypeId`. */
+export const routes: AppRoute[] = [
+  { name: 'sign-in', path: '/sign-in', access: 'public', component: SignIn },
+  { name: 'change-password', path: '/change-password', access: 'any', component: ChangePassword },
+  { name: 'account', path: '/account', access: 'any', component: Account },
+  { name: 'kid-home', path: '/', access: 'kid', component: KidHome },
+  { name: 'kid-plan', path: '/plans/:planId', access: 'kid', component: KidPlan },
+  { name: 'kid-rewards', path: '/rewards', access: 'kid', component: NotFound },
+  { name: 'parent-overview', path: '/parent', access: 'parent', component: ParentOverview },
+  { name: 'parent-kid', path: '/parent/kids/:kidId', access: 'parent', component: ParentKid },
+  { name: 'parent-plan', path: '/parent/plans/:planId', access: 'parent', component: ParentPlan },
+  {
+    name: 'parent-deposit',
+    path: '/parent/plans/:planId/deposit',
+    access: 'parent',
+    component: DepositForm,
+    formPage: true,
+  },
+  {
+    name: 'parent-withdraw',
+    path: '/parent/plans/:planId/withdraw',
+    access: 'parent',
+    component: WithdrawalForm,
+    formPage: true,
+  },
+  {
+    name: 'parent-pay-out',
+    path: '/parent/plans/:planId/pay-out',
+    access: 'parent',
+    component: PayoutForm,
+    formPage: true,
+  },
+  {
+    name: 'parent-roll-over',
+    path: '/parent/plans/:planId/roll-over',
+    access: 'parent',
+    component: RolloverForm,
+    formPage: true,
+  },
+  {
+    name: 'parent-reverse',
+    path: '/parent/plans/:planId/entries/:entryId/reverse',
+    access: 'parent',
+    component: ReversalForm,
+    formPage: true,
+  },
+  { name: 'parent-plan-types', path: '/parent/plan-types', access: 'parent', component: PlanTypesList },
+  { name: 'parent-plan-type-new', path: '/parent/plan-types/new', access: 'parent', component: PlanTypeEdit },
+  {
+    name: 'parent-plan-type',
+    path: '/parent/plan-types/:planTypeId',
+    access: 'parent',
+    component: PlanTypeEdit,
+  },
+  { name: 'parent-open-plan', path: '/parent/open-plan', access: 'parent', component: ParentOpenPlan },
+  { name: 'parent-liability', path: '/parent/liability', access: 'parent', component: ParentLiability },
+  { name: 'parent-people', path: '/parent/people', access: 'parent', component: ParentPeople },
+  { name: 'parent-security', path: '/parent/security', access: 'parent', component: ParentSecurity },
+  { name: 'parent-rewards', path: '/parent/rewards', access: 'parent', component: NotFound },
+];
+
+export { paths, startPath } from './paths';

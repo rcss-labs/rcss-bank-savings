@@ -1,9 +1,11 @@
 package httpapi_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/httpapi"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
@@ -201,7 +203,7 @@ func TestWithdraw_LockedPlanRefused(t *testing.T) {
 func TestWithdraw_RejectsBadAmounts(t *testing.T) {
 	w := newTakeOutWorld(t, nil)
 	for name, amount := range map[string]any{
-		"more than balance": 100001, "zero": 0, "negative": -5, "fractional": 12.5, "string": "100", "null": nil,
+		"zero": 0, "negative": -5, "fractional": 12.5, "string": "100", "null": nil,
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := w.post(w.plan, "withdrawals", map[string]any{"amount_agorot": amount})
@@ -215,11 +217,36 @@ func TestWithdraw_RejectsBadAmounts(t *testing.T) {
 	}
 }
 
-func TestWithdraw_MoreThanBalanceRefused(t *testing.T) {
+func TestWithdraw_AmountAboveBalanceIsNegativeBalance(t *testing.T) {
 	w := newTakeOutWorld(t, nil)
 	res := w.post(w.plan, "withdrawals", map[string]any{"amount_agorot": 100001})
-	if res.Status != http.StatusBadRequest || res.ErrorCode() != httpapi.CodeInvalidInput {
+	if res.Status != http.StatusConflict || res.ErrorCode() != httpapi.CodeNegativeBalance {
 		t.Fatalf("status %d body %s", res.Status, res.Body)
+	}
+	w.setStatus(w.plan, "matured")
+	for _, route := range []string{"payouts", "rollovers"} {
+		body := map[string]any{"amount_agorot": 100001}
+		var target map[string]any
+		if route == "rollovers" {
+			target = openTakeOutPlan(t, w.dad, w.kid, map[string]any{"accepts_rollover": true})
+			body["target_plan_id"], body["charge_tax"] = planID(target), true
+		}
+		entriesBefore, auditsBefore := w.counts(w.plan)
+		res := w.post(w.plan, route, body)
+		if res.Status != http.StatusConflict || res.ErrorCode() != httpapi.CodeNegativeBalance {
+			t.Fatalf("%s: status %d body %s", route, res.Status, res.Body)
+		}
+		if entries, audits := w.counts(w.plan); entries != entriesBefore || audits != auditsBefore {
+			t.Fatalf("%s wrote something: entries %d -> %d, audits %d -> %d", route, entriesBefore, entries, auditsBefore, audits)
+		}
+		if target != nil {
+			if entries, _ := w.counts(target); entries != 0 {
+				t.Fatalf("%s wrote %d entries to the target plan", route, entries)
+			}
+		}
+		if status := w.status(w.plan); status != "matured" {
+			t.Fatalf("%s changed the plan status to %s", route, status)
+		}
 	}
 }
 
@@ -250,7 +277,7 @@ func TestWithdraw_DryRunWritesNothing(t *testing.T) {
 	}
 	// A dry run refuses what the real call would refuse.
 	over := w.dad.Do("POST", planPath(w.plan)+"/withdrawals?dry_run=true", map[string]any{"amount_agorot": 999999})
-	if over.ErrorCode() != httpapi.CodeInvalidInput {
+	if over.ErrorCode() != httpapi.CodeNegativeBalance {
 		t.Fatalf("dry run over balance: %d %s", over.Status, over.Body)
 	}
 }
@@ -481,14 +508,284 @@ func TestReverse_ZeroCashPayout_ReopensPlan(t *testing.T) {
 	}
 }
 
-func TestRollOver_ZeroCash_Refused(t *testing.T) {
+func TestRollover_NothingLeftCode(t *testing.T) {
 	w := newProfitOnlyWorld(t)
 	target := openTakeOutPlan(t, w.dad, w.kid, map[string]any{"accepts_rollover": true})
 	res := w.post(w.plan, "rollovers", map[string]any{"target_plan_id": planID(target), "amount_agorot": 10000, "charge_tax": true})
-	if res.Status != http.StatusBadRequest || res.ErrorCode() != httpapi.CodeInvalidInput {
+	if res.Status != http.StatusConflict || res.ErrorCode() != httpapi.CodeNothingToRollOver {
 		t.Fatalf("status %d body %s", res.Status, res.Body)
 	}
 	if e, _ := w.counts(w.plan); e != 1 {
 		t.Fatalf("entries %d, want only the seeded interest", e)
 	}
+}
+
+// maturityDayWorld is a free-withdrawal plan opened 2026-01-15 with a 3-month term and one deposit
+// of 10000 that day. The clock stands at 00:05 on the maturity day (2026-04-15) and the interest job
+// has never run, so the stored status is still active.
+type maturityDayWorld struct {
+	api  *testutil.API
+	dad  *testutil.Client
+	plan map[string]any
+}
+
+func newMaturityDayWorld(t *testing.T) maturityDayWorld {
+	t.Helper()
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	body := validPlanType()
+	body["monthly_cap_agorot"], body["total_cap_agorot"] = nil, nil
+	body["withdrawal_rule"], body["penalty_months"], body["tax_rate_bp"] = "free", 0, 0
+	pt := createPlanType(t, dad, body)
+	plan := openPlan(t, dad, map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Bike"})
+	id := planID(plan)
+	for _, q := range []string{
+		`UPDATE plans SET opened_on = '2026-01-15', bonus_until = '2026-02-15', matures_on = '2026-04-15' WHERE id = $1`,
+		`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date) VALUES ($1, 'deposit', 10000, 'external', '2026-01-15')`,
+	} {
+		if _, err := api.DB.Exec(q, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	loc, err := time.LoadLocation("Asia/Jerusalem")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api.Clock.Set(time.Date(2026, 4, 15, 0, 5, 0, 0, loc))
+	return maturityDayWorld{api: api, dad: api.LoginAs("dad", parentPassword), plan: plan}
+}
+
+func (w maturityDayWorld) storedStatus() (status string) {
+	w.api.T.Helper()
+	if err := w.api.DB.QueryRow(`SELECT status FROM plans WHERE id = $1`, planID(w.plan)).Scan(&status); err != nil {
+		w.api.T.Fatal(err)
+	}
+	return
+}
+
+func (w maturityDayWorld) rowCount() (n int) {
+	w.api.T.Helper()
+	if err := w.api.DB.QueryRow(`SELECT count(*) FROM ledger_entries`).Scan(&n); err != nil {
+		w.api.T.Fatal(err)
+	}
+	return
+}
+
+func TestPayout_OnMaturityDayBeforeJob(t *testing.T) {
+	w := newMaturityDayWorld(t)
+	// Paying out the deposit alone leaves exactly the interest that settling credits.
+	var preview takeOutOut
+	res := w.dad.Do("POST", planPath(w.plan)+"/payouts?dry_run=true", map[string]any{"amount_agorot": 10000})
+	if res.Status != http.StatusOK {
+		t.Fatalf("preview: %d %s", res.Status, res.Body)
+	}
+	res.JSON(&preview)
+	if preview.BalanceAfter <= 0 {
+		t.Fatalf("balance after preview = %d, want the final interest left over", preview.BalanceAfter)
+	}
+
+	res = w.dad.Do("POST", planPath(w.plan)+"/payouts", map[string]any{"amount_agorot": 10000 + preview.BalanceAfter})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("payout: %d %s", res.Status, res.Body)
+	}
+	var out takeOutOut
+	res.JSON(&out)
+	if out.BalanceAfter != 0 || out.PlanStatusAfter != "closed" || w.storedStatus() != "closed" {
+		t.Fatalf("payout result %+v, stored status %q; want balance 0 and closed", out, w.storedStatus())
+	}
+}
+
+func TestWithdrawal_RefusedOnMaturityDayBeforeJob(t *testing.T) {
+	w := newMaturityDayWorld(t)
+	res := w.dad.Do("POST", planPath(w.plan)+"/withdrawals", map[string]any{"amount_agorot": 100})
+	if res.Status != http.StatusConflict || res.ErrorCode() != "plan_not_active" {
+		t.Fatalf("withdrawal: %d %s", res.Status, res.Body)
+	}
+}
+
+func TestPayout_DryRunOnMaturityDayWritesNothing(t *testing.T) {
+	w := newMaturityDayWorld(t)
+	rows := w.rowCount()
+	res := w.dad.Do("POST", planPath(w.plan)+"/payouts?dry_run=true", map[string]any{"amount_agorot": 10000})
+	if res.Status != http.StatusOK {
+		t.Fatalf("dry run: %d %s", res.Status, res.Body)
+	}
+	var out takeOutOut
+	res.JSON(&out)
+	if out.BalanceAfter <= 0 {
+		t.Errorf("balance after = %d, want the settled interest left over", out.BalanceAfter)
+	}
+	if got := w.rowCount(); got != rows {
+		t.Errorf("ledger rows = %d, want %d unchanged", got, rows)
+	}
+	if got := w.storedStatus(); got != "active" {
+		t.Errorf("stored status = %q, want active unchanged", got)
+	}
+}
+
+// rolloverTaxWaived returns the payout entry's tax_waived flag and the audit detail's tax_waived flag
+// of the rollover just made, plus how many tax entries it wrote.
+func rolloverTaxWaived(t *testing.T, r rolloverWorld, chargeTax bool) (payoutFlag, auditFlag any, taxRows int) {
+	t.Helper()
+	return rolloverAmountTaxWaived(t, r, 100000, chargeTax)
+}
+
+func rolloverAmountTaxWaived(t *testing.T, r rolloverWorld, amount int64, chargeTax bool) (payoutFlag, auditFlag any, taxRows int) {
+	t.Helper()
+	out := r.mustTakeOut(r.plan, "rollovers", r.body(amount, chargeTax))
+	for _, e := range out.Entries {
+		switch e["kind"] {
+		case "payout":
+			payoutFlag = e["tax_waived"]
+		case "tax":
+			taxRows++
+		}
+	}
+	var detail map[string]any
+	var raw []byte
+	if err := r.api.DB.QueryRow(`SELECT detail FROM audit_log WHERE action = 'ledger.rollover'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &detail); err != nil {
+		t.Fatal(err)
+	}
+	return payoutFlag, detail["tax_waived"], taxRows
+}
+
+func TestRollover_TaxWaivedTrueWhenTaxWouldApply(t *testing.T) {
+	r := newRolloverWorld(t, nil) // 2500 bp, 20000 profit
+	payout, audit, taxRows := rolloverTaxWaived(t, r, false)
+	if payout != true || audit != true || taxRows != 0 {
+		t.Fatalf("payout %v audit %v taxRows %d, want true true 0", payout, audit, taxRows)
+	}
+}
+
+// 20% of the balance is profit and tax is 25% of it. Rolling over 4 has a profit share of 0.8, which
+// rounds to 1, and 25% of 1 rounds to no tax, so there was nothing to waive.
+func TestRollover_TaxWaivedFalseWhenPartialAmountTaxRoundsToZero(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	payout, audit, taxRows := rolloverAmountTaxWaived(t, r, 4, false)
+	if payout != false || audit != false || taxRows != 0 {
+		t.Fatalf("payout %v audit %v taxRows %d, want false false 0", payout, audit, taxRows)
+	}
+}
+
+func TestRollover_TaxWaivedTrueForLargerPartialAmount(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	payout, audit, taxRows := rolloverAmountTaxWaived(t, r, 50000, false)
+	if payout != true || audit != true || taxRows != 0 {
+		t.Fatalf("payout %v audit %v taxRows %d, want true true 0", payout, audit, taxRows)
+	}
+	res := r.dad.Do("GET", planPath(r.plan)+"/entries", nil)
+	var entries []map[string]any
+	res.JSON(&entries)
+	var flag any
+	for _, e := range entries {
+		if e["kind"] == "payout" {
+			flag = e["tax_waived"]
+		}
+	}
+	if flag != true {
+		t.Fatalf("GET entries: payout tax_waived = %v, want true; body %s", flag, res.Body)
+	}
+}
+
+func TestRollover_TaxWaivedFalseOnTaxFreePlan(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	if _, err := r.api.DB.Exec(`UPDATE plans SET tax_rate_bp = 0 WHERE id = $1`, planID(r.plan)); err != nil {
+		t.Fatal(err)
+	}
+	payout, audit, _ := rolloverTaxWaived(t, r, false)
+	if payout != false || audit != false {
+		t.Fatalf("payout %v audit %v, want false false", payout, audit)
+	}
+}
+
+func TestRollover_TaxWaivedFalseWhenNoProfit(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	// Deposits only: a fresh matured plan with no interest, so no profit.
+	r.plan = openTakeOutPlan(t, r.dad, r.kid, nil)
+	if _, err := r.api.DB.Exec(`INSERT INTO ledger_entries (plan_id, kind, amount_agorot, source, effective_date) VALUES ($1, 'deposit', 100000, 'external', '2026-06-15')`, planID(r.plan)); err != nil {
+		t.Fatal(err)
+	}
+	r.setStatus(r.plan, "matured")
+	payout, audit, _ := rolloverTaxWaived(t, r, false)
+	if payout != false || audit != false {
+		t.Fatalf("payout %v audit %v, want false false", payout, audit)
+	}
+}
+
+func TestRollover_TaxWaivedFalseWhenCharged(t *testing.T) {
+	r := newRolloverWorld(t, nil)
+	payout, audit, taxRows := rolloverTaxWaived(t, r, true)
+	if payout != false || audit != false || taxRows != 1 {
+		t.Fatalf("payout %v audit %v taxRows %d, want false false 1", payout, audit, taxRows)
+	}
+}
+
+// A deposit or reversal dry run on a day when the previous month is still unsettled settles it
+// inside the transaction and must roll that back.
+func TestDryRun_OnSettlingDayLeavesLedgerAndPlanUnchanged(t *testing.T) {
+	setup := func(t *testing.T) takeOutWorld {
+		w := newTakeOutWorld(t, map[string]any{"withdrawal_rule": "free", "tax_rate_bp": 0})
+		if _, err := w.api.DB.Exec(`UPDATE plans SET opened_on = '2026-04-15', bonus_until = '2026-05-15', matures_on = '2027-04-15' WHERE id = $1`, planID(w.plan)); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	// toSettlingDay moves the clock to 1 July, when June has no interest entry yet.
+	toSettlingDay := func(w *takeOutWorld) {
+		setToday(t, w.api, 2026, 7, 1)
+		w.dad = w.api.LoginAs("dad", parentPassword)
+	}
+	ledgerRows := func(w takeOutWorld) (n int) {
+		if err := w.api.DB.QueryRow(`SELECT count(*) FROM ledger_entries`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	juneInterest := func(w takeOutWorld) (n int) {
+		if err := w.api.DB.QueryRow(`SELECT count(*) FROM ledger_entries WHERE kind = 'interest' AND interest_month = '2026-06-01'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	check := func(t *testing.T, w takeOutWorld, rows int, res *testutil.Response) {
+		t.Helper()
+		if res.Status != http.StatusOK {
+			t.Fatalf("dry run: %d %s", res.Status, res.Body)
+		}
+		if got := ledgerRows(w); got != rows {
+			t.Errorf("ledger rows = %d, want %d", got, rows)
+		}
+		if got := w.status(w.plan); got != "active" {
+			t.Errorf("plan status = %q, want active", got)
+		}
+		if juneInterest(w) != 0 {
+			t.Errorf("dry run left June interest behind")
+		}
+	}
+
+	t.Run("deposit", func(t *testing.T) {
+		w := setup(t)
+		toSettlingDay(&w)
+		rows := ledgerRows(w)
+		check(t, w, rows, w.dad.Do("POST", planPath(w.plan)+"/deposits?dry_run=true", map[string]any{"amount_agorot": 100, "source": "external"}))
+		// Control: the real call does settle June, so the dry run had something to roll back.
+		if res := w.dad.Do("POST", planPath(w.plan)+"/deposits", map[string]any{"amount_agorot": 100, "source": "external"}); res.Status != http.StatusCreated {
+			t.Fatalf("real deposit: %d %s", res.Status, res.Body)
+		}
+		if juneInterest(w) != 1 {
+			t.Fatalf("control: June interest not settled by the real deposit")
+		}
+	})
+	t.Run("reversal", func(t *testing.T) {
+		w := setup(t)
+		if res := w.dad.Do("POST", planPath(w.plan)+"/deposits", map[string]any{"amount_agorot": 100, "source": "external"}); res.Status != http.StatusCreated {
+			t.Fatalf("deposit: %d %s", res.Status, res.Body)
+		}
+		toSettlingDay(&w)
+		check(t, w, ledgerRows(w), w.reverse(w.entryID(w.plan, "deposit"), "?dry_run=true"))
+	})
 }

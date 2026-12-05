@@ -9,7 +9,10 @@ import (
 	"time"
 
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/calendar"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/interest"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/service"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/store"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
 )
 
@@ -31,7 +34,7 @@ func newJobWorld(t *testing.T) *jobWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &jobWorld{api: api, loc: loc, planID: plan.ID, job: service.NewInterestJob(api.Store, api.Clock, loc)}
+	w := &jobWorld{api: api, loc: loc, planID: plan.ID, job: api.Job}
 	if err := api.DB.QueryRow(`SELECT id FROM users WHERE username = 'dad'`).Scan(&w.dadID); err != nil {
 		t.Fatal(err)
 	}
@@ -389,5 +392,128 @@ func TestNextInterestRun(t *testing.T) {
 				t.Errorf("NextInterestRun(%v) = %v, want %v", tt.now, got, tt.want)
 			}
 		})
+	}
+}
+
+// settle runs SettleLocked the way a money operation does: plan row locked inside a transaction.
+func (w *jobWorld) settle(planID int64) service.Plan {
+	w.api.T.Helper()
+	var settled service.Plan
+	err := w.api.Store.InTx(context.Background(), func(tx *store.Store) error {
+		plan, err := tx.PlanForUpdate(context.Background(), planID)
+		if err != nil {
+			return err
+		}
+		settled, err = w.job.SettleLocked(context.Background(), tx, plan)
+		return err
+	})
+	if err != nil {
+		w.api.T.Fatalf("SettleLocked: %v", err)
+	}
+	return settled
+}
+
+// missedJanuaryToApril sets up a 3-month plan opened 2026-01-15 with one deposit, the clock
+// at 00:05 on the maturity day and the job never run.
+func (w *jobWorld) missedJanuaryToApril() {
+	w.api.T.Helper()
+	w.configure(w.planID, "2026-01-15", "2026-01-15", "2026-04-15", 7959, 7959)
+	w.deposit(w.planID, "2026-01-15", 10000)
+	w.api.Clock.Set(time.Date(2026, 4, 15, 0, 5, 0, 0, w.loc))
+}
+
+func TestSettleLocked_CreditsMissedMonthsAndMatures(t *testing.T) {
+	w := newJobWorld(t)
+	w.missedJanuaryToApril()
+
+	settled := w.settle(w.planID)
+
+	terms := interest.Terms{BonusRateBP: 7959, BaseRateBP: 7959,
+		BonusUntil: calendar.Date{Year: 2026, Month: time.January, Day: 15}, MaturesOn: calendar.Date{Year: 2026, Month: time.April, Day: 15}}
+	type dated struct {
+		date   calendar.Date
+		amount money.Agorot
+	}
+	ledger := []dated{{calendar.Date{Year: 2026, Month: time.January, Day: 15}, 10000}}
+	var want []interestRow
+	for _, m := range []time.Month{time.January, time.February, time.March, time.April} {
+		start := calendar.Date{Year: 2026, Month: m, Day: 1}
+		next := calendar.NextMonthStart(start)
+		var opening money.Agorot
+		var movements []interest.Movement
+		for _, e := range ledger {
+			switch {
+			case e.date.Before(start):
+				opening += e.amount
+			case e.date.Before(next):
+				movements = append(movements, interest.Movement{Date: e.date, Amount: e.amount})
+			}
+		}
+		amount := interest.ForMonth(start, opening, movements, terms)
+		effective := next
+		if m == time.April {
+			effective = terms.MaturesOn // the final part-month is dated the maturity day
+		}
+		want = append(want, interestRow{int64(amount), effective.String(), start.String()})
+		ledger = append(ledger, dated{effective, amount})
+	}
+	wantInterest(t, w.interest(w.planID), want...)
+	if settled.Status != "matured" || w.status(w.planID) != "matured" {
+		t.Errorf("status = returned %q stored %q, want matured", settled.Status, w.status(w.planID))
+	}
+}
+
+func TestSettleLocked_NoOpWhenUpToDate(t *testing.T) {
+	w := newJobWorld(t)
+	w.deposit(w.planID, "2027-06-01", 10000)
+	w.today("2027-06-20")
+	settled := w.settle(w.planID)
+	wantInterest(t, w.interest(w.planID))
+	if settled.Status != "active" {
+		t.Errorf("status = %q, want active", settled.Status)
+	}
+	w.today("2027-07-01")
+	w.settle(w.planID)
+	w.settle(w.planID) // a second call finds nothing more to credit
+	wantInterest(t, w.interest(w.planID), interestRow{500, "2027-07-01", "2027-06-01"})
+}
+
+func TestSettleLocked_IgnoresClosedAndMaturedPlans(t *testing.T) {
+	w := newJobWorld(t)
+	w.deposit(w.planID, "2027-06-01", 10000)
+	w.today("2027-07-01")
+	for _, status := range []string{"closed", "matured"} {
+		if _, err := w.api.DB.Exec(`UPDATE plans SET status = $2 WHERE id = $1`, w.planID, status); err != nil {
+			t.Fatal(err)
+		}
+		if settled := w.settle(w.planID); settled.Status != status {
+			t.Errorf("returned status = %q, want %q", settled.Status, status)
+		}
+		wantInterest(t, w.interest(w.planID))
+	}
+}
+
+func TestRun_AfterMonthClosedStillCalledOncePerMonth(t *testing.T) {
+	w := newJobWorld(t)
+	w.missedJanuaryToApril()
+	var months []string
+	w.job.AfterMonthClosed = func(_ context.Context, _ *sql.Tx, _ service.Plan, month calendar.Date) error {
+		months = append(months, month.String())
+		return nil
+	}
+	// A money operation closes January and February; the job closes the rest.
+	w.today("2026-03-01")
+	w.settle(w.planID)
+	w.api.Clock.Set(time.Date(2026, 4, 15, 0, 5, 0, 0, w.loc))
+	w.run()
+	w.run()
+	want := []string{"2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01"}
+	if len(months) != len(want) {
+		t.Fatalf("hook months = %v, want %v", months, want)
+	}
+	for i := range want {
+		if months[i] != want[i] {
+			t.Fatalf("hook months = %v, want %v", months, want)
+		}
 	}
 }

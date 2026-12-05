@@ -1,0 +1,40 @@
+.notice {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid currentColor;
+  border-inline-start-width: 6px;
+}
+
+.body {
+  color: var(--color-text);
+  /* A flex child: without these a long unbroken name (a plan name in a message) widens the whole page. */
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: var(--weight-bold);
+}
+
+.info {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.success {
+  color: var(--color-positive);
+  background: var(--color-positive-soft);
+}
+
+.warning {
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.error {
+  color: var(--color-negative);
+  background: var(--color-negative-soft);
+}

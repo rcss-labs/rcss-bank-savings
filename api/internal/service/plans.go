@@ -20,15 +20,16 @@ type Plan = store.Plan
 // ErrPlanTypeNotOffered is returned when opening a plan from a type that is switched off.
 var ErrPlanTypeNotOffered = errors.New("plan type is not offered")
 
-// OpenPlanInput is what a parent supplies to open a plan. TermOverrides, when
-// set, replaces the plan type's terms for this plan only.
+// OpenPlanInput is what a parent supplies to open a plan. ApplyOverrides, when
+// set, edits a copy of the plan type's terms for this plan only; nil keeps the
+// type's terms as they are.
 type OpenPlanInput struct {
-	KidID         int64
-	PlanTypeID    int64
-	Name          string
-	GoalName      *string
-	GoalAmount    *money.Agorot
-	TermOverrides *Terms
+	KidID          int64
+	PlanTypeID     int64
+	Name           string
+	GoalName       *string
+	GoalAmount     *money.Agorot
+	ApplyOverrides func(*Terms) error
 }
 
 // Plans opens and reads plans. Terms are copied at opening and never change.
@@ -97,8 +98,10 @@ func (p *Plans) Open(ctx context.Context, actor Principal, in OpenPlanInput) (Pl
 			return ErrPlanTypeNotOffered
 		}
 		terms := planType.Terms
-		if in.TermOverrides != nil {
-			terms = *in.TermOverrides
+		if in.ApplyOverrides != nil {
+			if err := in.ApplyOverrides(&terms); err != nil {
+				return err
+			}
 			if err := ValidateTerms(terms); err != nil {
 				return err
 			}
@@ -135,6 +138,7 @@ func (p *Plans) Get(ctx context.Context, actor Principal, id int64) (Plan, error
 	if actor.Role == RoleKid && plan.KidID != actor.UserID {
 		return Plan{}, ErrNotFound
 	}
+	plan.Status = EffectiveStatus(plan, calendar.Today(p.clock, p.loc))
 	return plan, nil
 }
 
@@ -144,7 +148,15 @@ func (p *Plans) List(ctx context.Context, actor Principal, kidID *int64) ([]Plan
 	if actor.Role == RoleKid {
 		kidID = &actor.UserID
 	}
-	return p.store.ListPlans(ctx, kidID)
+	plans, err := p.store.ListPlans(ctx, kidID)
+	if err != nil {
+		return nil, err
+	}
+	today := calendar.Today(p.clock, p.loc)
+	for i := range plans {
+		plans[i].Status = EffectiveStatus(plans[i], today)
+	}
+	return plans, nil
 }
 
 // LockForUpdate locks the plan row inside tx; every money operation starts here
@@ -193,5 +205,18 @@ func (p *Plans) UpdateDetails(ctx context.Context, actor Principal, id int64, pa
 	if err != nil {
 		return Plan{}, err
 	}
-	return p.store.PlanByID(ctx, id)
+	plan, err := p.store.PlanByID(ctx, id)
+	if err != nil {
+		return Plan{}, err
+	}
+	plan.Status = EffectiveStatus(plan, calendar.Today(p.clock, p.loc))
+	return plan, nil
+}
+
+// EffectiveStatus is "matured" for an active plan whose maturity date has come, else the stored status.
+func EffectiveStatus(plan Plan, today calendar.Date) string {
+	if plan.Status == statusActive && !today.Before(plan.MaturesOn) {
+		return statusMatured
+	}
+	return plan.Status
 }

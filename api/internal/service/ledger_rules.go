@@ -84,3 +84,14 @@ func capRemaining(limit *money.Agorot, used money.Agorot) *money.Agorot {
 	left := *limit - used
 	return &left
 }
+
+// liveDepositsInMonth sums the live deposits whose effective date falls in the calendar month containing day.
+func liveDepositsInMonth(entries []Entry, day calendar.Date) money.Agorot {
+	var total money.Agorot
+	for _, e := range entries {
+		if isLive(e) && e.Kind == KindDeposit && calendar.MonthStart(e.EffectiveDate) == calendar.MonthStart(day) {
+			total += e.AmountAgorot
+		}
+	}
+	return total
+}

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,17 +17,18 @@ import (
 
 var (
 	ErrNotFound             = store.ErrNotFound
-	ErrConflict             = errors.New("conflict")
 	ErrWrongCurrentPassword = errors.New("current password is wrong")
+
+	ErrUsernameTaken        = errors.New("that username is already taken")
+	ErrCannotDeactivateSelf = errors.New("you cannot deactivate your own account")
+	ErrLastParent           = errors.New("the last active parent cannot be deactivated")
+	ErrPasswordUnchanged    = errors.New("new password must differ from the temporary one")
 )
 
 // ErrInvalidInput carries a message safe to show the caller.
 type ErrInvalidInput struct{ Message string }
 
 func (e ErrInvalidInput) Error() string { return e.Message }
-
-// conflict wraps ErrConflict with a caller-facing explanation.
-func conflict(message string) error { return fmt.Errorf("%w: %s", ErrConflict, message) }
 
 const (
 	maxUsernameLength    = 64
@@ -97,7 +97,7 @@ func (p *People) CreateUser(ctx context.Context, actorID int64, in NewAccount) (
 	})
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode {
-		return User{}, conflict("that username is already taken")
+		return User{}, ErrUsernameTaken
 	}
 	if err != nil {
 		return User{}, err
@@ -114,8 +114,8 @@ type UserPatch struct {
 	Active            *bool
 }
 
-// UpdateUser applies a patch. The target row is locked, and so are all active
-// parents when a parent is being deactivated, so two parents cannot remove
+// UpdateUser applies a patch. The actor and target rows are locked, and so are all
+// active parents when someone is being deactivated, so two parents cannot remove
 // each other at the same moment and leave nobody able to sign in.
 func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPatch) (User, error) {
 	if patch == (UserPatch{}) {
@@ -123,26 +123,39 @@ func (p *People) UpdateUser(ctx context.Context, actorID, id int64, patch UserPa
 	}
 	var updated User
 	err := p.store.InTx(ctx, func(tx *store.Store) error {
-		if patch.Active != nil && !*patch.Active {
-			if id == actorID {
-				return conflict("you cannot deactivate your own account")
-			}
-			// Lock all active parents first (fixed id order) before the target row.
-			activeParents, err := tx.LockActiveParents(ctx)
-			if err != nil {
-				return err
-			}
-			user, err := tx.UserForUpdate(ctx, id)
-			if err != nil {
-				return err
-			}
-			if user.Role == RoleParent && user.Active && activeParents <= 1 {
-				return conflict("the last active parent cannot be deactivated")
-			}
+		deactivating := patch.Active != nil && !*patch.Active
+		if deactivating && id == actorID {
+			return ErrCannotDeactivateSelf
 		}
-		user, err := tx.UserForUpdate(ctx, id)
+		// Lock {actor, target} plus, when deactivating, every active parent, all in one
+		// id-ordered statement. The audit insert below needs a key lock on the actor row, so
+		// the actor must be in the set or two parents editing each other can deadlock.
+		toLock := []int64{actorID, id}
+		if deactivating {
+			parentIDs, err := tx.ActiveParentIDs(ctx)
+			if err != nil {
+				return err
+			}
+			toLock = append(toLock, parentIDs...)
+		}
+		locked, err := tx.LockUsers(ctx, toLock)
 		if err != nil {
 			return err
+		}
+		user, ok := locked[id]
+		if !ok {
+			return ErrNotFound
+		}
+		if deactivating && user.Role == RoleParent && user.Active {
+			activeParents := 0
+			for _, candidate := range locked {
+				if candidate.Role == RoleParent && candidate.Active {
+					activeParents++
+				}
+			}
+			if activeParents <= 1 {
+				return ErrLastParent
+			}
 		}
 		changes := map[string]any{}
 		if patch.DisplayName != nil {
@@ -214,8 +227,13 @@ func (p *People) ResetPassword(ctx context.Context, actorID, id int64, plain str
 		return err
 	}
 	return p.store.InTx(ctx, func(tx *store.Store) error {
-		if _, err := tx.UserForUpdate(ctx, id); err != nil {
+		// Actor and target in one id-ordered statement (the audit insert needs the actor row).
+		locked, err := tx.LockUsers(ctx, []int64{actorID, id})
+		if err != nil {
 			return err
+		}
+		if _, ok := locked[id]; !ok {
+			return ErrNotFound
 		}
 		if err := tx.SetPassword(ctx, id, hash, p.clock.Now(), true); err != nil {
 			return err
@@ -257,7 +275,7 @@ func (p *People) ChangeOwnPassword(ctx context.Context, userID int64, token, cur
 			return tx.RecordFailedAttempt(ctx, userID, policy.MaxFailedAttempts, lockUntil)
 		}
 		if user.MustChangePassword && next == current {
-			outcome = ErrInvalidInput{"new password must differ from the temporary one"}
+			outcome = ErrPasswordUnchanged
 			return nil
 		}
 		if rules := password.Check(policy, user.Username, next); len(rules) > 0 {
