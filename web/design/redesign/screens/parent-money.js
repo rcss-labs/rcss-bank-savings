@@ -141,11 +141,6 @@
       reverse_negative_balance: 'The money from this entry has already been used, so reversing it would take the balance below zero.',
     },
   });
-  // lib/i18n/errors.ts: the one code these forms show that FB.cat.errors does not carry.
-  const tMoreErrors = FB.messages({
-    he: { nothing_to_roll_over: 'אין מה להעביר מהתוכנית הזו.' },
-    en: { nothing_to_roll_over: 'There is nothing to move out of this plan.' },
-  });
   const tBonus = FB.messages({
     he: {
       title: 'רישום בונוס',
@@ -268,17 +263,7 @@
     return undefined;
   }
 
-  /** Puts the error text of a live-typed amount into its field (the field was rendered without one). */
-  function showAmountError(input, message) {
-    const field = input.closest('.field');
-    if (!field) return;
-    field.classList.toggle('field--invalid', Boolean(message));
-    if (message) input.setAttribute('aria-invalid', 'true');
-    else input.removeAttribute('aria-invalid');
-    const old = field.querySelector('.error');
-    if (old) old.remove();
-    if (message) field.insertAdjacentHTML('beforeend', html`<span class="error">${ui.icon('error')}${message}</span>`.s);
-  }
+  const showAmountError = FB.fieldError;
 
   /** The panel for a refusal. */
   const refusedPanel = (message) => W.previewPanel({ rows: [], status: 'error', emptyText: '', error: { message } });
@@ -511,7 +496,7 @@
     }
     if (!valid) return { ...view, ok: false, html: idlePanel(tMoney('rollover_preview_empty')) };
     if (refuse) {
-      const message = refuse === 'cap' ? tMoney('rollover_cap_exceeded', { name: ui.userText(target.name) }) : tMoneyOrErrors('nothing_to_roll_over');
+      const message = refuse === 'cap' ? tMoney('rollover_cap_exceeded', { name: ui.userText(target.name) }) : tErrors('nothing_to_roll_over');
       return { ...view, ok: false, refuse, html: refusedPanel(message) };
     }
     if (hasTax && !choice) return { ...view, ok: false, html: idlePanel(tMoney('rollover_preview_empty')) };
@@ -535,17 +520,17 @@
       html: W.previewPanel({ rows, status: loading ? 'loading' : 'ready', emptyText: '', title: hasTax && choice ? tMoney(choice === 'charge' ? 'rollover_title_charge' : 'rollover_title_waive') : undefined }),
     };
   }
-  const tMoneyOrErrors = (key) => tMoreErrors(key);
 
   /** The two outcome cards: each is a radio with its own figures once the form is valid. They sit side by side from 720 px. */
   function taxChoices(choice, details) {
-    return html`<fieldset class="field">
-      <legend>${tMoney('rollover_tax_legend')}</legend>
-      <div class="bento">${['charge', 'waive'].map(
-        (value) => html`<label class="choice b-6"><input${FB.attrs({ type: 'radio', name: 'tax', value, checked: choice === value, 'data-input': 'preview' })}>
-          <span class="stack stack--tight"><strong>${tMoney(`rollover_${value}`)}</strong><span class="small muted" id="tax-${value}-detail">${details ? details[value] : ''}</span></span></label>`,
-      )}</div>
-    </fieldset>`;
+    return ui.radioGroup({
+      legend: tMoney('rollover_tax_legend'),
+      name: 'tax',
+      value: choice,
+      action: 'preview',
+      layout: 'row',
+      options: ['charge', 'waive'].map((value) => ({ value, label: tMoney(`rollover_${value}`), description: details ? details[value] : '', detailId: `tax-${value}-detail` })),
+    });
   }
 
   function rolloverInput(ctx, plan) {
@@ -816,6 +801,7 @@
     route: '/parent/requests/:requestId/approve',
     role: 'parent',
     formPage: true,
+    path: '/parent/requests/1/approve?back=%2Fparent',
     title: { he: 'אישור בקשת הפקדה', en: 'Approve a deposit request' },
     states: [
       { id: 'refused-cap', label: { he: 'נדחה: מעל התקרה', en: 'Refused: over the cap' } },
@@ -851,7 +837,7 @@
       const view = approveView(plan, summary, request, ctx.state);
       const keepsRequest = KEEPS_REQUEST.includes(ctx.state);
       const decline = keepsRequest
-        ? html`<div>${ui.button({ variant: 'danger', label: tApprove('decline'), openDialog: 'decline-request' })}</div>
+        ? html`${ui.button({ variant: 'secondary', label: tApprove('decline'), openDialog: 'decline-request' })}
           ${ui.dialog({
             id: 'decline-request',
             title: W.tRequests('decline_title'),
@@ -872,6 +858,7 @@
         commitError: ctx.state === 'commit-error' ? commitText() : undefined,
         inputs: html`<section aria-label="${tApprove('request_heading')}" class="stack">
             ${ui.defList({
+              plain: true,
               items: [
                 { term: tApprove('request_kid'), description: ui.userText(request.kid_name) },
                 { term: tApprove('request_plan'), description: ui.userText(request.plan_name) },
@@ -883,8 +870,8 @@
             })}
             <p class="small muted">${tApprove('approve_fixed')}</p>
           </section>
-          ${ctx.state === 'handled-meanwhile' ? html`<div>${backButton}</div>` : ''}
-          ${decline}`,
+          ${ctx.state === 'handled-meanwhile' ? html`<div>${backButton}</div>` : ''}`,
+        below: decline || undefined,
       });
     },
   });

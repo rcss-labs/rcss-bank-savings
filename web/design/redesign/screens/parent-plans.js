@@ -42,9 +42,8 @@
     },
   ];
   const planTypeOf = (id) => data().planTypes.find((type) => type.id === Number(id));
-  const KID_SETTINGS = { 3: { language: 'he', pocket: 5000, minimum: 4000, active: true }, 4: { language: 'en', pocket: 12000, minimum: 10000, active: true } };
+  const KID_SETTINGS = { 3: { language: 'he', pocket: 5000, minimum: 4000, active: true }, 4: { language: 'en', pocket: 12000, minimum: 10000, active: true }, 5: { language: 'he', pocket: 0, minimum: 0, active: false } };
   const CLOSED_PLANS = { 3: [{ id: 9, name: 'Summer 2025 savings', matures_on: '2026-08-31' }, { id: 10, name: 'חיסכון ליום ההולדת', matures_on: '2026-03-01' }], 4: [] };
-  const KID_POLICY = { min_length: 8, rules: ['min_length', 'lower', 'digit', 'contains_username'] };
 
   const num = (text) => {
     const clean = String(text === undefined || text === null ? '' : text).trim().replace(',', '.');
@@ -53,84 +52,7 @@
   const dash = html`<span class="muted" aria-hidden="true">–</span>`;
 
   // ================================================================ Shared terms (lib/i18n/terms.ts) and plan types (parent-plan-types/messages.ts)
-  const tT = FB.messages({
-    he: {
-      label_accepts_pocket_money: 'מקבלת דמי כיס',
-      label_accepts_external: 'מקבלת כסף ממקורות אחרים',
-      label_accepts_rollover: 'מקבלת העברה מתוכנית אחרת',
-      label_bonus_rate_bp: 'ריבית בתקופת הבונוס (בשנה)',
-      label_bonus_months: 'חודשי בונוס',
-      label_base_rate_bp: 'ריבית רגילה (בשנה)',
-      label_term_months: 'משך התוכנית (בחודשים)',
-      label_monthly_cap_agorot: 'תקרת הפקדה חודשית',
-      label_total_cap_agorot: 'תקרת הפקדה כוללת',
-      label_withdrawal_rule: 'משיכה לפני הזמן',
-      label_penalty_months: 'חודשי ריבית שנלקחים כקנס',
-      label_tax_rate_bp: 'מס על הרווח',
-      hint_bonus_rate_bp: 'הריבית השנתית בחודשים הראשונים של התוכנית.',
-      hint_bonus_months: 'כמה חודשים הריבית המוגדלת נמשכת.',
-      hint_base_rate_bp: 'הריבית השנתית אחרי שתקופת הבונוס נגמרת.',
-      hint_term_months: 'אחרי כמה זמן התוכנית מסתיימת.',
-      hint_penalty_months: 'כמה חודשי ריבית אחרונים מפסידים במשיכה מוקדמת.',
-      hint_tax_rate_bp: 'החלק מהרווח שנגבה כמס כשמוציאים כסף.',
-      rule_locked: 'נעולה',
-      rule_penalty: 'עם קנס',
-      rule_free: 'חופשית',
-      sentence_rule_locked: 'אי אפשר למשוך כסף עד שהתוכנית מסתיימת.',
-      sentence_rule_penalty: 'אפשר למשוך כסף לפני הזמן, אבל משלמים קנס.',
-      sentence_rule_free: 'אפשר למשוך כסף בכל רגע.',
-      sentence_bonus: {
-        one: '{rate} בשנה לאורך החודש הראשון, ואחר כך {base} בשנה',
-        two: '{rate} בשנה לאורך החודשיים הראשונים, ואחר כך {base} בשנה',
-        other: '{rate} בשנה לאורך {count} החודשים הראשונים, ואחר כך {base} בשנה',
-      },
-      sentence_flat_rate: '{rate} בשנה',
-      sentence_penalty: {
-        one: 'משיכה מוקדמת עולה בריבית של החודש האחרון',
-        two: 'משיכה מוקדמת עולה בריבית של החודשיים האחרונים',
-        other: 'משיכה מוקדמת עולה בריבית של {count} החודשים האחרונים',
-      },
-      sentence_tax: 'מס של {rate} על הרווח',
-      sentence_no_tax: 'בלי מס',
-    },
-    en: {
-      label_accepts_pocket_money: 'Accepts pocket money',
-      label_accepts_external: 'Accepts money from other sources',
-      label_accepts_rollover: 'Accepts a move from another plan',
-      label_bonus_rate_bp: 'Bonus rate (per year)',
-      label_bonus_months: 'Bonus months',
-      label_base_rate_bp: 'Regular rate (per year)',
-      label_term_months: 'Plan length (months)',
-      label_monthly_cap_agorot: 'Monthly deposit limit',
-      label_total_cap_agorot: 'Total deposit limit',
-      label_withdrawal_rule: 'Taking money out early',
-      label_penalty_months: 'Months of interest lost as a penalty',
-      label_tax_rate_bp: 'Tax on profit',
-      hint_bonus_rate_bp: 'The yearly rate during the first months of the plan.',
-      hint_bonus_months: 'How long the higher rate lasts.',
-      hint_base_rate_bp: 'The yearly rate once the bonus period is over.',
-      hint_term_months: 'How long until the plan ends.',
-      hint_penalty_months: 'How many of the latest months of interest are lost when leaving early.',
-      hint_tax_rate_bp: 'The share of the profit taken as tax when money is paid out.',
-      rule_locked: 'Locked',
-      rule_penalty: 'With a penalty',
-      rule_free: 'Free',
-      sentence_rule_locked: 'Money cannot be taken out until the plan ends.',
-      sentence_rule_penalty: 'Money can be taken out early, but a penalty applies.',
-      sentence_rule_free: 'Money can be taken out at any time.',
-      sentence_bonus: {
-        one: '{rate} a year for the first month, then {base} a year',
-        other: '{rate} a year for the first {count} months, then {base} a year',
-      },
-      sentence_flat_rate: '{rate} a year',
-      sentence_penalty: {
-        one: 'Leaving early costs the last month of interest',
-        other: 'Leaving early costs the last {count} months of interest',
-      },
-      sentence_tax: 'Tax of {rate} on profit',
-      sentence_no_tax: 'No tax',
-    },
-  });
+  const tT = FB.cat.terms;
 
   const tTypes = FB.messages({
     he: {
@@ -405,7 +327,7 @@
         ${ui.field({ id: `${prefix}-${key}`, label: tT(`label_${field}`), hint: tTypes(hint), error: message(key), control: ui.moneyInput({ id: `${prefix}-${key}`, name: key, value: v[key], disabled: v[noneKey], invalid: Boolean(errors[key]) }) })}
         ${ui.checkbox({ label: tTypes(noCap), name: noneKey, checked: v[noneKey], action: 'refresh' })}
       </div>`;
-    const option = (value, label, description) => ({ value, label: html`<span class="stack stack--tight"><strong>${label}</strong><span class="small muted">${description}</span></span>` });
+    const option = (value, label, description) => ({ value, label, description });
     return html`<div class="stack stack--loose">
       <div class="stack stack--tight">
         ${ui.checkboxGroup({
@@ -415,9 +337,9 @@
         })}
         ${errors.accepts ? html`<span class="error" role="alert">${ui.icon('error')}${tTypes('error_sources_required')}</span>` : ''}
       </div>
-      <div class="controls">${percentField('bonus_rate', 'bonus_rate_bp')}${wholeField('bonus_months', 'bonus_months')}${percentField('base_rate', 'base_rate_bp')}${wholeField('term', 'term_months')}</div>
+      <div class="field-grid">${percentField('bonus_rate', 'bonus_rate_bp')}${wholeField('bonus_months', 'bonus_months')}${percentField('base_rate', 'base_rate_bp')}${wholeField('term', 'term_months')}</div>
       <p class="small muted">${tTypes('rates_hint')}</p>
-      <div class="controls">${capField('monthly_cap', 'monthly_none', 'monthly_cap_agorot', 'hint_monthly_cap', 'no_monthly_cap')}${capField('total_cap', 'total_none', 'total_cap_agorot', 'hint_total_cap', 'no_total_cap')}</div>
+      <div class="field-grid">${capField('monthly_cap', 'monthly_none', 'monthly_cap_agorot', 'hint_monthly_cap', 'no_monthly_cap')}${capField('total_cap', 'total_none', 'total_cap_agorot', 'hint_total_cap', 'no_total_cap')}</div>
       ${ui.radioGroup({
         legend: tT('label_withdrawal_rule'),
         name: 'rule',
@@ -558,23 +480,7 @@
       close: 'Close',
     },
   });
-  /** lib/i18n/errors.ts: the password rules and the refusal the reset dialog shows. */
-  const tRules = FB.messages({
-    he: {
-      password_policy_failed: 'הסיסמה לא עומדת בכללי הסיסמאות.',
-      rule_min_length: 'לפחות {count} תווים',
-      rule_lower: 'לפחות אות קטנה אחת באנגלית (a–z). אותיות בעברית לא נחשבות לכלל הזה.',
-      rule_digit: 'לפחות ספרה אחת',
-      rule_contains_username: 'הסיסמה לא יכולה לכלול את שם המשתמש',
-    },
-    en: {
-      password_policy_failed: 'That password does not meet the password rules.',
-      rule_min_length: 'At least {count} characters',
-      rule_lower: 'At least one lowercase English letter (a–z). Hebrew letters do not count for this rule.',
-      rule_digit: 'At least one digit',
-      rule_contains_username: 'The password cannot contain the username',
-    },
-  });
+  const tRules = tErrors;
 
   const currentRate = (plan) => (plan.bonus_until && data().today < plan.bonus_until ? plan.bonus_rate_bp : plan.base_rate_bp);
 
@@ -639,15 +545,11 @@
         ${ui.field({ id: 'reset-temp', label: tKid('reset_field'), error: missing ? tKid('reset_required') : undefined, control: ui.textInput({ id: 'reset-temp', name: 'temporary', value: failed.length ? 'secret' : '', invalid: missing, autocomplete: 'off' }) })}
         <div class="stack stack--tight">
           <h3>${tKid('reset_rules_title')}</h3>
-          <ul class="stack stack--tight small">${KID_POLICY.rules.map((rule) => {
-            const bad = failed.includes(rule);
-            const text = tRules(`rule_${rule}`, rule === 'min_length' ? { count: KID_POLICY.min_length } : undefined);
-            return bad ? html`<li class="error">${ui.icon('close')}<span>${text}<span class="sr-only"> ${tKid('rule_not_met')}</span></span></li>` : html`<li><span aria-hidden="true">•</span> ${text}</li>`;
-          })}</ul>
+          ${ui.passwordRules({ policy: data().policies.kid, failed, unmetLabel: tKid('rule_not_met') })}
           <p class="small muted">${tKid('reset_keyboard_note')}</p>
         </div>
       </form>`,
-      footer: html`${ui.button({ variant: 'quiet', label: tKid('cancel'), closeDialog: true })}${ui.button({ type: 'submit', form: 'reset-password-form', variant: 'danger', label: tKid('reset_submit') })}`,
+      footer: html`${ui.button({ variant: 'secondary', label: tKid('cancel'), closeDialog: true })}${ui.button({ type: 'submit', form: 'reset-password-form', variant: 'danger', label: tKid('reset_submit') })}`,
     });
   }
 
@@ -688,7 +590,8 @@
         return ctx.set({ settings: values, settingsSubmitted: false, saved: true });
       },
       toggleActive(ctx) {
-        ctx.set({ active: !(ctx.local.active === undefined ? ctx.state !== 'inactive' && ctx.state !== 'reactivate-dialog' : ctx.local.active), resetDone: false });
+        const kid = data().user(ctx.params.kidId);
+        ctx.set({ active: !(ctx.local.active === undefined ? kid.active !== false && ctx.state !== 'inactive' && ctx.state !== 'reactivate-dialog' : ctx.local.active), resetDone: false });
       },
       reset(ctx, form) {
         if (capture(form).temporary === '') {
@@ -707,7 +610,7 @@
       const kid = data().user(ctx.params.kidId);
       if (!kid || kid.role !== 'kid') return FB.screens.find((screen) => screen.id === 'not-found').render(ctx);
       const name = ui.userText(kid.display_name);
-      const active = ctx.local.active === undefined ? !['inactive', 'reactivate-dialog'].includes(ctx.state) : ctx.local.active;
+      const active = ctx.local.active === undefined ? kid.active !== false && !['inactive', 'reactivate-dialog'].includes(ctx.state) : ctx.local.active;
       const empty = ctx.state === 'no-plans';
       const plans = empty ? [] : data().plansOf(kid.id).filter((plan) => plan.status !== 'closed');
       const totals = plans.reduce((sum, plan) => ({ saved: sum.saved + data().summary(plan.id).balance_agorot, interest: sum.interest + data().summary(plan.id).interest_earned_agorot, bonuses: sum.bonuses + data().summary(plan.id).bonuses_earned_agorot }), { saved: 0, interest: 0, bonuses: 0 });
@@ -762,7 +665,7 @@
         closeLabel: tKid('close'),
         open: ctx.state === 'deactivate-dialog' || ctx.state === 'reactivate-dialog',
         body: html`<p>${tKid(active ? 'deactivate_body' : 'reactivate_body', { name })}</p>`,
-        footer: html`${ui.button({ variant: 'quiet', label: tKid('cancel'), closeDialog: true })}${ui.button({ variant: active ? 'danger' : 'primary', label: tKid(active ? 'deactivate' : 'reactivate'), action: 'toggleActive', closeDialog: true })}`,
+        footer: html`${ui.button({ variant: 'secondary', label: tKid('cancel'), closeDialog: true })}${ui.button({ variant: active ? 'danger' : 'primary', label: tKid(active ? 'deactivate' : 'reactivate'), action: 'toggleActive', closeDialog: true })}`,
       });
       return ui.page({
         title: kid.display_name,
@@ -994,7 +897,7 @@
             name: 'type',
             value: v.type,
             action: 'pickType',
-            options: offeredTypes().map((type) => ({ value: String(type.id), label: html`<span class="stack stack--tight"><strong>${ui.userText(type.name)}</strong><span class="small muted">${typeLine(type)}</span></span>` })),
+            options: offeredTypes().map((type) => ({ value: String(type.id), label: ui.userText(type.name), description: typeLine(type) })),
           })}
         </div>`,
       });

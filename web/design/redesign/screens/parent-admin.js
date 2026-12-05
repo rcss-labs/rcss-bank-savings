@@ -30,56 +30,15 @@
       next_month_possible: 20000,
       next_month_automatic_max: 17500,
       kids: [
-        { kid_id: 3, monthly_limit: 10000, paid_total: 7500, paid_this_month: 0, waiting: 0, next_month_possible: 7500, next_month_automatic_max: 7500 },
-        { kid_id: 4, monthly_limit: 15000, paid_total: 5000, paid_this_month: 5000, waiting: 2500, next_month_possible: 12500, next_month_automatic_max: 10000 },
+        { kid_id: 3, monthly_limit: 5000, paid_total: 7500, paid_this_month: 0, waiting: 0, next_month_possible: 7500, next_month_automatic_max: 7500 },
+        { kid_id: 4, monthly_limit: 10000, paid_total: 5000, paid_this_month: 5000, waiting: 2500, next_month_possible: 12500, next_month_automatic_max: 10000 },
       ],
     },
   };
-  /** The people list: language, active and must-change flags on top of data.js users, plus one deactivated kid. */
-  FB.data.people = [
-    { id: 1, role: 'parent', username: 'admin', display_name: 'Admin', language: 'en', active: true, must_change_password: false },
-    { id: 2, role: 'parent', username: 'dana', display_name: 'Dana', language: 'he', active: true, must_change_password: true },
-    { id: 3, role: 'kid', username: 'noa', display_name: 'נועה', language: 'he', active: true, must_change_password: false },
-    { id: 4, role: 'kid', username: 'omer', display_name: 'עומר', language: 'he', active: true, must_change_password: false },
-    { id: 5, role: 'kid', username: 'yael', display_name: 'יעל', language: 'he', active: false, must_change_password: false },
-  ];
-  FB.data.policies = {
-    parent: { min_length: 10, require_lower: true, require_upper: true, require_digit: true, require_symbol: false, allow_username: false, expiry_days: 180, max_failed_attempts: 5, lock_minutes: 15 },
-    kid: { min_length: 6, require_lower: true, require_upper: false, require_digit: true, require_symbol: false, allow_username: false, expiry_days: 0, max_failed_attempts: 5, lock_minutes: 10 },
-  };
-
-  // The password-rule sentences and the username error (web/src/lib/i18n/errors.ts).
-  const tRules = FB.messages({
-    he: {
-      username_taken: 'שם המשתמש הזה כבר תפוס.',
-      rule_min_length: 'לפחות {count} תווים',
-      rule_lower: 'לפחות אות קטנה אחת באנגלית (a–z). אותיות בעברית לא נחשבות לכלל הזה.',
-      rule_upper: 'לפחות אות גדולה אחת באנגלית (A–Z). לאותיות בעברית אין גדולות וקטנות, ולכן הן לא נחשבות.',
-      rule_digit: 'לפחות ספרה אחת',
-      rule_symbol: 'לפחות סימן אחד, כמו ! או ?',
-      rule_contains_username: 'הסיסמה לא יכולה לכלול את שם המשתמש',
-    },
-    en: {
-      username_taken: 'That username is already taken.',
-      rule_min_length: 'At least {count} characters',
-      rule_lower: 'At least one lowercase English letter (a–z). Hebrew letters do not count for this rule.',
-      rule_upper: 'At least one uppercase English letter (A–Z). Hebrew has no capitals, so Hebrew letters do not count.',
-      rule_digit: 'At least one digit',
-      rule_symbol: 'At least one symbol, such as ! or ?',
-      rule_contains_username: 'The password cannot contain the username',
-    },
-  });
-  /** The rules that apply under a policy, in the order the app shows them (change-password/rules.ts). */
-  function applicableRules(policy) {
-    const rules = ['min_length'];
-    if (policy.require_lower) rules.push('lower');
-    if (policy.require_upper) rules.push('upper');
-    if (policy.require_digit) rules.push('digit');
-    if (policy.require_symbol) rules.push('symbol');
-    if (!policy.allow_username) rules.push('contains_username');
-    return rules;
-  }
-  const ruleText = (rule, policy) => tRules(`rule_${rule}`, { count: policy.min_length });
+  /** The people list: language and must-change flags on top of the shared users (data.js), the deactivated kid included. */
+  const PEOPLE_EXTRA = { 1: { language: 'en' }, 2: { language: 'he', must_change_password: true }, 3: { language: 'he' }, 4: { language: 'he' }, 5: { language: 'he' } };
+  FB.data.people = data().users.map((user) => ({ ...user, active: user.active !== false, must_change_password: false, ...PEOPLE_EXTRA[user.id] }));
+  const tRules = tErrors;
 
   // ================================================================ Parent Liability
   const tLiab = FB.messages({
@@ -385,14 +344,7 @@
   const peopleById = (id) => data().people.find((user) => user.id === Number(id));
 
   /** The rules of one policy; the ones the server refused carry "(not met)". */
-  function rulesList(policy, failed) {
-    return html`<div class="preview">
-      <p class="label">${tPeople('rules_title')}</p>
-      <ul class="stack stack--tight">${applicableRules(policy).map(
-        (rule) => html`<li class="small">${ruleText(rule, policy)}${failed.includes(rule) ? html` ${ui.tag({ tone: 'negative', icon: 'error', label: tPeople('rule_not_met') })}` : ''}</li>`,
-      )}</ul>
-    </div>`;
-  }
+  const rulesList = (policy, failed) => ui.passwordRules({ policy, failed, title: tPeople('rules_title'), unmetLabel: tPeople('rule_not_met'), showWord: true });
 
   registerScreen({
     id: 'parent-people',
@@ -468,7 +420,7 @@
       const kidsPolicyMissing = ctx.state === 'reset-unavailable';
 
       const tags = (user) =>
-        html`<span class="cell-tags">${ui.tag({ tone: user.active ? 'positive' : 'neutral', icon: user.active ? 'check' : undefined, label: tPeople(user.active ? 'status_active' : 'status_deactivated') })}${user.must_change_password ? ui.tag({ tone: 'warning', icon: 'warning', label: tPeople('must_choose') }) : ''}</span>`;
+        html`<span class="tag-row">${ui.tag({ tone: user.active ? 'positive' : 'neutral', icon: user.active ? 'check' : undefined, label: tPeople(user.active ? 'status_active' : 'status_deactivated') })}${user.must_change_password ? ui.tag({ tone: 'warning', icon: 'warning', label: tPeople('must_choose') }) : ''}</span>`;
       const shared = [
         { key: 'username', header: tPeople('col_username'), cell: (user) => html`<bdi dir="ltr">${user.username}</bdi>` },
         { key: 'language', header: tPeople('col_language'), cell: (user) => tCommon(user.language === 'he' ? 'language_he' : 'language_en') },
@@ -662,7 +614,7 @@
     const valid = typed !== null && typed >= LIMITS.min_length[0] && typed <= LIMITS.min_length[1];
     return { ...saved, min_length: valid ? typed : saved.min_length, ...Object.fromEntries(BOXES.map((key) => [key, draft[key]])), allow_username: draft.allow_username };
   }
-  const securityRules = (saved, draft) => html`<ul class="stack stack--tight" aria-label="${tSec('rules_title')}">${applicableRules(rulePolicy(saved, draft)).map((rule) => html`<li class="small">${ruleText(rule, rulePolicy(saved, draft))}</li>`)}</ul>`;
+  const securityRules = (saved, draft) => ui.passwordRules({ policy: rulePolicy(saved, draft), label: tSec('rules_title') });
   const securitySave = (state, role) => {
     const changed = JSON.stringify(state.drafts[role]) !== JSON.stringify(draftOf(state.saved[role]));
     return ui.button({ label: tSec('save'), action: 'save', arg: role, disabled: !changed });
@@ -678,7 +630,7 @@
         label,
         hint,
         error: invalid.includes(key) ? tSec('out_of_range', { min: LIMITS[key][0], max: LIMITS[key][1] }) : undefined,
-        control: ui.numberInput({ id: `${role}-${key}`, name: `${role}.${key}`, value: draft[key], action: 'edit', cls: 'input--short', invalid: invalid.includes(key) }),
+        control: ui.textInput({ id: `${role}-${key}`, name: `${role}.${key}`, value: draft[key], action: 'edit', inputMode: 'numeric', dir: 'ltr', cls: 'input--number input--short', invalid: invalid.includes(key) }),
       });
     const box = (key, label) => ui.checkbox({ label, name: `${role}.${key}`, checked: draft[key], action: 'edit' });
     return ui.card({
@@ -692,7 +644,7 @@
         ${number('expiry_days', tSec('expiry_days'), tSec('expiry_hint'))}
         ${number('max_failed_attempts', tSec('max_failed_attempts'))}
         ${number('lock_minutes', tSec('lock_minutes'))}
-        <div class="preview"><p class="label">${tSec('rules_title')}</p><div id="rules-${role}">${securityRules(state.saved[role], draft)}</div></div>
+        <div class="rules-box"><p class="label">${tSec('rules_title')}</p><div id="rules-${role}">${securityRules(state.saved[role], draft)}</div></div>
         ${state.justSaved[role] ? ui.notice({ tone: 'success', body: tSec('saved') }) : ''}
         <div id="save-${role}">${securitySave(state, role)}</div>
       </div>`,
@@ -738,7 +690,7 @@
       const page = (body) => ui.page({ title: tSec('title'), body });
       if (ctx.state === 'loading') return page(ui.loadingState());
       if (ctx.state === 'error') return page(ui.errorState({ title: tErrors('network') }));
-      const kidCard = ctx.state === 'policy-missing' ? ui.card({ cls: 'b-6', body: ui.errorState({ title: tSec('policy_missing') }) }) : policyCard(ctx, 'kid', tSec('kids'));
+      const kidCard = ctx.state === 'policy-missing' ? ui.card({ cls: 'b-6', body: ui.errorState({ title: tSec('policy_missing'), retry: false }) }) : policyCard(ctx, 'kid', tSec('kids'));
       return page(html`<p class="page-context">${tSec('subtitle')}</p>
         <div class="bento bento--top">
           <div class="b-12">${ui.notice({ tone: 'warning', title: tSec('tighten_title'), body: tSec('tighten_body') })}</div>

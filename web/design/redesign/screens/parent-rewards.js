@@ -933,12 +933,12 @@
   });
   
   // ================================================================ sample data (this screen only)
-  const kidName = (id) => data().user(id) ? data().user(id).display_name : 'Yuval';
+  const kidName = (id) => data().user(id).display_name;
   const R = (FB.data.rewardsAdmin = {
     kids: [
       { id: 3, name: data().user(3).display_name, active: true, min_saving_agorot: 4000 },
       { id: 4, name: data().user(4).display_name, active: true, min_saving_agorot: 10000 },
-      { id: 5, name: 'Yuval', active: false, min_saving_agorot: 0 },
+      { id: 5, name: data().user(5).display_name, active: false, min_saving_agorot: 0 },
     ],
     awards: [
       { id: 1, kid_id: 4, source_kind: 'streak', title: 'חוסך מתמיד', earned_on: '2026-11-30', bonus_agorot: 1500, status: 'waiting', waiting_reason: 'monthly_limit', target_plan_id: 3, suggested_plan_id: null, bonus_reversed: false },
@@ -1029,17 +1029,12 @@
   const cancelButton = () => ui.button({ variant: 'secondary', label: tCommon('cancel'), closeDialog: true });
   const submitButton = (formId, label) => ui.button({ type: 'submit', form: formId, label: label || tCommon('save') });
 
-  /** Radio choices with a description under each label (the shared radioGroup has no description). */
-  function choiceGroup({ legend, name, options, value, action }) {
-    return html`<fieldset class="field"><legend>${legend}</legend><div class="choices">${options.map(
-      (option) => html`<label class="choice"><input${attrs({ type: 'radio', name, value: option.value, checked: option.value === value, 'data-input': action })}><span class="stack stack--tight"><span>${option.label}</span>${option.description ? html`<span class="hint">${option.description}</span>` : ''}</span></label>`,
-    )}</div></fieldset>`;
-  }
+  const choiceGroup = (opts) => ui.radioGroup(opts);
   const kidChecklist = ({ id, legend, hidden, chosen, labelOf }) =>
     html`<fieldset class="field" data-kids ${hidden ? 'hidden' : ''}><legend>${legend}</legend><div class="choices">${R.kids.filter((kid) => kid.active || chosen.includes(kid.id)).map(
       (kid) => ui.checkbox({ name: `${id}-kid`, checked: chosen.includes(kid.id), label: kid.active ? ui.userText(kid.name) : labelOf(kid) }),
     )}</div></fieldset>`;
-  const checkWithHint = (opts, hint) => html`<div class="stack stack--tight">${ui.checkbox(opts)}${hint ? html`<span class="hint">${hint}</span>` : ''}</div>`;
+  const checkWithHint = (opts, hint) => ui.checkbox({ ...opts, description: hint });
   const noticeHtml = (opts) => FB.toHtml(ui.notice(opts));
 
   // ================================================================ state, tabs and dialogs open by state
@@ -1093,32 +1088,22 @@
     return ui.notice({ tone: 'warning', title: titleText, body: html`${bodyText} ${ui.link({ to: paths.parentRewards('settings'), label: linkLabel })}` });
   }
 
-  const wideQuery = window.matchMedia('(min-width: 720px)');
-  let activeContext = null;
-  wideQuery.addEventListener('change', () => {
-    if (activeContext && document.querySelector('[data-rewards]')) activeContext.rerender();
-  });
-
+  /** The tab bar from 720 px and a select below it (ui.tabs renders both). */
   function tabControls(ctx, tab, waitingCount) {
     const label = (name) => (name === 'awards' && waitingCount > 0 ? tRewards('tab_awards_count', { label: tRewards(TAB_LABEL[name]), count: String(waitingCount) }) : tRewards(TAB_LABEL[name]));
-    if (wideQuery.matches) {
-      return ui.tabs({
-        label: tRewards('tabs_label'),
-        current: tab,
-        items: TABS.map((name) => ({
-          id: name,
-          to: paths.parentRewards(name),
-          label:
-            name === 'awards' && waitingCount > 0
-              ? html`${tRewards(TAB_LABEL[name])} <span class="tag"><span aria-hidden="true">${ui.num(String(waitingCount))}</span><span class="sr-only">${tRewards('tab_awards_waiting', { count: waitingCount })}</span></span>`
-              : tRewards(TAB_LABEL[name]),
-        })),
-      });
-    }
-    return ui.field({
-      id: 'rewards-tab-select',
+    return ui.tabs({
       label: tRewards('tabs_label'),
-      control: ui.select({ id: 'rewards-tab-select', value: tab, action: 'tabSelect', options: TABS.map((name) => ({ value: name, label: plain(label(name)) })) }),
+      current: tab,
+      collapse: true,
+      items: TABS.map((name) => ({
+        id: name,
+        to: paths.parentRewards(name),
+        text: plain(label(name)),
+        label:
+          name === 'awards' && waitingCount > 0
+            ? html`${tRewards(TAB_LABEL[name])}<span class="tag"><span aria-hidden="true">${ui.num(String(waitingCount))}</span><span class="sr-only">${tRewards('tab_awards_waiting', { count: waitingCount })}</span></span>`
+            : tRewards(TAB_LABEL[name]),
+      })),
     });
   }
 
@@ -1242,8 +1227,8 @@
             rows: waiting,
             columns: waitingColumns,
             actionsHeader: tAwards('col_actions'),
-            rowAction: (award) => html`${ui.button({ label: tAwards('action_approve'), openDialog: `approve-${award.id}` })}${ui.button({ variant: 'danger', label: tAwards('action_decline'), openDialog: `decline-${award.id}` })}`,
-            empty: html`<div class="empty">${ui.icon('inbox')}<p class="secondary">${tAwards('waiting_empty')}</p></div>`,
+            rowAction: (award) => html`${ui.button({ label: tAwards('action_approve'), openDialog: `approve-${award.id}` })}${ui.button({ variant: 'secondary', label: tAwards('action_decline'), openDialog: `decline-${award.id}` })}`,
+            empty: ui.emptyState({ body: tAwards('waiting_empty') }),
           })}</div>`,
       })}
       ${ui.section({
@@ -1344,7 +1329,7 @@
               }</span>`,
             },
           ],
-          rowAction: (rule) => html`${ui.button({ variant: 'secondary', label: tStreaks('action_edit'), openDialog: `streak-edit-${rule.id}` })}${ui.button({ variant: 'danger', label: tStreaks('action_delete'), openDialog: `streak-delete-${rule.id}` })}`,
+          rowAction: (rule) => html`${ui.button({ variant: 'secondary', label: tStreaks('action_edit'), openDialog: `streak-edit-${rule.id}` })}${ui.button({ variant: 'secondary', label: tStreaks('action_delete'), openDialog: `streak-delete-${rule.id}` })}`,
         })}</div>`,
     })}
     ${streakDialog(ctx, null)}${rules.map((rule) => streakDialog(ctx, rule))}
@@ -1529,7 +1514,7 @@
                 : reason === null
                   ? ui.button({ label: tChallenges('action_mark_done'), openDialog: `challenge-mark-${challenge.id}` })
                   : ui.unavailable({ label: tChallenges('action_mark_done'), reason })
-            }${ui.button({ variant: 'secondary', label: tChallenges('action_edit'), openDialog: `challenge-edit-${challenge.id}` })}${ui.button({ variant: 'danger', label: tChallenges('action_delete'), openDialog: `challenge-delete-${challenge.id}` })}`;
+            }${ui.button({ variant: 'secondary', label: tChallenges('action_edit'), openDialog: `challenge-edit-${challenge.id}` })}${ui.button({ variant: 'secondary', label: tChallenges('action_delete'), openDialog: `challenge-delete-${challenge.id}` })}`;
           },
         })}</div>`,
     })}
@@ -1601,9 +1586,7 @@
         ${locked ? ui.notice({ tone: 'warning', body: tAch('conflict_locked') }) : ''}
         ${ui.field({ id: `${id}-name`, label: tAch('name_label'), error: fieldError(tAch('name_error')), control: ui.textInput({ id: `${id}-name`, name: 'name', value: previewValues.name, invalid: errors, action: 'achChanged' }) })}
         ${ui.field({ id: `${id}-description`, label: tAch('description_label'), control: ui.textArea({ id: `${id}-description`, name: 'description', value: previewValues.description, maxLength: 1000, action: 'achChanged' }) })}
-        <fieldset class="field"><legend>${tAch('icon_legend')}</legend><div class="names">${R.icons.map(
-          (iconId) => html`<label class="choice"><input${attrs({ type: 'radio', name: 'icon', value: iconId, checked: iconId === icon, 'data-input': 'achChanged' })}>${ui.icon(iconId)}<span>${tAch(`icon_${iconId.replace('-', '_')}`)}</span></label>`,
-        )}</div></fieldset>
+        ${ui.iconPicker({ legend: tAch('icon_legend'), name: 'icon', value: icon, action: 'achChanged', options: R.icons.map((iconId) => ({ value: iconId, label: tAch(`icon_${iconId.replace('-', '_')}`) })) })}
         <fieldset class="field" ${locked ? 'disabled' : ''}>
           ${choiceGroup({ legend: tAch('kind_legend'), name: 'kind', value: kind, action: 'achKind', options: ACHIEVEMENT_KINDS.map((option) => ({ value: option, label: tAch(`kind_${option}`), description: tAch(`kind_${option}_note`) })) })}
           <div class="form">${parameter}</div>
@@ -1671,7 +1654,7 @@
                 : reason === null
                   ? ui.button({ label: tAch('action_award'), openDialog: `ach-award-${achievement.id}` })
                   : ui.unavailable({ label: tAch('action_award'), reason })
-            }${ui.button({ variant: 'secondary', label: tAch('action_edit'), openDialog: `ach-edit-${achievement.id}` })}${ui.button({ variant: 'danger', label: tAch('action_delete'), openDialog: `ach-delete-${achievement.id}` })}`;
+            }${ui.button({ variant: 'secondary', label: tAch('action_edit'), openDialog: `ach-edit-${achievement.id}` })}${ui.button({ variant: 'secondary', label: tAch('action_delete'), openDialog: `ach-delete-${achievement.id}` })}`;
           },
         })}</div>`,
     })}
@@ -1685,15 +1668,20 @@
   const orderedKid = (values) => ({ ...Object.fromEntries(FEATURES.map((name) => [name, values[name]])), limit: values.limit });
 
   function switchRows(prefix, values, bank) {
-    return html`<div class="item-list">${FEATURES.map((name) => {
+    return html`<div>${FEATURES.map((name) => {
       const offForBank = Boolean(bank) && !bank[name];
       const on = !offForBank && values[name];
-      const nameId = `${prefix}-${name}-name`;
-      const noteId = `${prefix}-${name}-note`;
-      return html`<div class="item">
-        <div class="item-body"><strong id="${nameId}">${tSettings(`${name}_name`)}</strong><span id="${noteId}" class="small muted">${tSettings(`${name}_note`)}</span></div>
-        <label class="choice"><input${attrs({ type: 'checkbox', role: 'switch', name: `f-${name}`, checked: on, disabled: offForBank, 'data-kept': String(values[name]), 'aria-labelledby': nameId, 'aria-describedby': noteId, 'data-input': 'cardInput' })}><span data-state>${offForBank ? tSettings('off_for_bank') : on ? tSettings('on') : tSettings('off')}</span></label>
-      </div>`;
+      return ui.switch({
+        id: `${prefix}-${name}`,
+        name: `f-${name}`,
+        label: tSettings(`${name}_name`),
+        note: tSettings(`${name}_note`),
+        checked: on,
+        disabled: offForBank,
+        kept: String(values[name]),
+        action: 'cardInput',
+        stateText: offForBank ? tSettings('off_for_bank') : on ? tSettings('on') : tSettings('off'),
+      });
     })}</div>`;
   }
 
@@ -1730,7 +1718,7 @@
       title: tSettings('bank_heading'),
       sub: tSettings('bank_note'),
       body: html`<form class="form" data-action="saveCard" data-key="bank" data-base="${JSON.stringify(baseline)}" novalidate>
-        <div class="controls">
+        <div class="field-grid">
           ${switchRows('bank', draft)}
           <div class="form">
             ${field('limit', tSettings('default_limit_label'), draft.limit && limit === 0 ? tSettings('zero_limit') : tSettings('default_limit_hint'), limitError, ui.moneyInput({ id: 'bank-limit', name: 'limit', value: draft.limit, invalid: Boolean(limitError), action: 'cardInput' }))}
@@ -1866,9 +1854,6 @@
       ERROR,
     ],
     actions: {
-      tabSelect(ctx, element) {
-        ctx.go(paths.parentRewards(element.value));
-      },
       filterKid(ctx, element) {
         ctx.local.kidFilter = element.value;
         ctx.patch('#awards-history', historyList(ctx));
@@ -1980,7 +1965,6 @@
       },
     },
     mount(ctx, root) {
-      activeContext = ctx;
       root.querySelectorAll('dialog').forEach((dialog) => {
         dialog.addEventListener('close', () => {
           if (ctx.local.keepOpen === dialog.id) delete ctx.local.keepOpen;

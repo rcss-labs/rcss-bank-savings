@@ -15,87 +15,8 @@
   const LOADING = { id: 'loading', label: { he: 'טוען', en: 'Loading' } };
   const ERROR = { id: 'error', label: { he: 'שגיאת טעינה', en: 'Load error' } };
 
-  /** The messages of lib/i18n/errors.ts that these screens show. */
-  const tAuthErrors = FB.messages({
-    he: {
-      invalid_credentials: 'שם המשתמש או הסיסמה שגויים.',
-      account_locked: 'החשבון ננעל זמנית אחרי כמה ניסיונות כושלים. אפשר לנסות שוב מאוחר יותר.',
-      password_policy_failed: 'הסיסמה לא עומדת בכללי הסיסמאות.',
-      password_unchanged: 'הסיסמה החדשה זהה לסיסמה הנוכחית. צריך לבחור סיסמה אחרת.',
-      rule_min_length: 'לפחות {count} תווים',
-      rule_lower: 'לפחות אות קטנה אחת באנגלית (a–z). אותיות בעברית לא נחשבות לכלל הזה.',
-      rule_upper: 'לפחות אות גדולה אחת באנגלית (A–Z). לאותיות בעברית אין גדולות וקטנות, ולכן הן לא נחשבות.',
-      rule_digit: 'לפחות ספרה אחת',
-      rule_symbol: 'לפחות סימן אחד, כמו ! או ?',
-      rule_contains_username: 'הסיסמה לא יכולה לכלול את שם המשתמש',
-    },
-    en: {
-      invalid_credentials: 'The username or password is wrong.',
-      account_locked: 'This account is locked for a while after too many failed attempts. Try again later.',
-      password_policy_failed: 'That password does not meet the password rules.',
-      password_unchanged: 'The new password is the same as the current one. Choose a different one.',
-      rule_min_length: 'At least {count} characters',
-      rule_lower: 'At least one lowercase English letter (a–z). Hebrew letters do not count for this rule.',
-      rule_upper: 'At least one uppercase English letter (A–Z). Hebrew letters have no upper or lower case, so they do not count.',
-      rule_digit: 'At least one digit',
-      rule_symbol: 'At least one symbol, such as ! or ?',
-      rule_contains_username: 'The password cannot contain the username',
-    },
-  });
-
-  /** Reloads the app in the other language: the mockup keeps the language in the address. */
-  function switchLanguage(ctx, element) {
-    const url = new URL(window.location.href);
-    url.searchParams.set('lang', element.value);
-    window.location.href = url.toString();
-  }
-  const languageSwitch = (action) =>
-    ui.radioGroup({
-      legend: tCommon('language'),
-      name: 'lang',
-      value: FB.lang,
-      action,
-      options: [
-        { value: 'he', label: tCommon('language_he') },
-        { value: 'en', label: tCommon('language_en') },
-      ],
-    });
-
-  /** Show or clear the error line under a field without re-rendering (so typing keeps its focus). */
-  function setFieldError(input, message) {
-    const field = input && input.closest('.field');
-    if (!field) return;
-    let line = field.querySelector(':scope > .error');
-    field.classList.toggle('field--invalid', Boolean(message));
-    if (message) input.setAttribute('aria-invalid', 'true');
-    else input.removeAttribute('aria-invalid');
-    if (!message) {
-      if (line) line.remove();
-      return;
-    }
-    if (!line) {
-      line = document.createElement('span');
-      line.className = 'error';
-      field.appendChild(line);
-    }
-    line.innerHTML = html`${ui.icon('error')}${message}`.s;
-  }
-
-  /** A password box with its show / hide button. */
-  const passwordControl = ({ id, value, autocomplete, action, invalid, disabled }) =>
-    html`<div class="stack stack--tight">${ui.textInput({ id, type: 'password', value, autocomplete, action, invalid, disabled })}<div>${ui.button({
-      variant: 'quiet',
-      label: tCommon('show_password'),
-      action: 'togglePassword',
-      arg: id,
-      disabled,
-    })}</div></div>`;
-  function togglePassword(ctx, button) {
-    const input = document.getElementById(button.getAttribute('data-arg'));
-    const showing = input.type === 'text';
-    input.type = showing ? 'password' : 'text';
-    button.textContent = tCommon(showing ? 'show_password' : 'hide_password').s;
-  }
+  const tErrors = FB.cat.errors;
+  const setFieldError = FB.fieldError;
 
   // ================================================================ Sign in
   const tSignIn = FB.messages({
@@ -134,7 +55,6 @@
       { id: 'network', label: { he: 'אין תשובה מהשרת', en: 'No answer from the server' } },
       { id: 'pending', label: { he: 'נכנסים', en: 'Signing in' } },
     ],
-    actions: { setLang: switchLanguage, togglePassword },
     render(ctx) {
       const keepsUsername = ['wrong-password', 'locked', 'network', 'pending'].includes(ctx.state);
       const pending = ctx.state === 'pending';
@@ -142,7 +62,7 @@
         ctx.state === 'expired'
           ? ui.notice({ tone: 'warning', body: tSignIn('expired') })
           : ctx.state === 'wrong-password'
-            ? ui.notice({ tone: 'error', body: tAuthErrors('invalid_credentials') })
+            ? ui.notice({ tone: 'error', body: tErrors('invalid_credentials') })
             : ctx.state === 'locked'
               ? ui.notice({ tone: 'error', body: tSignIn('locked') })
               : ctx.state === 'network'
@@ -150,11 +70,11 @@
                 : '';
       return html`${ui.page({
           title: tSignIn('title'),
-          actions: languageSwitch('setLang'),
+          actions: ui.languageSwitch(),
           body: html`<form class="form" novalidate data-go="/">
             ${notice}
             ${ui.field({ id: 'username', label: tSignIn('username'), control: ui.textInput({ id: 'username', name: 'username', value: keepsUsername ? data().me.kid.username : '', autocomplete: 'username', disabled: pending }) })}
-            ${ui.field({ id: 'password', label: tSignIn('password'), control: passwordControl({ id: 'password', value: pending ? 'secret-password' : '', autocomplete: 'current-password', disabled: pending }) })}
+            ${ui.field({ id: 'password', label: tSignIn('password'), control: ui.passwordInput({ id: 'password', name: 'password', value: pending ? 'secret-password' : '', autocomplete: 'current-password', disabled: pending }) })}
             ${ui.button({ type: 'submit', label: tSignIn(pending ? 'submitting' : 'submit'), disabled: pending })}
             <p class="secondary">${tSignIn('forgot')}</p>
           </form>`,
@@ -210,43 +130,10 @@
     },
   });
 
-  /** The mockup's two policies: what a kid is asked for, and the stricter one shown for a parent. */
-  const POLICIES = {
-    kid: { min_length: 6, require_lower: true, require_upper: false, require_digit: false, require_symbol: false, allow_username: false },
-    parent: { min_length: 12, require_lower: true, require_upper: true, require_digit: true, require_symbol: true, allow_username: false },
+  const rulesOf = (ctx, password, failed) => {
+    const me = data().me[ctx.role];
+    return ui.passwordRules({ policy: data().policies[ctx.role], password, username: me.username, failed, metLabel: tPassword('rule_met'), unmetLabel: tPassword('rule_not_met') });
   };
-  /** The rules that apply under a policy, in the order they are shown (change-password/rules.ts). */
-  function applicableRules(policy) {
-    const rules = ['min_length'];
-    if (policy.require_lower) rules.push('lower');
-    if (policy.require_upper) rules.push('upper');
-    if (policy.require_digit) rules.push('digit');
-    if (policy.require_symbol) rules.push('symbol');
-    if (!policy.allow_username) rules.push('contains_username');
-    return rules;
-  }
-  function ruleIsMet(rule, password, policy, username) {
-    switch (rule) {
-      case 'min_length':
-        return [...password].length >= policy.min_length;
-      case 'lower':
-        return /[a-z]/.test(password);
-      case 'upper':
-        return /[A-Z]/.test(password);
-      case 'digit':
-        return /\d/.test(password);
-      case 'symbol':
-        return /[\p{P}\p{S}]/u.test(password);
-      default:
-        return username === '' || !password.toLowerCase().includes(username.toLowerCase());
-    }
-  }
-  function ruleList(policy, password, username, failedRules) {
-    return html`<ul class="stack stack--tight">${applicableRules(policy).map((rule) => {
-      const met = ruleIsMet(rule, password, policy, username) && !(failedRules || []).includes(rule);
-      return html`<li class="badge"><span class="${met ? 'tag tag--positive' : 'tag'}">${ui.icon(met ? 'check' : 'close')}</span><span class="badge-body">${tAuthErrors(`rule_${rule}`, { count: policy.min_length })}<span class="sr-only"> ${tPassword(met ? 'rule_met' : 'rule_not_met')}</span></span></li>`;
-    })}</ul>`;
-  }
 
   const GOOD = 'Sunny-day-47!x';
   /** What each viewer state has typed, and the errors it shows. */
@@ -283,12 +170,9 @@
       ERROR,
     ],
     actions: {
-      togglePassword,
       /** Every keystroke: the checklist ticks and a mismatch shows at once. */
       typing(ctx, element) {
-        const me = data().me[ctx.role];
-        const policy = POLICIES[ctx.role];
-        ctx.patch('#pw-rules', ruleList(policy, $('pw-new').value, me.username, []));
+        ctx.patch('#pw-rules', rulesOf(ctx, $('pw-new').value, []));
         const repeat = $('pw-repeat').value;
         setFieldError($('pw-repeat'), repeat !== '' && repeat !== $('pw-new').value ? tPassword('mismatch') : '');
         if (element.id === 'pw-current') setFieldError($('pw-current'), '');
@@ -299,7 +183,7 @@
       },
       save(ctx) {
         const me = data().me[ctx.role];
-        const policy = POLICIES[ctx.role];
+        const policy = data().policies[ctx.role];
         const current = $('pw-current').value;
         const next = $('pw-new').value;
         const repeat = $('pw-repeat').value;
@@ -307,11 +191,11 @@
         setFieldError($('pw-new'), next ? '' : tPassword('new_required'));
         setFieldError($('pw-repeat'), repeat === '' && next !== '' ? tPassword('repeat_required') : repeat !== next ? tPassword('mismatch') : '');
         if (!current || !next || next !== repeat) return;
-        if (next === current) return setFieldError($('pw-new'), tAuthErrors('password_unchanged'));
-        const failed = applicableRules(policy).filter((rule) => !ruleIsMet(rule, next, policy, me.username));
+        if (next === current) return setFieldError($('pw-new'), tErrors('password_unchanged'));
+        const failed = FB.password.rules(policy).filter((rule) => !FB.password.isMet(rule, next, policy, me.username));
         if (failed.length > 0) {
-          ctx.patch('#pw-rules', ruleList(policy, next, me.username, failed));
-          return ctx.patch('#pw-banner', ui.notice({ tone: 'error', body: tAuthErrors('password_policy_failed') }));
+          ctx.patch('#pw-rules', rulesOf(ctx, next, failed));
+          return ctx.patch('#pw-banner', ui.notice({ tone: 'error', body: tErrors('password_policy_failed') }));
         }
         ctx.go(homeFor(ctx.role), { flash: tApp('password_changed') });
       },
@@ -323,31 +207,31 @@
       if (ctx.state === 'loading') return ui.page({ title, back, body: ui.loadingState({ label: tCommon('loading') }) });
       if (ctx.state === 'error') return ui.page({ title, back, body: ui.errorState({ title: FB.cat.errors('network') }) });
       const me = data().me[ctx.role];
-      const policy = POLICIES[ctx.role];
+      const policy = data().policies[ctx.role];
       const typed = PASSWORD_STATES[ctx.state] || { current: '', next: '', repeat: '' };
       const errors = typed.errors || {};
       const pending = ctx.state === 'pending';
-      const errorText = (key) => (key === 'password_unchanged' ? tAuthErrors(key) : tPassword(key));
+      const errorText = (key) => (key === 'password_unchanged' ? tErrors(key) : tPassword(key));
       const repeatMismatch = typed.repeat !== '' && typed.repeat !== typed.next;
       const field = (id, label, key, error) =>
         ui.field({
           id,
           label,
           error,
-          control: passwordControl({ id, value: typed[key], autocomplete: key === 'current' ? 'current-password' : 'new-password', action: 'typing', invalid: Boolean(error), disabled: pending }),
+          control: ui.passwordInput({ id, name: id, value: typed[key], autocomplete: key === 'current' ? 'current-password' : 'new-password', action: 'typing', invalid: Boolean(error), disabled: pending }),
         });
       return ui.page({
         title,
         back,
         body: html`${forced ? ui.notice({ tone: 'info', title: tPassword('forced_title'), body: tPassword('forced_body') }) : ''}
           <div class="bento"><div class="b-7"><form class="form" novalidate data-action="save">
-            <div id="pw-banner">${typed.banner ? ui.notice({ tone: 'error', body: tAuthErrors(typed.banner) }) : ''}</div>
+            <div id="pw-banner">${typed.banner ? ui.notice({ tone: 'error', body: tErrors(typed.banner) }) : ''}</div>
             ${field('pw-current', tPassword('current'), 'current', errors.current ? errorText(errors.current) : undefined)}
             ${field('pw-new', tPassword('new_password'), 'next', errors.next ? errorText(errors.next) : undefined)}
             ${field('pw-repeat', tPassword('repeat'), 'repeat', errors.repeat ? tPassword(errors.repeat) : repeatMismatch ? tPassword('mismatch') : undefined)}
             <div class="stack stack--tight">
               <h2>${tPassword('rules_title')}</h2>
-              <div id="pw-rules">${ruleList(policy, typed.next, me.username, typed.failed)}</div>
+              <div id="pw-rules">${rulesOf(ctx, typed.next, typed.failed)}</div>
               ${ctx.role === 'kid' && policy.require_lower ? html`<p class="hint">${tPassword('kid_keyboard_note')}</p>` : ''}
             </div>
             ${ui.button({ type: 'submit', label: tPassword(pending ? 'submitting' : 'submit'), disabled: pending })}
@@ -404,7 +288,6 @@
       { id: 'language-error', label: { he: 'שמירת השפה נכשלה', en: 'Saving the language failed' } },
       { id: 'sign-out-pending', label: { he: 'יוצאים', en: 'Signing out' } },
     ],
-    actions: { setLang: switchLanguage },
     render(ctx) {
       const me = data().me[ctx.role];
       const leaving = ctx.state === 'sign-out-pending';
@@ -426,7 +309,7 @@
             ${ui.card({
               cls: 'b-6',
               title: tCommon('language'),
-              body: html`<p class="secondary">${tAccount('language_hint')}</p>${languageSwitch('setLang')}`,
+              body: html`<p class="secondary">${tAccount('language_hint')}</p><div>${ui.languageSwitch()}</div>`,
             })}
             ${ui.card({
               cls: 'b-6',
@@ -524,8 +407,6 @@
   }
   const amountMessages = (room, error) =>
     html`<span class="hint">${tAsk('max_hint', { max: ui.money(room) })}</span>${error ? html`<span class="error">${ui.icon('error')}${error}</span>` : ''}`;
-  const noteMessages = (note, error) =>
-    html`${note.length > NOTE_MAX * 0.8 ? html`<span class="hint"><bdi dir="ltr">${note.length} / ${NOTE_MAX}</bdi></span>` : ''}${error ? html`<span class="error">${ui.icon('error')}${error}</span>` : ''}`;
 
   registerScreen({
     id: 'kid-ask',
@@ -567,9 +448,8 @@
           room: ROOM[plan.id],
         });
         $('amount-field').classList.toggle('field--invalid', Boolean(result.amountError));
-        $('note-field').classList.toggle('field--invalid', Boolean(result.noteError));
         ctx.patch('#amount-msg', amountMessages(ROOM[plan.id], result.amountError));
-        ctx.patch('#note-msg', noteMessages(note, result.noteError));
+        setFieldError($('note'), result.noteError);
         $('ask-send').disabled = !result.valid;
       },
       send(ctx) {
@@ -610,11 +490,7 @@
                   <div class="stack stack--tight" id="amount-msg">${amountMessages(room, result.amountError)}</div>
                 </div>
                 ${sources.length > 1 ? ui.radioGroup({ legend: tAsk('source_legend'), name: 'source', value: source, action: 'check', options: sources.map((option) => ({ value: option, label: tAsk(`source_${option}`) })) }) : ''}
-                <div class="${result.noteError ? 'field field--invalid' : 'field'}" id="note-field">
-                  <label class="label" for="note">${tAsk('note_label')}</label>
-                  ${ui.textArea({ id: 'note', name: 'note', value: note, maxLength: NOTE_MAX, action: 'check', invalid: Boolean(result.noteError) })}
-                  <div class="stack stack--tight" id="note-msg">${noteMessages(note, result.noteError)}</div>
-                </div>
+                ${ui.field({ id: 'note', label: tAsk('note_label'), error: result.noteError, control: ui.textArea({ id: 'note', name: 'note', value: note, action: 'check', invalid: Boolean(result.noteError), counter: { max: NOTE_MAX, from: NOTE_MAX * 0.8 } }) })}
                 <p class="secondary">${tAsk('approval_line')}</p>
               </fieldset>
             </div>
@@ -902,16 +778,16 @@
     </div>`;
   }
 
-  const sectionEmpty = (title, hint) => html`<div class="stack stack--tight"><h3>${title}</h3><p class="muted">${hint}</p></div>`;
+  const sectionEmpty = (title, hint) => ui.emptyNote({ title, body: hint });
 
   /** A small key that names the kinds of month mark in words; shown once under the streaks. */
   const streakMarksKey = () =>
-    html`<p class="cluster small muted">
-      <span class="cluster"><span class="mark mark--counted" aria-hidden="true">${ui.icon('tick')}</span>${tRewards('key_counted')}</span>
-      <span class="cluster"><span class="mark mark--now" aria-hidden="true"><i class="mark-fill"></i></span>${tRewards('key_now')}</span>
-      <span class="cluster"><span class="mark mark--now-counts" aria-hidden="true">${ui.icon('tick')}</span>${tRewards('key_now_counts')}</span>
-      <span class="cluster"><span class="mark" aria-hidden="true"></span>${tRewards('key_todo')}</span>
-    </p>`;
+    html`<ul class="mark-key">
+      <li><span class="mark mark--counted" aria-hidden="true">${ui.icon('tick')}</span>${tRewards('key_counted')}</li>
+      <li><span class="mark mark--now" aria-hidden="true"><i class="mark-fill"></i></span>${tRewards('key_now')}</li>
+      <li><span class="mark mark--now-counts" aria-hidden="true">${ui.icon('tick')}</span>${tRewards('key_now_counts')}</li>
+      <li><span class="mark" aria-hidden="true"></span>${tRewards('key_todo')}</li>
+    </ul>`;
 
   function streaksSection(streaks) {
     return ui.section({
