@@ -10,9 +10,41 @@ export type MoneyProps = Omit<ComponentProps<'bdi'>, 'children'> & {
   signed?: boolean;
   /** 'auto' tints negative amounts; the sign carries the meaning, the colour only supports it. */
   tone?: 'auto' | 'plain';
+  /** Set the shekel sign and the agorot at half size; the text is unchanged. */
+  figure?: boolean;
 };
 
-export function Money({ agorot, format, signed = false, tone = 'auto', className, ...rest }: MoneyProps) {
+const FIGURE_PIECES = /(₪|[.,]\d{2}(?!\d))/;
+
+function renderFigure(text: string) {
+  return text.split(FIGURE_PIECES).map((piece, index) => {
+    if (piece === '₪')
+      return (
+        // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one formatted amount never reorder
+        <span key={index} className={styles.unit}>
+          {piece}
+        </span>
+      );
+    if (/^[.,]\d{2}$/.test(piece))
+      return (
+        // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one formatted amount never reorder
+        <span key={index} className={styles.minor}>
+          {piece}
+        </span>
+      );
+    return piece;
+  });
+}
+
+export function Money({
+  agorot,
+  format,
+  signed = false,
+  tone = 'auto',
+  figure = false,
+  className,
+  ...rest
+}: MoneyProps) {
   const text = signed && agorot > 0 ? `+${format(agorot)}` : format(agorot);
   return (
     <bdi
@@ -27,7 +59,7 @@ export function Money({ agorot, format, signed = false, tone = 'auto', className
         className,
       )}
     >
-      {text}
+      {figure ? renderFigure(text) : text}
     </bdi>
   );
 }
