@@ -24,6 +24,10 @@
   border-block-end-color: var(--color-accent);
 }
 
+.tab:focus-visible {
+  outline-offset: -3px;
+}
+
 .count {
   display: inline-flex;
   align-items: center;

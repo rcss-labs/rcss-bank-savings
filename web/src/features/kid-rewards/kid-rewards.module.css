@@ -1,4 +1,4 @@
-/* Layout: one column on phones in the design's order; from 1024 px streaks and challenges sit beside achievements and recaps, and the earned list runs full width under them. */
+/* Layout: one column on phones in the design's order; from 1024 px streaks and challenges sit side by side, and achievements, the earned list and recaps each run full width under them. */
 .layout {
   display: grid;
   gap: var(--space-6) var(--bento-gap);
