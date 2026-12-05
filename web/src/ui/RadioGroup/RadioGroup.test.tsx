@@ -45,4 +45,18 @@ describe('RadioGroup', () => {
     expect(radio).toMatch(/inline-size:\s*var\(--target-min\)/);
     expect(radio).toMatch(/block-size:\s*var\(--target-min\)/);
   });
+
+  // In forced-colors mode author colours are dropped, so the checked state must be drawn with system colours.
+  it('keeps the checked state visible in forced-colors mode', () => {
+    const css = readFileSync(`${import.meta.dirname}/RadioGroup.module.css`, 'utf8');
+    const forced = /@media\s*\(forced-colors:\s*active\)\s*\{([\s\S]*)\}\s*$/.exec(css)?.[1] ?? '';
+    expect(forced).toMatch(/forced-color-adjust:\s*none/);
+    expect(forced).toMatch(/Highlight\b/);
+    expect(forced).toMatch(/HighlightText/);
+  });
+
+  it('shows a disabled radio as unavailable', () => {
+    const css = readFileSync(`${import.meta.dirname}/RadioGroup.module.css`, 'utf8');
+    expect(css).toMatch(/\.radio:disabled[^{]*\{[^}]*cursor:\s*not-allowed[^}]*opacity:/);
+  });
 });

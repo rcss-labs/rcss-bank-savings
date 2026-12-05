@@ -88,7 +88,7 @@ test("@smoke records a deposit: the preview shows the new balance and cap left, 
   const t = translator(moneyFormMessages, lang);
   const plan = translator(parentPlanMessages, lang);
   const kindName = translator(entries, lang);
-  const { goal, kidId } = await plansOfProjectKid(parentApi, accounts.kid.username, lang);
+  const { goal } = await plansOfProjectKid(parentApi, accounts.kid.username, lang);
   const before = await planSummary(parentApi, goal.id);
   const amount = 1000;
   expect(before.monthly_cap_remaining_agorot, 'the goal plan has a monthly cap').not.toBeNull();
@@ -133,7 +133,6 @@ test("@smoke records a deposit: the preview shows the new balance and cap left, 
   await expectNormalizedText(page.locator(`a[href="/plans/${goal.id}"]`), money(after.balance_agorot, lang));
   await page.goto(`/plans/${goal.id}`);
   await expectNormalizedText(page.locator('main'), money(amount, lang, true));
-  expect(kidId).toBeGreaterThan(0);
 });
 
 test('a deposit above the monthly cap is refused in words and nothing is recorded', async ({
@@ -365,12 +364,25 @@ test('double-tapping confirm records one entry', async ({ page, accounts, parent
   await page.getByRole('textbox', { name: t('deposit_amount'), exact: true }).fill('2.00');
   const confirm = page.getByRole('button', { name: t('deposit_confirm'), exact: true });
   await expect(confirm).toBeEnabled();
+  // Real deposits only: the previews are dry runs.
+  const recordings: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (
+      request.method() === 'POST' &&
+      url.pathname.endsWith('/deposits') &&
+      !url.searchParams.has('dry_run')
+    ) {
+      recordings.push(request.url());
+    }
+  });
   await confirm.dblclick();
   await expect(page).toHaveURL(new RegExp(`${planPage(goal.id)}$`));
 
   // Give a second, wrongly recorded entry the time it would need to show up.
   await page.waitForLoadState('networkidle');
   expect(await planEntries(parentApi, goal.id)).toHaveLength(entriesBefore + 1);
+  expect(recordings, 'the browser sent one request that records a deposit').toHaveLength(1);
   await expectPageBasics(page, lang, phone);
 });
 

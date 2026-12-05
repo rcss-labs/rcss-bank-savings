@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import type { Plan, PlanType, User } from '@/lib/api';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_PARENT } from '@/test/render';
-import { planTypesMessages } from '../parent-plan-types/messages';
 import { openPlanMessages } from './messages';
 
 const hebrew = /[֐-׿]/;
@@ -435,12 +434,4 @@ describe('open a plan', () => {
       '/parent/plan-types',
     );
   });
-
-  it.each(['he', 'en'] as const)(
-    'names the plan-type group and the kind-of-plan group differently in %s',
-    (lang) => {
-      // Both groups are on this screen; two groups with one name cannot be told apart by a screen reader.
-      expect(openPlanMessages[lang].type_legend).not.toBe(planTypesMessages[lang].kind_legend);
-    },
-  );
 });

@@ -59,3 +59,28 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+/* Forced colours drop the author colours, so the checked state is drawn with the system's. */
+@media (forced-colors: active) {
+  .box {
+    forced-color-adjust: none;
+  }
+
+  .box::before {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+
+  .box:checked::before {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .box:checked::after {
+    background: HighlightText;
+  }
+
+  .box:disabled::before {
+    border-color: GrayText;
+  }
+}

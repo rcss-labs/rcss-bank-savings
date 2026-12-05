@@ -214,6 +214,7 @@ test('a parent cannot deactivate themselves and is told why', async ({
 
   // The server says no too, so typing the request by hand does not lock the parent out.
   const refused = await parentApi.patch(`/api/v1/users/${self.id}`, { data: { active: false } });
-  expect(refused.ok(), 'the API refuses to deactivate the signed-in parent').toBe(false);
+  expect(refused.status(), 'the API refuses to deactivate the signed-in parent').toBe(409);
+  expect(((await refused.json()) as { error: { code: string } }).error.code).toBe('cannot_deactivate_self');
   expect((await parentApi.get('/api/v1/auth/me')).ok(), 'the parent can still use the bank').toBe(true);
 });

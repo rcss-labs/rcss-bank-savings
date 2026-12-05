@@ -73,6 +73,19 @@ async function allRoutes(parentApi: APIRequestContext, kidUsername: string, lang
   ];
 }
 
+const routesCache = new Map<string, Promise<Route[]>>();
+
+/** The routes of this project, found once (this also makes the matured plan collectable, once). */
+function routesFor(parentApi: APIRequestContext, accounts: Who & { kid: { lang: Lang } }): Promise<Route[]> {
+  const key = test.info().project.name;
+  let routes = routesCache.get(key);
+  if (!routes) {
+    routes = allRoutes(parentApi, accounts.kid.username, accounts.kid.lang);
+    routesCache.set(key, routes);
+  }
+  return routes;
+}
+
 type Who = { parent: { username: string; password: string }; kid: { username: string; password: string } };
 
 /** Visits every route as the right person, calling `visit` once the screen has settled. */
@@ -81,6 +94,7 @@ async function sweep(
   routes: Route[],
   who: Who,
   visit: (route: Route) => Promise<void>,
+  { settleFirst = true }: { settleFirst?: boolean } = {},
 ): Promise<void> {
   let signedInAs: Route['role'] | null = null;
   for (const route of routes) {
@@ -90,7 +104,7 @@ async function sweep(
       if (route.role === 'kid') await signInQuietly(page, who.kid.username, who.kid.password);
       signedInAs = route.role;
     }
-    await settle(page, route.path);
+    if (settleFirst) await settle(page, route.path);
     try {
       await visit(route);
     } catch (error) {
@@ -114,11 +128,6 @@ const languageOf = (route: Route, lang: { parent: Lang; kid: Lang }): Lang | nul
 
 test.describe.configure({ timeout: 240_000 });
 
-test.beforeEach(async ({ accounts, parentApi }) => {
-  // Every test of this file starts from a bank in which the matured plan can be collected.
-  await makeMaturedPlanReady(parentApi, await kidIdOf(parentApi, accounts.kid.username), accounts.kid.lang);
-});
-
 type Snapshot = { actions: string[]; navigation: string[]; figures: string[] };
 
 /** What a person can press, and what amounts and dates they can read, on the screen as it is now. */
@@ -140,7 +149,7 @@ async function snapshotOf(page: Page, withNavigation: boolean): Promise<Snapshot
     const navigation = includeNavigation
       ? [...document.querySelectorAll('nav a[href]')]
           .filter(shown)
-          .map((element) => (element as HTMLAnchorElement).getAttribute('href') ?? '')
+          .map((element) => `${(element as HTMLAnchorElement).getAttribute('href') ?? ''} ${nameOf(element)}`)
           .sort()
       : [];
     const text = clean(main?.innerText ?? '');
@@ -155,36 +164,51 @@ async function snapshotOf(page: Page, withNavigation: boolean): Promise<Snapshot
   }, withNavigation);
 }
 
-/** The same screens at both sizes in one browser, one after the other, so the bank has not changed in between. */
-async function snapshotBothSizes(
-  page: Page,
-  routes: Route[],
-  who: Who,
-): Promise<Record<string, { phone: Snapshot; desktop: Snapshot }>> {
-  const result: Record<string, { phone: Snapshot; desktop: Snapshot }> = {};
-  await sweep(page, routes, who, async (route) => {
-    const key = `${route.role}: ${route.path}`;
-    const nav = !route.form;
-    await page.setViewportSize(PHONE);
-    await settle(page, route.path);
-    const phone = await snapshotOf(page, nav);
-    await page.setViewportSize(DESKTOP);
-    await settle(page, route.path);
-    const desktop = await snapshotOf(page, nav);
-    result[key] = { phone, desktop };
-  });
-  return result;
+type Both = Record<string, { phone: Snapshot; desktop: Snapshot }>;
+const snapshotCache = new Map<string, Promise<Both>>();
+
+/**
+ * The same screens at both sizes in one browser, one after the other, so the bank has not changed in between.
+ * Both comparison tests read the same sweep, so it runs once per project.
+ */
+function snapshotBothSizes(page: Page, routes: Route[], who: Who): Promise<Both> {
+  const project = test.info().project.name;
+  const cached = snapshotCache.get(project);
+  if (cached) return cached;
+  const sweepOnce = async (): Promise<Both> => {
+    const result: Both = {};
+    await sweep(
+      page,
+      routes,
+      who,
+      async (route) => {
+        const nav = !route.form;
+        await page.setViewportSize(PHONE);
+        await settle(page, route.path);
+        const phone = await snapshotOf(page, nav);
+        await page.setViewportSize(DESKTOP);
+        await settle(page, route.path);
+        const desktop = await snapshotOf(page, nav);
+        result[`${route.role}: ${route.path}`] = { phone, desktop };
+      },
+      { settleFirst: false },
+    );
+    mkdirSync(resultsDir, { recursive: true });
+    writeFileSync(resolve(resultsDir, `${project}.json`), JSON.stringify(result, null, 2));
+    return result;
+  };
+  const started = sweepOnce();
+  snapshotCache.set(project, started);
+  return started;
 }
 
 test('every screen offers the same actions at phone and desktop size', async ({
   page,
   accounts,
   parentApi,
-}, testInfo) => {
-  const routes = await allRoutes(parentApi, accounts.kid.username, accounts.kid.lang);
+}) => {
+  const routes = await routesFor(parentApi, accounts);
   const both = await snapshotBothSizes(page, routes, accounts);
-  mkdirSync(resultsDir, { recursive: true });
-  writeFileSync(resolve(resultsDir, `${testInfo.project.name}.json`), JSON.stringify(both, null, 2));
 
   const differences: string[] = [];
   for (const [key, { phone, desktop }] of Object.entries(both)) {
@@ -205,7 +229,7 @@ test('every screen offers the same actions at phone and desktop size', async ({
 });
 
 test('every screen shows the same data at phone and desktop size', async ({ page, accounts, parentApi }) => {
-  const routes = await allRoutes(parentApi, accounts.kid.username, accounts.kid.lang);
+  const routes = await routesFor(parentApi, accounts);
   const both = await snapshotBothSizes(page, routes, accounts);
   const differences: string[] = [];
   for (const [key, { phone, desktop }] of Object.entries(both)) {
@@ -224,21 +248,20 @@ test('every screen shows the same data at phone and desktop size', async ({ page
 
 test('no screen scrolls sideways at 360 px', async ({ page, accounts, parentApi, phone }) => {
   test.skip(!phone, 'a phone check');
-  const routes = await allRoutes(parentApi, accounts.kid.username, accounts.kid.lang);
+  const routes = await routesFor(parentApi, accounts);
   await page.setViewportSize(PHONE);
   const names: string[] = [];
   await sweep(page, routes, accounts, async (route) => {
     names.push(route.path);
     await expectNoSidewaysScroll(page);
   });
-  expect(names, 'the long mixed-direction plan name is on the sweep').toContainEqual(
-    expect.stringMatching(/^\/parent\/plans\/\d+$/),
-  );
+  const gift = await planNamed(parentApi, await kidIdOf(parentApi, accounts.kid.username), LONG_PLAN_NAME);
+  expect(names, 'the long mixed-direction plan name is on the sweep').toContain(`/parent/plans/${gift.id}`);
 });
 
 test('no screen scrolls sideways at tablet widths', async ({ page, accounts, parentApi, phone }) => {
   test.skip(phone, 'run once per language, on the desktop projects');
-  const routes = await allRoutes(parentApi, accounts.kid.username, accounts.kid.lang);
+  const routes = await routesFor(parentApi, accounts);
   for (const width of [720, 820, 1023]) {
     await page.setViewportSize({ width, height: 900 });
     await sweep(page, routes, accounts, async () => {
@@ -258,7 +281,7 @@ test('every control on every screen is at least 44 px at phone size', async ({
   phone,
 }) => {
   test.skip(!phone, 'a phone check');
-  const routes = await allRoutes(parentApi, accounts.kid.username, accounts.kid.lang);
+  const routes = await routesFor(parentApi, accounts);
   await page.setViewportSize(PHONE);
   await sweep(page, routes, accounts, async () => {
     await expectTouchTargets(page);
@@ -271,7 +294,7 @@ test('every screen sets the page direction for its language and has exactly one 
   parentApi,
 }) => {
   const lang = { parent: accounts.parent.lang, kid: accounts.kid.lang };
-  const routes = await allRoutes(parentApi, accounts.kid.username, accounts.kid.lang);
+  const routes = await routesFor(parentApi, accounts);
   await sweep(page, routes, accounts, async (route) => {
     const html = page.locator('html');
     const expected = languageOf(route, lang);
@@ -295,7 +318,7 @@ test('every screen can be reached and operated by keyboard alone', async ({
   phone,
 }) => {
   test.skip(phone, 'a desktop check: a keyboard is what a desktop has');
-  const routes = await allRoutes(parentApi, accounts.kid.username, accounts.kid.lang);
+  const routes = await routesFor(parentApi, accounts);
   await sweep(page, routes, accounts, async (route) => {
     const report = await page.evaluate(() => {
       const selector =
@@ -354,7 +377,7 @@ test('every screen can be reached and operated by keyboard alone', async ({
 });
 
 test('no screen makes a request to another origin', async ({ page, accounts, parentApi, baseURL }) => {
-  const routes = await allRoutes(parentApi, accounts.kid.username, accounts.kid.lang);
+  const routes = await routesFor(parentApi, accounts);
   const home = new URL(baseURL ?? '').origin;
   const foreign: string[] = [];
   let seen = 0;

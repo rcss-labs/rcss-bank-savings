@@ -79,6 +79,12 @@
   box-shadow: inset 0 0 0 3px var(--color-surface-raised);
 }
 
+.radio:disabled,
+.radio:disabled::before {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .description {
   padding: 0 var(--space-3) var(--space-3);
   padding-inline-start: calc(
@@ -91,4 +97,26 @@
   display: block;
   font-size: var(--text-sm);
   color: var(--color-muted);
+}
+
+/* Forced colours drop the author colours, so the checked state is drawn with the system's. */
+@media (forced-colors: active) {
+  .radio {
+    forced-color-adjust: none;
+  }
+
+  .radio::before {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+
+  .radio:checked::before {
+    border-color: Highlight;
+    background: Highlight;
+    box-shadow: inset 0 0 0 3px HighlightText;
+  }
+
+  .radio:disabled::before {
+    border-color: GrayText;
+  }
 }

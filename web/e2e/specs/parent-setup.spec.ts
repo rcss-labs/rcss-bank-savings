@@ -1,6 +1,7 @@
-import type { Page } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { changePasswordMessages } from '@/features/change-password/messages';
 import { kidHomeMessages } from '@/features/kid-home/messages';
+import { parentKidMessages } from '@/features/parent-kid/messages';
 import { openPlanMessages } from '@/features/parent-open-plan/messages';
 import { peopleMessages } from '@/features/parent-people/messages';
 import { parentPlanMessages } from '@/features/parent-plan/messages';
@@ -11,7 +12,15 @@ import { terms } from '@/lib/i18n/terms';
 import { expectNormalizedText, expectPageBasics, kidIdOf, signInQuietly } from '../helpers/app';
 import { shortDate } from '../helpers/checks';
 import { expect, test } from '../helpers/fixtures';
-import { createKid, TEMPORARY_PASSWORD, translator } from '../helpers/parent';
+import {
+  createKid,
+  createPlanTypeVia,
+  createSettledKid,
+  loginStatus,
+  SETTLED_PASSWORD,
+  TEMPORARY_PASSWORD,
+  translator,
+} from '../helpers/parent';
 
 test.beforeEach(async ({ page, accounts }) => {
   await signInQuietly(page, accounts.parent.username, accounts.parent.password);
@@ -168,50 +177,182 @@ test('opens a plan with one adjusted term and sees the adjusted and the inherite
   await expectPageBasics(page, lang, phone);
 });
 
-test("changes the kids' password policy and sees the new rule on a kid's change-password screen", async ({
+test("resets a kid's password, and the kid then has to choose a new one", async ({
   page,
   accounts,
   parentApi,
   phone,
 }) => {
   const lang = accounts.parent.lang;
-  const security = translator(securityMessages, lang);
-  const rules = translator(errors, lang);
-  const original = (await (await parentApi.get('/api/v1/security/password-policies')).json()) as {
-    role: string;
-    min_length: number;
-  }[];
-  const kidPolicy = original.find((policy) => policy.role === 'kid');
-  if (!kidPolicy) throw new Error('the bank has no kid password policy');
-  const newLength = kidPolicy.min_length + 1;
+  const project = test.info().project.name;
+  const kidScreen = translator(parentKidMessages, lang);
+  const username = `reset-${project}`;
+  const kidId = await createSettledKid(parentApi, username, `Reset ${project}`, lang);
+  const resetPassword = 'resettemp123';
+
+  await page.goto(`/parent/kids/${kidId}`);
+  await page.getByRole('button', { name: kidScreen('reset'), exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox', { name: kidScreen('reset_field'), exact: true }).fill(resetPassword);
+  await dialog.getByRole('button', { name: kidScreen('reset_submit'), exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expectPageBasics(page, lang, phone);
+
+  // The old password no longer works; the temporary one does, but only to choose a new password.
+  expect(await loginStatus(username, SETTLED_PASSWORD)).toBe(401);
+  await leaveAsParent(page);
+  await page.goto('/sign-in');
+  await page.locator('input[autocomplete="username"]').fill(username);
+  await page.locator('input[autocomplete="current-password"]').fill(resetPassword);
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/change-password$/);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/change-password$/);
+  const [newPassword, repeat] = await page.locator('input[autocomplete="new-password"]').all();
+  await page.locator('input[autocomplete="current-password"]').fill(resetPassword);
+  await newPassword?.fill('freshchoice42');
+  await repeat?.fill('freshchoice42');
+  await page.locator('form button[type="submit"]').click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("edits a plan type's description and rate and sees the change in the list", async ({
+  page,
+  accounts,
+  parentApi,
+  phone,
+}) => {
+  const lang = accounts.parent.lang;
+  const list = translator(planTypesMessages, lang);
+  const term = translator(terms, lang);
+  const typeName = `Edited type ${test.info().project.name}`;
+  const typeId = await createPlanTypeVia(parentApi, typeName);
+  const row = () => page.locator('main li, main tr').filter({ hasText: typeName }).first();
+
+  await page.goto('/parent/plan-types');
+  await expectNormalizedText(row(), '3.5%');
+  await page.getByRole('link', { name: list('edit_named', { name: typeName }), exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/parent/plan-types/${typeId}$`));
+  await page
+    .getByRole('textbox', { name: list('description_label'), exact: true })
+    .fill('Changed by the e2e run');
+  await page.getByRole('textbox', { name: term('label_base_rate_bp'), exact: true }).fill('4.5');
+  await expectPageBasics(page, lang, phone);
+  await page.getByRole('button', { name: list('save'), exact: true }).click();
+  await expect(page).toHaveURL(/\/parent\/plan-types$/);
+
+  await expectNormalizedText(row(), '4.5%');
+  await expect(row()).not.toContainText('3.5%');
+  const stored = (await (await parentApi.get(`/api/v1/plan-types/${typeId}`)).json()) as {
+    description: string;
+    base_rate_bp: number;
+  };
+  expect(stored).toMatchObject({ description: 'Changed by the e2e run', base_rate_bp: 450 });
+});
+
+test('deactivates a kid, who then cannot sign in, and reactivates the kid', async ({
+  page,
+  accounts,
+  parentApi,
+  phone,
+}) => {
+  const lang = accounts.parent.lang;
+  const project = test.info().project.name;
+  const people = translator(peopleMessages, lang);
+  const username = `inactive-${project}`;
+  await createSettledKid(parentApi, username, `Inactive ${project}`, lang);
+  const row = () =>
+    page
+      .getByRole('region', { name: people('kids'), exact: true })
+      .locator('li, tr')
+      .filter({ hasText: username })
+      .first();
+
+  await page.goto('/parent/people');
+  await row()
+    .getByRole('button', { name: people('deactivate'), exact: true })
+    .click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: people('deactivate'), exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row()).toContainText(people('status_deactivated'));
+  await expectPageBasics(page, lang, phone);
+  expect(await loginStatus(username, SETTLED_PASSWORD), 'a deactivated account is refused').toBe(401);
+
+  await row()
+    .getByRole('button', { name: people('reactivate'), exact: true })
+    .click();
+  await dialog.getByRole('button', { name: people('reactivate'), exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row()).toContainText(people('status_active'));
+  expect(await loginStatus(username, SETTLED_PASSWORD), 'a reactivated account can sign in').toBe(200);
+});
+
+type Policy = { role: string; min_length: number };
+
+/**
+ * Tightens one role's minimum length on the security screen, sees the rule on that role's own
+ * change-password screen, and always puts the policy back.
+ */
+async function tightenPolicyAndSeeRule(
+  page: Page,
+  parentApi: APIRequestContext,
+  role: 'parent' | 'kid',
+  account: { username: string; password: string; lang: 'he' | 'en' },
+  parentLang: 'he' | 'en',
+  phone: boolean,
+): Promise<void> {
+  const security = translator(securityMessages, parentLang);
+  const original = (await (await parentApi.get('/api/v1/security/password-policies')).json()) as Policy[];
+  const policy = original.find((candidate) => candidate.role === role);
+  if (!policy) throw new Error(`the bank has no ${role} password policy`);
+  const newLength = policy.min_length + 1;
 
   try {
     await page.goto('/parent/security');
-    const kids = page.getByRole('region', { name: security('kids'), exact: true });
-    const length = kids.getByRole('textbox', { name: security('min_length'), exact: true });
-    await length.fill(String(newLength));
-    await expect(kids.getByRole('list', { name: security('rules_title') })).toContainText(
-      rules('rule_min_length', { count: newLength }),
-    );
-    await kids.getByRole('button', { name: security('save'), exact: true }).click();
-    await expect(kids.getByText(security('saved'), { exact: true })).toBeVisible();
-    await expectPageBasics(page, lang, phone);
-
-    // The rule shows on a kid's own screen, in the kid's language.
-    await leaveAsParent(page);
-    await signInQuietly(page, accounts.kid.username, accounts.kid.password);
-    await page.goto('/change-password');
-    const kidRules = translator(errors, accounts.kid.lang);
-    await expect(
-      page.getByRole('listitem').filter({ hasText: kidRules('rule_min_length', { count: newLength }) }),
-    ).toBeVisible();
-    await expectPageBasics(page, accounts.kid.lang, phone);
-  } finally {
-    const restore = await parentApi.put('/api/v1/security/password-policies/kid', {
-      data: { ...kidPolicy, role: undefined },
+    const region = page.getByRole('region', {
+      name: security(role === 'kid' ? 'kids' : 'parents'),
+      exact: true,
     });
-    expect(restore.ok(), `restoring the kid policy answered ${restore.status()}`).toBe(true);
+    await region.getByRole('textbox', { name: security('min_length'), exact: true }).fill(String(newLength));
+    await expect(region.getByRole('list', { name: security('rules_title') })).toContainText(
+      translator(errors, parentLang)('rule_min_length', { count: newLength }),
+    );
+    await region.getByRole('button', { name: security('save'), exact: true }).click();
+    await expect(region.getByText(security('saved'), { exact: true })).toBeVisible();
+    await expectPageBasics(page, parentLang, phone);
+
+    // The rule shows on that role's own screen, in that person's language.
+    await leaveAsParent(page);
+    await signInQuietly(page, account.username, account.password);
+    await page.goto('/change-password');
+    const rule = translator(errors, account.lang)('rule_min_length', { count: newLength });
+    await expect(page.getByRole('listitem').filter({ hasText: rule })).toBeVisible();
+    await expectPageBasics(page, account.lang, phone);
+  } finally {
+    const restore = await parentApi.put(`/api/v1/security/password-policies/${role}`, {
+      data: { ...policy, role: undefined },
+    });
+    expect(restore.ok(), `restoring the ${role} policy answered ${restore.status()}`).toBe(true);
   }
-  const after = (await (await parentApi.get('/api/v1/security/password-policies')).json()) as typeof original;
-  expect(after.find((policy) => policy.role === 'kid')?.min_length).toBe(kidPolicy.min_length);
+  const after = (await (await parentApi.get('/api/v1/security/password-policies')).json()) as Policy[];
+  expect(after.find((candidate) => candidate.role === role)?.min_length).toBe(policy.min_length);
+}
+
+test("changes the kids' password policy and sees the new rule on a kid's change-password screen", async ({
+  page,
+  accounts,
+  parentApi,
+  phone,
+}) => {
+  await tightenPolicyAndSeeRule(page, parentApi, 'kid', accounts.kid, accounts.parent.lang, phone);
+});
+
+test("changes the parents' password policy and sees the new rule on a parent's change-password screen", async ({
+  page,
+  accounts,
+  parentApi,
+  phone,
+}) => {
+  await tightenPolicyAndSeeRule(page, parentApi, 'parent', accounts.parent, accounts.parent.lang, phone);
 });
