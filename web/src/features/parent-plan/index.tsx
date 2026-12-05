@@ -20,6 +20,7 @@ import {
   updatePlan,
 } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
+import { orderEntries } from '@/lib/entries/entryOrder';
 import { amountText, type Formatter, parseMoney, useFormat } from '@/lib/format';
 import {
   common,
@@ -55,7 +56,6 @@ import {
   UserText,
 } from '@/ui';
 import NotFound from '../not-found';
-import { orderEntries } from './entryOrder';
 import { parentPlanMessages } from './messages';
 import styles from './ParentPlan.module.css';
 

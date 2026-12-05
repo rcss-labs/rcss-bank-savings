@@ -15,6 +15,7 @@ import {
   Page,
   UserText,
 } from '@/ui';
+import NotFound from '../not-found';
 import styles from './MoneyFormLayout.module.css';
 import { moneyFormMessages } from './messages';
 import { PreviewPanel, type PreviewRow } from './PreviewPanel';
@@ -161,6 +162,7 @@ export function PlanLoader({
   if (loaded.status === 'ready' && loaded.data) {
     return <>{children(loaded.data.plan, loaded.data.summary, loaded.data.kidName)}</>;
   }
+  if (loaded.status === 'error' && loaded.error?.code === 'not_found') return <NotFound />;
   return (
     <Page title={title}>
       {loaded.status === 'error' && loaded.error ? (

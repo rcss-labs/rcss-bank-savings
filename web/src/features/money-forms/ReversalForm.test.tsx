@@ -195,7 +195,8 @@ describe('ReversalForm', () => {
 
   it('says so when the entry does not belong to the plan', async () => {
     renderForm({ entries: [] });
-    expect(await screen.findByText('This entry was not found in the plan.')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: "We can't find that" })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
   it('confirm records the reversal and returns to the plan', async () => {

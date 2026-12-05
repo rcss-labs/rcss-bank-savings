@@ -14,6 +14,7 @@ import {
   type Source,
 } from '@/lib/api';
 import { useLoad } from '@/lib/async';
+import { orderEntries } from '@/lib/entries/entryOrder';
 import { type Formatter, useFormat } from '@/lib/format';
 import {
   common,
@@ -43,7 +44,6 @@ import {
   UserText,
 } from '@/ui';
 import NotFound from '../not-found';
-import { orderEntries } from './entryOrder';
 import styles from './KidPlan.module.css';
 import { kidPlanMessages } from './messages';
 
