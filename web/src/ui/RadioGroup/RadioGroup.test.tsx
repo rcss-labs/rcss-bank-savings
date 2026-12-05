@@ -56,10 +56,8 @@ describe('RadioGroup', () => {
   });
 
   it('stacks options by default', () => {
-    const { container } = render(
-      <RadioGroup legend="Tax" options={options} value="waive" onChange={() => {}} />,
-    );
-    const optionList = container.querySelector('.options');
+    render(<RadioGroup legend="Tax" options={options} value="waive" onChange={() => {}} />);
+    const optionList = screen.getAllByRole('radio')[0]?.closest('.card')?.parentElement;
     expect(optionList).toHaveClass('options');
     expect(optionList).not.toHaveClass('row');
   });

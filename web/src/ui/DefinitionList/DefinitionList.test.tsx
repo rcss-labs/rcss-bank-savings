@@ -34,7 +34,7 @@ describe('DefinitionList', () => {
       const row = term.parentElement;
       expect(row?.tagName).toBe('DIV');
       expect(row?.className).toMatch(/row/);
-      expect(row?.querySelector('dd')).not.toBeNull();
+      expect(row?.querySelector('dd')).toBe(term.nextElementSibling);
       expect(row).toHaveTextContent(term.textContent ?? '');
     });
   });
