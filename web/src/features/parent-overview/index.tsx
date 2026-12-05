@@ -38,7 +38,7 @@ export default function ParentOverview() {
         </LinkButton>
       }
     >
-      {overview.status === 'loading' ? <LoadingState label={tCommon('loading')} /> : null}
+      {overview.status === 'loading' && !overview.data ? <LoadingState label={tCommon('loading')} /> : null}
       {overview.status === 'error' && overview.error ? (
         <ErrorState
           title={errorMessage(tErrors, overview.error)}
@@ -46,9 +46,7 @@ export default function ParentOverview() {
           retryLabel={tCommon('retry')}
         />
       ) : null}
-      {overview.status === 'ready' && overview.data ? (
-        <OverviewBody overview={overview.data} onChanged={overview.reload} />
-      ) : null}
+      {overview.data ? <OverviewBody overview={overview.data} onChanged={overview.reload} /> : null}
     </Page>
   );
 }

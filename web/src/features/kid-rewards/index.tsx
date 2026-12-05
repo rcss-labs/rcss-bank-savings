@@ -38,7 +38,7 @@ export default function KidRewardsScreen() {
         />
       ) : null}
       {rewards.data ? <RewardSections kidId={me.id} rewards={rewards.data} /> : null}
-      {rewards.data ? <Slot name="kid-rewards-requests" props={{}} /> : null}
+      <Slot name="kid-rewards-requests" props={{}} />
     </Page>
   );
 }

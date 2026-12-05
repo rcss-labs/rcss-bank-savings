@@ -517,7 +517,7 @@ export type DepositRequest = {
   age_days: number;
   decided_at: string | null;
   decided_by: number | null;
-  decline_reason: string | null;
+  decline_reason: string;
   ledger_entry_id: number | null;
   /** True when the request's deposit was reversed; the request stays deposited. */
   deposit_reversed: boolean;
@@ -547,5 +547,5 @@ export type Reminder = {
   urgency: ReminderUrgency | '';
   days_left: number;
   plan_id: number | null;
-  source: RequestSource | null;
+  source: RequestSource | '';
 };

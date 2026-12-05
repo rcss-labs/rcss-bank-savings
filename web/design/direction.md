@@ -177,7 +177,7 @@ This replaces the "Plan 3 slots" list above where they differ: the Home strip si
 
 Deposit requests and the monthly reminder, in the same calm bank. Slots: `kid-home-reminder` (above `kid-home-strip`), `kid-plan-requests` (above `kid-plan-extras`), `kid-rewards-requests` (the last section of the Rewards screen, shown whatever the other switches say), `parent-overview-requests` (above the kids list) and `parent-plan-requests` (above the entries). The ask form and the approve screen are money-form routes (`/plans/:planId/ask`, `/parent/requests/:requestId/approve`).
 
-- **The reminder card** is a `Card` in the rewards strip style. It never uses the error tone and never says "failed" or "late": nothing is taken away for not asking. In the last two days of the month (urgency `last`) and with seven days or fewer left (`soon`) the card takes the warning tone at most; before that it is neutral.
+- **The reminder card** is a `Card` in the rewards strip style. It never uses the error tone and never says "failed" or "late": nothing is taken away for not asking. The card takes the warning tone only in the last two days (`last`); it is neutral otherwise, `soon` included, and never the error tone.
 - **Waiting state:** once a request is pending the card says what is waiting and for how much, in the neutral tone, with no urgency colour.
 - **Pending requests** read as a sentence, an amount and a date, like a ledger line, with the status in words ("waiting for a parent", "deposited", "not approved", "cancelled", "expired"). A deposited request whose deposit was reversed says "reversed" next to it.
 - **Decline** is a dialog with an optional reason; the kid sees the reason on the declined request.

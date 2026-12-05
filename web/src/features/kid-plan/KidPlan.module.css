@@ -112,3 +112,7 @@
   margin-block-start: var(--space-3);
   font-size: var(--text-sm);
 }
+
+.wide:empty {
+  display: none;
+}

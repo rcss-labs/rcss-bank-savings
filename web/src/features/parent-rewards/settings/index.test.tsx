@@ -103,10 +103,7 @@ describe('parent rewards settings', () => {
   it('shows eight switches, deposit requests last', async () => {
     setup();
     const bank = await region('Whole bank');
-    const names = within(bank)
-      .getAllByRole('switch')
-      .map((toggle) => toggle.getAttribute('aria-labelledby'));
-    expect(names).toHaveLength(8);
+    expect(within(bank).getAllByRole('switch')).toHaveLength(8);
     const last = within(bank).getAllByRole('switch')[7] as HTMLElement;
     expect(last).toHaveAccessibleName('Deposit requests and reminders');
     expect(within(bank).getByText(/kids cannot ask/)).toBeInTheDocument();
