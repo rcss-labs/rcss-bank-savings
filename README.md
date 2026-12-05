@@ -50,6 +50,31 @@ Make targets (run from the repository root): `make web-install` (`npm ci`), `mak
 
 - Money POSTs (`POST /plans`, deposits, withdrawals, payouts, rollovers, `POST /entries/{id}/reversal`) accept an optional `Idempotency-Key` header, 8 to 64 characters of `A-Z a-z 0-9 _ -`. Retrying the same request with the same key returns the first answer (with `Idempotency-Replayed: true`) and records nothing twice. The same key on a different request is 409 `idempotency_key_reused`; a retry while the first is still running is 409 `request_in_progress`. Keys are per user, kept for 24 hours, ignored on dry runs, and freed when the request fails.
 
+## Rewards
+
+### What the engine does and when
+
+- **Streaks, challenges, achievements, bonuses.** A streak rule pays a bonus when a kid's net deposits reach an amount in each of N calendar months in a row (optionally repeating). A challenge is a dated goal with a bonus; an achievement is a badge with an optional bonus. Everything a kid earns becomes an *award*; its bonus is a `bonus` ledger entry in one of the kid's plans, so it earns interest from its date like any deposit.
+- **When it runs.** Streaks are settled when a month closes: the nightly interest job closes a kid's finished months, writes the monthly recap, and settles streak awards for them. Challenges and achievements are re-checked after every ledger change (a deposit, a withdrawal, a reversal), so a challenge completes on the deposit that reaches its target, on that day. Running the job again changes nothing.
+- **Nothing is paid until a limit is set.** The default monthly bonus limit is 0. Until a parent sets a limit (bank-wide default or per kid in `Rewards > Settings`, `PUT /api/v1/rewards/settings` and `PUT /api/v1/rewards/settings/kids/{id}`), every automatic bonus waits for a decision. Automatic payments never take a kid past their limit in one calendar month; manual payments by a parent are not capped by it.
+- **Starter rules are ordinary rows.** A fresh database holds two streak rules and seven achievements (in Hebrew, all kids, none paying until a limit is set). Edit or delete them like anything a parent made; deleting is a soft delete, so what a kid already earned stays on record.
+- **Earned rewards are never taken away.** A month below the amount resets the running streak but removes nothing; reversing a bonus entry reverses the money, not the award.
+
+### Approving, declining and placing awards
+
+- A waiting award (reason `monthly_limit`, or `no_plan` when the kid has no plan that can take it) shows on the parent overview and in `GET /api/v1/rewards/awards?status=waiting`.
+- **Approve:** `POST /api/v1/rewards/awards/{id}/approve` pays it past the limit into the award's own plan. To place it elsewhere, send `{"plan_id": <id>}`: the plan must be that kid's own, active and not matured. **Decline:** `POST /api/v1/rewards/awards/{id}/decline` closes it without paying; the reward itself stays earned.
+- **Pay by hand:** `POST /api/v1/plans/{id}/bonuses` with `{"amount_agorot", "note"}` records a bonus directly; `?dry_run=true` shows the effect without saving.
+- **Decide by hand:** a `parent_decides` challenge is completed per kid with `POST /api/v1/rewards/challenges/{id}/completions`; a `parent_awarded` achievement is granted with `POST /api/v1/rewards/achievements/{id}/grants`. Both honour the same gates as the engine (below).
+
+### Behaviour worth knowing when something looks odd
+
+- **Inactive kids.** An inactive kid has streaks off: their months still close and their runs reset, but no streak, challenge or achievement awards are made and no recap is written. Reactivating a kid does not pay a backlog. Their rewards view reports streaks, challenges and achievements as off. Inactive kids stay on the liability's bonus section only while they still have paid or waiting bonuses.
+- **Gates on parent actions.** Granting an achievement or completing a challenge by hand obeys the engine's gates: with the feature switched off it answers 409 `feature_disabled`; with the definition inactive or the kid inactive it answers 409 `conflict`. Switch the feature on (or reactivate) first.
+- **Earned rewards stay visible.** A kid keeps seeing what they earned after a parent deactivates or deletes the rule, challenge or achievement it came from. Only unearned items disappear (and a hidden achievement is shown only to a kid who has earned it).
+- **Ended `parent_decides` challenges.** A challenge nobody decided before its end date stops counting as a "possible" bonus in the liability forecast (otherwise it would inflate the figure for ever), but a parent can still complete it late and the award is paid as usual.
+- **Per-kid lock.** Every operation that can pay or settle for a kid (an approval, a manual bonus, the nightly job, a deposit's reward check) takes a PostgreSQL advisory lock on that kid (`pg_advisory_xact_lock(7301, kid_id)`) after the plan row. Two requests for the same kid therefore queue instead of paying twice; if one hangs, look for a long-running transaction on that kid (`pg_locks` with `classid = 7301`).
+
 ## Environment variables
 
 `POSTGRES_*`, `COOKIE_SECURE`, `WEB_PORT` and `BACKUP_KEEP_DAYS` are set in `.env` (see `.env.example`) and passed on by `compose.yaml`. `LISTEN_ADDR` and `TIMEZONE` are read by the api only; compose does not set them, so the defaults apply unless you add them to the `api` service.
