@@ -1,6 +1,41 @@
 import type { SlotProps } from '@/app/slots';
+import { getEarnings, getForecast } from '@/lib/api';
+import { useLoad } from '@/lib/async';
+import { EarningsCard } from './EarningsCard';
+import { ForecastCard } from './ForecastCard';
+import styles from './PlanExtras.module.css';
+import { Simulator } from './Simulator';
 
-/** Forecast and simulator on the kid's plan; a later task replaces this stub. */
-export default function KidPlanExtras(_props: SlotProps['kid-plan-extras']) {
-  return null;
+/**
+ * The kid's plan extras: what the plan earned by itself, the goal forecast and the what-if simulator.
+ * Each card loads on its own and a switched-off feature hides only its own card.
+ */
+export default function KidPlanExtras({ plan, summary }: SlotProps['kid-plan-extras']) {
+  const active = plan.status === 'active';
+  const forecastApplies = active && plan.is_goal && plan.goal_amount_agorot !== null;
+
+  const earnings = useLoad((signal) => getEarnings(plan.kid_id, signal), [plan.kid_id]);
+  const forecast = useLoad(
+    async (signal) => (forecastApplies ? getForecast(plan.id, signal) : null),
+    [plan.id, forecastApplies],
+  );
+
+  // The simulator starts from the forecast's average, so it waits for the forecast to settle.
+  const simulatorReady = active && forecast.status !== 'loading';
+
+  return (
+    <div className={styles.extras}>
+      <div className={styles.pair}>
+        <EarningsCard plan={plan} state={earnings} />
+        <ForecastCard plan={plan} state={forecast} />
+      </div>
+      {simulatorReady ? (
+        <Simulator
+          plan={plan}
+          summary={summary}
+          averageAgorot={forecast.data?.average_monthly_deposit ?? 0}
+        />
+      ) : null}
+    </div>
+  );
 }
