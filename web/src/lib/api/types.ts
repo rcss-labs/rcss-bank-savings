@@ -290,6 +290,8 @@ export type Achievement = {
 
 export type AwardStatus = 'no_bonus' | 'due' | 'waiting' | 'paid' | 'declined';
 export type WaitingReason = 'monthly_limit' | 'no_plan';
+/** What a kid sees of an award's bonus (the server folds due into waiting). */
+export type KidBonusStatus = 'paid' | 'waiting' | 'declined' | 'none';
 export type AwardSourceKind = 'streak' | 'challenge' | 'achievement' | 'manual';
 
 export type Award = {
@@ -315,8 +317,8 @@ export type Award = {
 };
 
 export type ManualBonusResult = {
-  entry: Entry | null; // null on a dry run
-  award: Award | null; // null on a dry run
+  entry: Entry; // ids are 0 on a dry run
+  award: Award; // ids are 0 on a dry run
   balance_after_agorot: number;
 };
 
@@ -368,7 +370,7 @@ export type KidAward = {
   source_kind: AwardSourceKind;
   earned_on: string;
   bonus_agorot: number;
-  bonus_status: AwardStatus;
+  bonus_status: KidBonusStatus;
   bonus_reversed: boolean;
 };
 export type KidRewards = {
@@ -462,6 +464,6 @@ export type AwardWaiting = {
   award_id: number;
   title: string;
   bonus_agorot: number;
-  reason: WaitingReason;
+  reason: WaitingReason | '';
   suggested_plan_id: number | null;
 };

@@ -66,7 +66,7 @@ describe.each(roles)('Shell for a $role', ({ role, me, start, other, api }) => {
         const names = await visibleNavigation(user, lang, viewport);
         const rewards = translate(app, lang, 'nav_rewards');
         expect(names).toContain(rewards);
-        expect(names.indexOf(rewards)).toBe(labelsFor(role, lang).indexOf(rewards));
+        expect(names.indexOf(rewards)).toBe(role === 'kid' ? 1 : 5);
       });
 
       it('marks the current item', async () => {

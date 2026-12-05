@@ -194,13 +194,19 @@ export const markChallengeCompleted = (challengeId: number, kidId: number) =>
 // Achievements
 export const listAchievements = (signal?: AbortSignal) =>
   request<Achievement[]>('GET', '/rewards/achievements', signalOption(signal));
-export const createAchievement = (input: AchievementInput) =>
-  request<Achievement>('POST', '/rewards/achievements', { body: input });
+export const createAchievement = (input: AchievementInput, idempotencyKey?: string) =>
+  request<Achievement>('POST', '/rewards/achievements', {
+    body: input,
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+  });
 export const updateAchievement = (id: number, input: AchievementUpdate) =>
   request<Achievement>('PATCH', `/rewards/achievements/${id}`, { body: input });
 export const deleteAchievement = (id: number) => request<undefined>('DELETE', `/rewards/achievements/${id}`);
-export const grantAchievement = (achievementId: number, kidId: number) =>
-  request<Award>('POST', `/rewards/achievements/${achievementId}/grants`, { body: { kid_id: kidId } });
+export const grantAchievement = (achievementId: number, kidId: number, idempotencyKey?: string) =>
+  request<Award>('POST', `/rewards/achievements/${achievementId}/grants`, {
+    body: { kid_id: kidId },
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+  });
 export const listIcons = (signal?: AbortSignal) =>
   request<IconId[]>('GET', '/rewards/icons', signalOption(signal));
 

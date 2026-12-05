@@ -388,6 +388,18 @@ describe('endpoints', () => {
     expect(mock.calls[0]).toMatchObject({ method, path, query, body });
   });
 
+  it('createAchievement and grantAchievement send the key only when given', async () => {
+    const mock = mockApi({
+      'POST /api/v1/rewards/achievements': { body: {} },
+      'POST /api/v1/rewards/achievements/7/grants': { body: {} },
+    });
+    await api.createAchievement(achievement, key);
+    await api.createAchievement(achievement);
+    await api.grantAchievement(7, 3, key);
+    await api.grantAchievement(7, 3);
+    expect(mock.calls.map((c) => c.headers['idempotency-key'])).toEqual([key, undefined, key, undefined]);
+  });
+
   it('getSimulation sends both numbers as query values', async () => {
     const mock = mockApi({ 'GET /api/v1/plans/9/simulation': { body: {} } });
     await api.getSimulation(9, 0, 6);
