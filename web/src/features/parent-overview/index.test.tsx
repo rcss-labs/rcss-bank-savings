@@ -89,6 +89,14 @@ describe('parent overview', () => {
     expect(within(await kidRow('Amit')).queryByText('Minimum met')).not.toBeInTheDocument();
   });
 
+  it('shows one icon in a status tag', async () => {
+    renderOverview(overview);
+    const tag = within(await kidRow('Amit'))
+      .getByText('Below the minimum')
+      .closest('span');
+    expect(tag?.querySelectorAll('svg')).toHaveLength(1);
+  });
+
   it('says the minimum is met', async () => {
     renderOverview(overview);
     expect(within(await kidRow('Noa')).getByText('Minimum met')).toBeInTheDocument();

@@ -1,7 +1,7 @@
 import type { Recap } from '@/lib/api';
 import { formatMonthName, useFormat } from '@/lib/format';
 import { common, useLanguage, useT } from '@/lib/i18n';
-import { CheckIcon, Money, ProgressBar, Tag, UserText } from '@/ui';
+import { Money, ProgressBar, Tag, UserText } from '@/ui';
 import { RewardIcon } from './icons';
 import styles from './RecapView.module.css';
 import { recapMessages } from './recapMessages';
@@ -74,10 +74,7 @@ export function RecapView({ recap }: { recap: Recap }) {
                       t('recap_streak_reset', { month: monthName, months: streak.months })
                     ) : streak.completed ? (
                       <>
-                        <Tag tone="positive">
-                          <CheckIcon />
-                          {t('recap_streak_done')}
-                        </Tag>{' '}
+                        <Tag tone="positive">{t('recap_streak_done')}</Tag>{' '}
                         {t('recap_streak_done_line', { months: streak.months })}
                       </>
                     ) : (
@@ -107,10 +104,7 @@ export function RecapView({ recap }: { recap: Recap }) {
                     <UserText>{item.name}</UserText>
                   </strong>
                   <div>
-                    <Tag tone="positive">
-                      <CheckIcon />
-                      {t(tag)}
-                    </Tag>
+                    <Tag tone="positive">{t(tag)}</Tag>
                     {item.bonus_agorot > 0 ? (
                       <>
                         {' '}
@@ -135,10 +129,7 @@ export function RecapView({ recap }: { recap: Recap }) {
                 </strong>
                 {goal.reached ? (
                   <div>
-                    <Tag tone="positive">
-                      <CheckIcon />
-                      {t('recap_goal_reached')}
-                    </Tag>
+                    <Tag tone="positive">{t('recap_goal_reached')}</Tag>
                   </div>
                 ) : (
                   <>

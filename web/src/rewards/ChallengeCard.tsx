@@ -1,7 +1,7 @@
 import type { ChallengeView } from '@/lib/api/types';
 import { useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { Card, CheckIcon, Money, ProgressBar, Tag, UserText } from '@/ui';
+import { Card, Money, ProgressBar, Tag, UserText } from '@/ui';
 import styles from './ChallengeCard.module.css';
 import { rewardMessages } from './messages';
 
@@ -96,7 +96,6 @@ function FinishedCard({ challenge }: { challenge: FinishedChallenge }) {
         </span>
       </div>
       <Tag tone={completed ? 'positive' : 'neutral'}>
-        {completed && <CheckIcon />}
         {completed ? t('challenge_completed') : t('challenge_not_completed')}
       </Tag>
     </Card>

@@ -5,7 +5,6 @@ import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import {
-  CheckIcon,
   type Column,
   DataList,
   EmptyState,
@@ -16,7 +15,6 @@ import {
   Page,
   Tag,
   UserText,
-  WarningIcon,
 } from '@/ui';
 import { overviewMessages } from './messages';
 import styles from './parent-overview.module.css';
@@ -110,15 +108,9 @@ function OverviewBody({ overview, onChanged }: { overview: Overview; onChanged: 
       header: t('col_status'),
       cell: (kid) =>
         kid.shortfall ? (
-          <Tag tone="warning">
-            <WarningIcon />
-            {t('status_below')}
-          </Tag>
+          <Tag tone="warning">{t('status_below')}</Tag>
         ) : (
-          <Tag tone="positive">
-            <CheckIcon />
-            {t('status_met')}
-          </Tag>
+          <Tag tone="positive">{t('status_met')}</Tag>
         ),
     },
     {

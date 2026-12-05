@@ -18,7 +18,6 @@ import {
   Page,
   Tag,
   UserText,
-  WarningIcon,
 } from '@/ui';
 import { liabilityMessages } from './messages';
 import styles from './parent-liability.module.css';
@@ -112,13 +111,7 @@ function LiabilityContent({ liability }: { liability: Liability }) {
     {
       key: 'note',
       header: t('note'),
-      cell: (plan) =>
-        plan.no_monthly_cap ? (
-          <Tag tone="warning">
-            <WarningIcon />
-            {t('no_monthly_cap')}
-          </Tag>
-        ) : null,
+      cell: (plan) => (plan.no_monthly_cap ? <Tag tone="warning">{t('no_monthly_cap')}</Tag> : null),
     },
   ];
 
