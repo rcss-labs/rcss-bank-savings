@@ -1,14 +1,86 @@
 .checkbox {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1);
   min-block-size: var(--target-min);
   cursor: pointer;
 }
 
+/*
+ * The input itself is the 44px touch target; the visible box is drawn inside it. A native 20px checkbox
+ * would be a 20px control even though its label row is large enough to tap.
+ */
 .box {
   flex: none;
+  appearance: none;
+  display: grid;
+  place-items: center;
+  inline-size: var(--target-min);
+  block-size: var(--target-min);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.box::before {
+  content: "";
+  grid-area: 1 / 1;
+  box-sizing: border-box;
   inline-size: 1.25rem;
   block-size: 1.25rem;
-  accent-color: var(--color-accent);
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+}
+
+.box:checked::before {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+/* The tick: a clipped square, the same in both directions. */
+.box:checked::after {
+  content: "";
+  grid-area: 1 / 1;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  background: var(--color-on-accent);
+  clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+}
+
+.box:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(var(--focus-offset) * -1);
+  border-radius: var(--radius-sm);
+}
+
+.box:disabled,
+.box:disabled::before {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Forced colours drop the author colours, so the checked state is drawn with the system's. */
+@media (forced-colors: active) {
+  .box {
+    forced-color-adjust: none;
+  }
+
+  .box::before {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+
+  .box:checked::before {
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .box:checked::after {
+    background: HighlightText;
+  }
+
+  .box:disabled::before {
+    border-color: GrayText;
+  }
 }

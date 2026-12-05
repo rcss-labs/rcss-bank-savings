@@ -10,6 +10,9 @@
 
 .body {
   color: var(--color-text);
+  /* A flex child: without these a long unbroken name (a plan name in a message) widens the whole page. */
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .title {
