@@ -37,6 +37,8 @@ const bankSettings = {
   simulator: true,
   earnings: true,
   recap: true,
+  requests: true,
+  reminder_start_day: 15,
   default_monthly_bonus_limit_agorot: 5000,
   forecast_window_months: 3,
   forecast_extra_agorot: 5000,
@@ -49,6 +51,7 @@ const kidSettings = {
   simulator: true,
   earnings: true,
   recap: true,
+  requests: true,
   monthly_bonus_limit_agorot: 2000,
 };
 const streakRule = {
@@ -378,6 +381,68 @@ const cases: Case[] = [
     undefined,
   ],
   ['getEarnings', () => api.getEarnings(3), 'GET', '/api/v1/kids/3/earnings', '', undefined],
+  [
+    'createDepositRequest',
+    () =>
+      api.createDepositRequest(
+        { plan_id: 9, amount_agorot: 2000, source: 'pocket_money', note: 'for the bike' },
+        key,
+      ),
+    'POST',
+    '/api/v1/deposit-requests',
+    '',
+    { plan_id: 9, amount_agorot: 2000, source: 'pocket_money', note: 'for the bike' },
+  ],
+  [
+    'cancelDepositRequest',
+    () => api.cancelDepositRequest(5),
+    'POST',
+    '/api/v1/deposit-requests/5/cancel',
+    '',
+    {},
+  ],
+  [
+    'listKidDepositRequests',
+    () => api.listKidDepositRequests(3),
+    'GET',
+    '/api/v1/kids/3/deposit-requests',
+    '',
+    undefined,
+  ],
+  [
+    'listKidDepositRequests(filter)',
+    () => api.listKidDepositRequests(3, { status: 'pending', planId: 9 }),
+    'GET',
+    '/api/v1/kids/3/deposit-requests',
+    'status=pending&plan_id=9',
+    undefined,
+  ],
+  ['listDepositRequests', () => api.listDepositRequests(), 'GET', '/api/v1/deposit-requests', '', undefined],
+  [
+    'listDepositRequests(filter)',
+    () => api.listDepositRequests({ status: 'pending', kidId: 3, planId: 9 }),
+    'GET',
+    '/api/v1/deposit-requests',
+    'status=pending&kid_id=3&plan_id=9',
+    undefined,
+  ],
+  [
+    'declineDepositRequest',
+    () => api.declineDepositRequest(5, 'wrong amount'),
+    'POST',
+    '/api/v1/deposit-requests/5/decline',
+    '',
+    { reason: 'wrong amount' },
+  ],
+  [
+    'getRequestOptions',
+    () => api.getRequestOptions(9),
+    'GET',
+    '/api/v1/plans/9/deposit-request-options',
+    '',
+    undefined,
+  ],
+  ['getReminder', () => api.getReminder(3), 'GET', '/api/v1/kids/3/reminder', '', undefined],
 ];
 
 describe('endpoints', () => {
@@ -412,6 +477,21 @@ describe('endpoints', () => {
     await api.recordBonus(9, { amount_agorot: 1, note: '' }, { dryRun: true });
     expect(mock.calls.map((c) => c.headers['idempotency-key'])).toEqual([key, undefined]);
     expect(mock.calls.map((c) => c.query)).toEqual(['', 'dry_run=true']);
+  });
+
+  it('approveDepositRequest sends a dry run without a key, and the key otherwise, never an amount', async () => {
+    const mock = mockApi({ 'POST /api/v1/deposit-requests/5/approve': { body: {} } });
+    await api.approveDepositRequest(5, { dryRun: true });
+    await api.approveDepositRequest(5, { idempotencyKey: key });
+    expect(mock.calls.map((c) => c.headers['idempotency-key'])).toEqual([undefined, key]);
+    expect(mock.calls.map((c) => c.query)).toEqual(['dry_run=true', '']);
+    expect(mock.calls.map((c) => c.body)).toEqual([{}, {}]);
+  });
+
+  it('createDepositRequest sends the key', async () => {
+    const mock = mockApi({ 'POST /api/v1/deposit-requests': { body: {} } });
+    await api.createDepositRequest({ plan_id: 9, amount_agorot: 1, source: 'external', note: '' }, key);
+    expect(mock.calls[0]?.headers['idempotency-key']).toBe(key);
   });
 
   it('real money calls carry the idempotency key, openPlan too', async () => {

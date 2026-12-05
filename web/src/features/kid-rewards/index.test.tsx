@@ -16,6 +16,7 @@ const allOn = {
   simulator: true,
   earnings: true,
   recap: true,
+  requests: true,
 };
 
 const rewards: KidRewards = {

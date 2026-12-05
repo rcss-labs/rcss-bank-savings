@@ -53,6 +53,10 @@ export const achievementsMessages = defineMessages({
     kind_challenges_completed_note: 'מספר אתגרים שהושלמו.',
     kind_parent_awarded: 'הורה מעניק',
     kind_parent_awarded_note: 'לא נמדד דבר. הורה מעניק את ההישג לילד.',
+    kind_requests_deposited: 'בקשות הפקדה שאושרו',
+    kind_requests_deposited_note: 'מספר בקשות ההפקדה של הילד שאושרו.',
+    kind_requests_on_time: 'בקשה בזמן',
+    kind_requests_on_time_note: 'הילד ביקש עד יום מסוים בחודש, בכמה חודשים שונים.',
     kind_no_field: 'לסוג הזה אין שדה נוסף. לסוגים האחרים מופיע כאן השדה האחד שלהם.',
     amount_label: 'סכום הריבית (₪)',
     amount_error: 'הסכום צריך להיות גדול מ־0.',
@@ -94,6 +98,11 @@ export const achievementsMessages = defineMessages({
       other: 'כלל רצף הושלם {count} פעמים',
     },
     cond_challenges_completed: { one: 'אתגר אחד שהושלם', other: '{count} אתגרים שהושלמו' },
+    cond_requests_deposited: { one: 'בקשת הפקדה אחת אושרה', other: '{count} בקשות הפקדה אושרו' },
+    cond_requests_on_time: {
+      one: 'ביקש עד ה-{day} בחודש אחד',
+      other: 'ביקש עד ה-{day} ב-{count} חודשים שונים',
+    },
     cond_parent_awarded: 'הורה מעניק',
 
     icon_sprout: 'נבט',
@@ -181,6 +190,10 @@ export const achievementsMessages = defineMessages({
     kind_challenges_completed_note: 'A number of challenges completed.',
     kind_parent_awarded: 'Awarded by a parent',
     kind_parent_awarded_note: 'Nothing is measured. A parent awards it to a kid.',
+    kind_requests_deposited: 'Deposit requests approved',
+    kind_requests_deposited_note: "How many of the kid's deposit requests were approved.",
+    kind_requests_on_time: 'Asked on time',
+    kind_requests_on_time_note: 'The kid asked by a set day of the month, in several different months.',
     kind_no_field: 'This kind takes no further field. The other kinds show their one field here.',
     amount_label: 'Amount of interest (₪)',
     amount_error: 'The amount must be more than 0.',
@@ -222,6 +235,14 @@ export const achievementsMessages = defineMessages({
       other: 'A streak rule completed {count} times',
     },
     cond_challenges_completed: { one: '{count} challenge completed', other: '{count} challenges completed' },
+    cond_requests_deposited: {
+      one: '{count} deposit request approved',
+      other: '{count} deposit requests approved',
+    },
+    cond_requests_on_time: {
+      one: 'Asked by the {day}th in {count} month',
+      other: 'Asked by the {day}th in {count} different months',
+    },
     cond_parent_awarded: 'Awarded by a parent',
 
     icon_sprout: 'Sprout',

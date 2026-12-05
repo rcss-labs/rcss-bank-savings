@@ -18,6 +18,8 @@ export const KIND_FIELDS: Record<
   goal_reached: { amount: false, source: false, plan: 'required' },
   balance_at_least: { amount: true, source: false, plan: 'optional' },
   parent_decides: { amount: false, source: false, plan: 'none' },
+  // Compile-keeping only: task B7 adds the kind to the editor.
+  requests_every_month: { amount: false, source: false, plan: 'none' },
 };
 
 const ISRAEL_DATE = new Intl.DateTimeFormat('en-CA', {

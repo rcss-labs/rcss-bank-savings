@@ -4,6 +4,7 @@ import BonusForm from '@/features/bonus-form';
 import ChangePassword from '@/features/change-password';
 import KidHome from '@/features/kid-home';
 import KidPlan from '@/features/kid-plan';
+import { AskForm } from '@/features/kid-requests';
 import KidRewards from '@/features/kid-rewards';
 import { DepositForm, PayoutForm, ReversalForm, RolloverForm, WithdrawalForm } from '@/features/money-forms';
 import ParentKid from '@/features/parent-kid';
@@ -13,6 +14,7 @@ import ParentOverview from '@/features/parent-overview';
 import ParentPeople from '@/features/parent-people';
 import ParentPlan from '@/features/parent-plan';
 import { PlanTypeEdit, PlanTypesList } from '@/features/parent-plan-types';
+import { ApproveRequest } from '@/features/parent-requests';
 import ParentRewards from '@/features/parent-rewards';
 import ParentSecurity from '@/features/parent-security';
 import SignIn from '@/features/sign-in';
@@ -33,6 +35,7 @@ export const routes: AppRoute[] = [
   { name: 'account', path: '/account', access: 'any', component: Account },
   { name: 'kid-home', path: '/', access: 'kid', component: KidHome },
   { name: 'kid-plan', path: '/plans/:planId', access: 'kid', component: KidPlan },
+  { name: 'kid-ask', path: '/plans/:planId/ask', access: 'kid', component: AskForm, formPage: true },
   { name: 'kid-rewards', path: '/rewards', access: 'kid', component: KidRewards },
   { name: 'parent-overview', path: '/parent', access: 'parent', component: ParentOverview },
   { name: 'parent-kid', path: '/parent/kids/:kidId', access: 'parent', component: ParentKid },
@@ -85,6 +88,13 @@ export const routes: AppRoute[] = [
   { name: 'parent-people', path: '/parent/people', access: 'parent', component: ParentPeople },
   { name: 'parent-security', path: '/parent/security', access: 'parent', component: ParentSecurity },
   { name: 'parent-rewards', path: '/parent/rewards', access: 'parent', component: ParentRewards },
+  {
+    name: 'parent-request-approve',
+    path: '/parent/requests/:requestId/approve',
+    access: 'parent',
+    component: ApproveRequest,
+    formPage: true,
+  },
   {
     name: 'parent-bonus',
     path: '/parent/plans/:planId/bonus',

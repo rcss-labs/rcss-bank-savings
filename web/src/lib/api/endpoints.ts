@@ -5,6 +5,8 @@ import type {
   AwardStatus,
   BankRewardSettings,
   Challenge,
+  DepositRequest,
+  DepositRequestStatus,
   DepositResult,
   Earnings,
   Entry,
@@ -23,6 +25,9 @@ import type {
   PlanType,
   Policy,
   Recap,
+  Reminder,
+  RequestOptions,
+  RequestSource,
   RewardSettings,
   Role,
   Series,
@@ -156,9 +161,16 @@ export type StreakRuleInput = Omit<StreakRule, 'id' | 'counts_from' | 'below_min
   active?: boolean;
 };
 export type StreakRuleUpdate = Partial<StreakRuleInput>;
-export type ChallengeInput = Omit<Challenge, 'id' | 'active'> & { active?: boolean };
+/** `day_of_month` may be left out; the server then stores null (every kind but requests_every_month). */
+export type ChallengeInput = Omit<Challenge, 'id' | 'active' | 'day_of_month'> & {
+  active?: boolean;
+  day_of_month?: number | null;
+};
 export type ChallengeUpdate = Partial<ChallengeInput>;
-export type AchievementInput = Omit<Achievement, 'id' | 'active'> & { active?: boolean };
+export type AchievementInput = Omit<Achievement, 'id' | 'active' | 'day_of_month'> & {
+  active?: boolean;
+  day_of_month?: number | null;
+};
 export type AchievementUpdate = Partial<AchievementInput>;
 export type AwardFilter = { status?: AwardStatus; kidId?: number };
 export type BonusInput = { amount_agorot: number; note: string };
@@ -247,6 +259,40 @@ export const getSimulation = (
   });
 export const getEarnings = (kidId: number, signal?: AbortSignal) =>
   request<Earnings>('GET', `/kids/${kidId}/earnings`, signalOption(signal));
+
+export type CreateDepositRequestInput = {
+  plan_id: number;
+  amount_agorot: number;
+  source: RequestSource;
+  note: string;
+};
+export type KidRequestFilter = { status?: DepositRequestStatus; planId?: number };
+export type RequestFilter = KidRequestFilter & { kidId?: number };
+
+// Deposit requests and reminders
+export const createDepositRequest = (input: CreateDepositRequestInput, idempotencyKey: string) =>
+  request<DepositRequest>('POST', '/deposit-requests', { body: input, idempotencyKey });
+export const cancelDepositRequest = (id: number) =>
+  request<DepositRequest>('POST', `/deposit-requests/${id}/cancel`);
+export const listKidDepositRequests = (kidId: number, filter: KidRequestFilter = {}, signal?: AbortSignal) =>
+  request<DepositRequest[]>('GET', `/kids/${kidId}/deposit-requests`, {
+    query: { status: filter.status, plan_id: filter.planId },
+    ...signalOption(signal),
+  });
+export const listDepositRequests = (filter: RequestFilter = {}, signal?: AbortSignal) =>
+  request<DepositRequest[]>('GET', '/deposit-requests', {
+    query: { status: filter.status, kid_id: filter.kidId, plan_id: filter.planId },
+    ...signalOption(signal),
+  });
+/** Approval is exactly as asked: the amount, plan and source come from the request, never from the body. */
+export const approveDepositRequest = (id: number, mode: MoneyMode) =>
+  request<DepositResult>('POST', `/deposit-requests/${id}/approve`, moneyOptions(mode, undefined));
+export const declineDepositRequest = (id: number, reason: string) =>
+  request<DepositRequest>('POST', `/deposit-requests/${id}/decline`, { body: { reason } });
+export const getRequestOptions = (planId: number, signal?: AbortSignal) =>
+  request<RequestOptions>('GET', `/plans/${planId}/deposit-request-options`, signalOption(signal));
+export const getReminder = (kidId: number, signal?: AbortSignal) =>
+  request<Reminder>('GET', `/kids/${kidId}/reminder`, signalOption(signal));
 
 function signalOption(signal: AbortSignal | undefined): Signal {
   return signal ? { signal } : {};

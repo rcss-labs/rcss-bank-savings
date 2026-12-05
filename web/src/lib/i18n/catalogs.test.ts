@@ -28,6 +28,8 @@ describe('errors', () => {
         'award_not_waiting',
         'already_awarded',
         'streak_amount_too_low',
+        'request_not_pending',
+        'request_exceeds_cap',
       ]),
     );
     expect(API_ERROR_CODES).toContain('network');

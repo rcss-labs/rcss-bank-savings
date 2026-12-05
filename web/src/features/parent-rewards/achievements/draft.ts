@@ -118,6 +118,9 @@ export function parameterFor(kind: AchievementKind): 'amount' | 'multiple' | 'co
     case 'streak_completed':
       return 'streak';
     case 'parent_awarded':
+    // Task B6 gives the two request kinds their own fields.
+    case 'requests_deposited':
+    case 'requests_on_time':
       return 'none';
   }
 }

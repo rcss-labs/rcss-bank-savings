@@ -17,6 +17,7 @@ const kidSettings = (kidId: number, overrides: Partial<KidRewardSettings> = {}):
   simulator: true,
   earnings: true,
   recap: true,
+  requests: true,
   ...overrides,
 });
 
@@ -96,6 +97,46 @@ describe('parent rewards settings', () => {
     const streaks = within(noa).getByRole('switch', { name: 'Streaks' });
     expect(streaks).not.toBeChecked();
     expect(streaks).toBeDisabled();
+    expect(within(noa).getByText('Off for the whole bank')).toBeInTheDocument();
+  });
+
+  it('shows eight switches, deposit requests last', async () => {
+    setup();
+    const bank = await region('Whole bank');
+    const names = within(bank)
+      .getAllByRole('switch')
+      .map((toggle) => toggle.getAttribute('aria-labelledby'));
+    expect(names).toHaveLength(8);
+    const last = within(bank).getAllByRole('switch')[7] as HTMLElement;
+    expect(last).toHaveAccessibleName('Deposit requests and reminders');
+    expect(within(bank).getByText(/kids cannot ask/)).toBeInTheDocument();
+  });
+
+  it('saving the bank card sends requests', async () => {
+    const { api, user } = setup();
+    const bank = await region('Whole bank');
+    await user.click(within(bank).getByRole('switch', { name: 'Deposit requests and reminders' }));
+    await user.click(within(bank).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+    expect(puts(api)[0]?.path).toBe('/api/v1/rewards/settings');
+    expect(puts(api)[0]?.body).toMatchObject({ requests: false, reminder_start_day: 15 });
+  });
+
+  it('saving a kid card sends requests', async () => {
+    const { api, user } = setup();
+    const noa = await region('Noa');
+    await user.click(within(noa).getByRole('switch', { name: 'Deposit requests and reminders' }));
+    await user.click(within(noa).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(puts(api)).toHaveLength(1));
+    expect(puts(api)[0]?.body).toMatchObject({ requests: false });
+  });
+
+  it('requests off for the bank is disabled per kid with the reason', async () => {
+    setup({ bank: { requests: false }, kids: [kidSettings(NOA.id), kidSettings(AMIT.id)] });
+    const noa = await region('Noa');
+    const requests = within(noa).getByRole('switch', { name: 'Deposit requests and reminders' });
+    expect(requests).not.toBeChecked();
+    expect(requests).toBeDisabled();
     expect(within(noa).getByText('Off for the whole bank')).toBeInTheDocument();
   });
 

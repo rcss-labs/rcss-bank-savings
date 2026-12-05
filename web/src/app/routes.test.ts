@@ -27,6 +27,8 @@ const PATH_FOR_ROUTE: Record<string, string> = {
   'parent-security': paths.parentSecurity(),
   'parent-rewards': paths.parentRewards(),
   'parent-bonus': paths.parentPlanBonus(7),
+  'kid-ask': paths.kidAsk(7),
+  'parent-request-approve': paths.parentRequestApprove(7),
 };
 
 describe('routes', () => {
@@ -77,6 +79,23 @@ describe('routes', () => {
     );
     expect(new Set(components).size).toBe(3);
     expect(components).not.toContain(undefined);
+  });
+
+  it('builds the request paths and their routes', () => {
+    expect(paths.kidAsk(3)).toBe('/plans/3/ask');
+    expect(paths.kidAsk(3, { amount: 2000, source: 'pocket_money' })).toBe(
+      '/plans/3/ask?amount=2000&source=pocket_money',
+    );
+    expect(paths.kidAsk(3, { source: 'external' })).toBe('/plans/3/ask?source=external');
+    expect(paths.parentRequestApprove(8)).toBe('/parent/requests/8/approve');
+    const byName = (name: string) => routes.find((route) => route.name === name);
+    expect(byName('kid-ask')).toMatchObject({ path: '/plans/:planId/ask', access: 'kid', formPage: true });
+    expect(byName('parent-request-approve')).toMatchObject({
+      path: '/parent/requests/:requestId/approve',
+      access: 'parent',
+      formPage: true,
+    });
+    expect(byName('kid-ask')?.component).not.toBe(byName('parent-request-approve')?.component);
   });
 
   it('every enabled navigation item points at a route', () => {

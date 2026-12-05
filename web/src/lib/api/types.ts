@@ -157,6 +157,8 @@ export type OverviewKid = {
   shortfall: boolean;
   matured: { plan_id: number; name: string; balance: number; matures_on: string }[];
   awards_waiting: AwardWaiting[];
+  /** Active kid with requests on, past the reminder start day, who has not asked yet this month. */
+  hasnt_asked: boolean;
 };
 export type Overview = { kids: OverviewKid[] };
 
@@ -205,6 +207,7 @@ export type Features = {
   simulator: boolean;
   earnings: boolean;
   recap: boolean;
+  requests: boolean;
 };
 export type FeatureName = keyof Features;
 
@@ -212,6 +215,8 @@ export type BankRewardSettings = Features & {
   default_monthly_bonus_limit_agorot: number;
   forecast_window_months: number;
   forecast_extra_agorot: number;
+  /** The day of the month the reminder starts, 1 to 28. */
+  reminder_start_day: number;
 };
 export type KidRewardSettings = Features & { kid_id: number; monthly_bonus_limit_agorot: number };
 export type RewardSettings = { bank: BankRewardSettings; kids: KidRewardSettings[] };
@@ -235,7 +240,8 @@ export type ChallengeKind =
   | 'no_withdrawals'
   | 'goal_reached'
   | 'balance_at_least'
-  | 'parent_decides';
+  | 'parent_decides'
+  | 'requests_every_month';
 
 export type Challenge = {
   id: number;
@@ -251,6 +257,8 @@ export type Challenge = {
   condition_plan_id: number | null;
   bonus_agorot: number;
   bonus_plan_id: number | null;
+  /** Last day of the month a request counts as on time (1 to 28); only for requests_every_month. */
+  day_of_month: number | null;
   active: boolean;
 };
 
@@ -261,7 +269,9 @@ export type AchievementKind =
   | 'goals_reached'
   | 'streak_completed'
   | 'challenges_completed'
-  | 'parent_awarded';
+  | 'parent_awarded'
+  | 'requests_deposited'
+  | 'requests_on_time';
 
 export type IconId =
   | 'sprout'
@@ -291,6 +301,8 @@ export type Achievement = {
   multiple_percent: number | null;
   target_count: number | null;
   streak_rule_id: number | null;
+  /** Only for requests_on_time: the last day of the month a request counts as on time (1 to 28). */
+  day_of_month: number | null;
   bonus_agorot: number;
   hidden: boolean;
   active: boolean;
@@ -418,6 +430,9 @@ export type RecapData = {
     remaining_agorot: number;
     reached: boolean;
   }[];
+  /** Deposit requests created in the month and how many of them were deposited; older recaps lack both. */
+  requests_made?: number;
+  requests_deposited?: number;
 };
 export type Recap = { month: string; seen: boolean; data: RecapData };
 
@@ -479,4 +494,58 @@ export type AwardWaiting = {
   bonus_agorot: number;
   reason: WaitingReason | '';
   suggested_plan_id: number | null;
+};
+
+// Deposit requests (plan 4). Only pocket money and external money can be asked for; rollover never.
+
+export type RequestSource = 'pocket_money' | 'external';
+export type DepositRequestStatus = 'pending' | 'deposited' | 'declined' | 'cancelled' | 'expired';
+
+export type DepositRequest = {
+  id: number;
+  kid_id: number;
+  kid_name: string;
+  plan_id: number;
+  plan_name: string;
+  amount_agorot: number;
+  source: RequestSource;
+  note: string;
+  status: DepositRequestStatus;
+  created_at: string;
+  /** The Jerusalem date of created_at. */
+  created_on: string;
+  age_days: number;
+  decided_at: string | null;
+  decided_by: number | null;
+  decline_reason: string | null;
+  ledger_entry_id: number | null;
+  /** True when the request's deposit was reversed; the request stays deposited. */
+  deposit_reversed: boolean;
+  /** The last day of this month on a pending request; null otherwise. */
+  approve_by: string | null;
+};
+
+export type RequestOptionsReason = '' | 'feature_disabled' | 'plan_not_active' | 'no_source';
+
+export type RequestOptions = {
+  can_ask: boolean;
+  reason: RequestOptionsReason;
+  sources: RequestSource[];
+  /** The most that can be asked for now; null when the plan has no cap. */
+  max_agorot: number | null;
+  pending_agorot: number;
+};
+
+export type ReminderState = 'ask' | 'waiting' | 'plain';
+export type ReminderUrgency = 'early' | 'soon' | 'last';
+
+/** With show false the other fields are empty, zero or null. */
+export type Reminder = {
+  show: boolean;
+  state: ReminderState | '';
+  amount_agorot: number;
+  urgency: ReminderUrgency | '';
+  days_left: number;
+  plan_id: number | null;
+  source: RequestSource | null;
 };

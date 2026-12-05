@@ -127,6 +127,8 @@ export default function ChallengesTab() {
         return plan === null ? t('cond_balance', { amount }) : t('cond_balance_plan', { amount, plan });
       case 'parent_decides':
         return t('cond_parent_decides');
+      case 'requests_every_month':
+        return t('cond_requests_every_month', { day: challenge.day_of_month ?? 0 });
     }
   };
 

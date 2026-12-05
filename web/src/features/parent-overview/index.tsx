@@ -46,12 +46,14 @@ export default function ParentOverview() {
           retryLabel={tCommon('retry')}
         />
       ) : null}
-      {overview.status === 'ready' && overview.data ? <OverviewBody overview={overview.data} /> : null}
+      {overview.status === 'ready' && overview.data ? (
+        <OverviewBody overview={overview.data} onChanged={overview.reload} />
+      ) : null}
     </Page>
   );
 }
 
-function OverviewBody({ overview }: { overview: Overview }) {
+function OverviewBody({ overview, onChanged }: { overview: Overview; onChanged: () => void }) {
   const t = useT(overviewMessages);
   const tCommon = useT(common);
   const { money, date } = useFormat();
@@ -190,6 +192,7 @@ function OverviewBody({ overview }: { overview: Overview }) {
           />
         </section>
       ) : null}
+      <Slot name="parent-overview-requests" props={{ overview, onChanged }} />
       <section className={styles.section} aria-labelledby="kids-heading">
         <h2 id="kids-heading">{t('kids_heading')}</h2>
         <DataList

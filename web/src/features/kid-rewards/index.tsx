@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useMe } from '@/app/session';
+import { Slot } from '@/app/slots';
 import { getKidRewards, type KidAward, type KidRewards } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
@@ -37,6 +38,7 @@ export default function KidRewardsScreen() {
         />
       ) : null}
       {rewards.data ? <RewardSections kidId={me.id} rewards={rewards.data} /> : null}
+      {rewards.data ? <Slot name="kid-rewards-requests" props={{}} /> : null}
     </Page>
   );
 }

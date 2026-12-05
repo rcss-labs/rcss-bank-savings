@@ -32,6 +32,8 @@ export const app = defineMessages({
     title_reversal: 'ביטול פעולה',
     title_plan_type: 'סוג תוכנית',
     title_bonus: 'בונוס',
+    title_ask: 'בקשה להפקדה',
+    title_approve_request: 'אישור בקשת הפקדה',
   },
   en: {
     app_name: 'Family Bank',
@@ -64,6 +66,8 @@ export const app = defineMessages({
     title_reversal: 'Reverse an entry',
     title_plan_type: 'Plan type',
     title_bonus: 'Bonus',
+    title_ask: 'Ask to deposit',
+    title_approve_request: 'Approve a deposit request',
   },
 });
 
