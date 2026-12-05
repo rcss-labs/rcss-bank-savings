@@ -21,7 +21,7 @@ const TEXT = {
     readyToCollect: 'הכסף מוכן לאיסוף',
     statusMatured: 'מוכנה לאיסוף',
     maturedHint: 'התוכנית הסתיימה והכסף מוכן לאיסוף.',
-    planInterest: 'ריבית שהרווחתי',
+    planInterest: 'ריבית בסך הכול',
     ending: 'אם התוכנית הייתה מסתיימת היום',
     receive: 'הסכום שיגיע אליך',
     termsTitle: 'התנאים בקצרה',
@@ -48,7 +48,7 @@ const TEXT = {
     readyToCollect: 'Ready to collect',
     statusMatured: 'Ready to collect',
     maturedHint: 'The plan has ended and the money is ready to collect.',
-    planInterest: 'Interest earned',
+    planInterest: 'Interest in total',
     ending: 'If the plan ended today',
     receive: 'You would receive',
     termsTitle: 'The terms in plain words',
@@ -98,6 +98,9 @@ const statNear = (page: Page, label: string): Locator => page.getByText(label, {
 
 test.beforeEach(async ({ kidReady: _ready }) => {});
 
+/** The plan's growth chart: the first chart on the screen (the what-if simulator draws its own below it, with sliders of its own). */
+const chartOf = (page: Page): Locator => page.locator('main div[role="slider"]').first();
+
 test('@smoke home shows the totals and a card for each plan', async ({
   page,
   accounts,
@@ -115,7 +118,8 @@ test('@smoke home shows the totals and a card for each plan', async ({
     money(home.total_interest_earned, lang),
   );
 
-  expect(home.plans.length).toBe(3);
+  // The seed gives each kid four plans: the goal plan, the camera goal plan, the matured plan and the long-named Gift plan.
+  expect(home.plans.length).toBe(4);
   await expect(page.locator('main a[href^="/plans/"]')).toHaveCount(home.plans.length);
   for (const plan of home.plans) {
     await expectNormalizedText(planCard(page, plan), plan.name);
@@ -201,7 +205,7 @@ test('@smoke the chart can be inspected by tap', async ({ page, accounts, parent
   const series = await readPlan<Series>(parentApi, goal.plan_id, 'series');
   await page.goto(`/plans/${goal.plan_id}`);
 
-  const plot = page.getByRole('slider');
+  const plot = chartOf(page);
   await plot.scrollIntoViewIfNeeded();
   const box = await plot.boundingBox();
   if (!box) throw new Error('the chart has no box');
@@ -220,21 +224,21 @@ test('the chart can be inspected by keyboard', async ({ page, accounts, parentAp
   const series = await readPlan<Series>(parentApi, goal.plan_id, 'series');
   await page.goto(`/plans/${goal.plan_id}`);
 
-  const plot = page.getByRole('slider');
+  const plot = chartOf(page);
   await plot.focus();
   const before = await plot.getAttribute('aria-valuenow');
   await page.keyboard.press('ArrowLeft');
   await expect(plot).not.toHaveAttribute('aria-valuenow', before ?? '');
   await expectSelectedPointMatchesSeries(page, lang, series);
 
-  const earlier = await page.getByTestId('chart-readout').textContent();
+  const earlier = await page.getByTestId('chart-readout').first().textContent();
   await page.keyboard.press('Home');
   await expect(plot).toHaveAttribute('aria-valuenow', '0');
   const first = series.history[0];
   if (!first) throw new Error('the series has no history');
-  await expectNormalizedText(page.getByTestId('chart-readout'), shortDate(first.date, lang));
-  await expectNormalizedText(page.getByTestId('chart-readout'), money(first.balance, lang));
-  expect(normalize((await page.getByTestId('chart-readout').textContent()) ?? '')).not.toBe(
+  await expectNormalizedText(page.getByTestId('chart-readout').first(), shortDate(first.date, lang));
+  await expectNormalizedText(page.getByTestId('chart-readout').first(), money(first.balance, lang));
+  expect(normalize((await page.getByTestId('chart-readout').first().textContent()) ?? '')).not.toBe(
     normalize(earlier ?? ''),
   );
   await expectPageBasics(page, lang, phone);
@@ -242,7 +246,7 @@ test('the chart can be inspected by keyboard', async ({ page, accounts, parentAp
 
 /** The read-out names a date and a balance, and the pair is one of the API's own points. */
 async function expectSelectedPointMatchesSeries(page: Page, lang: Lang, series: Series): Promise<void> {
-  const readout = page.getByTestId('chart-readout');
+  const readout = page.getByTestId('chart-readout').first();
   await expect(readout).toContainText(TEXT[lang].selectedPoint);
   const text = normalize((await readout.textContent()) ?? '');
   const dateText = /\d{1,2}[./]\d{1,2}[./]\d{4}/.exec(text)?.[0];
@@ -304,7 +308,7 @@ test('a kid sees no control that changes money', async ({ page, accounts, parent
   const { goal } = await kidFacts(parentApi, accounts.kid.username, lang);
   const forbidden =
     /\b(deposit|withdraw|withdrawal|pay ?out|move|roll ?over|reverse|open)\b|הפקד|משיכ|פדיון|העבר|ביטול|פתיח|פתח/i;
-  for (const path of ['/', `/plans/${goal.plan_id}`]) {
+  for (const path of ['/', `/plans/${goal.plan_id}`, '/rewards']) {
     await page.goto(path);
     await expect(page.locator('h1')).toBeVisible();
     await expect(page.locator('main a, main button').first()).toBeVisible();
