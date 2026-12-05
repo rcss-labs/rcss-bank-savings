@@ -243,17 +243,19 @@ func TestUpdateUser_LastParentCode(t *testing.T) {
 			}()
 		}
 		wg.Wait()
-		ok, conflicts := 0, 0
+		// The loser is refused either by the last-parent rule (409) or, when the winner's deactivation
+		// lands first, because its own session is no longer valid (401).
+		ok, refused := 0, 0
 		for _, st := range statuses {
 			switch st {
 			case 200:
 				ok++
-			case 409:
-				conflicts++
+			case 401, 409:
+				refused++
 			}
 		}
-		if ok != 1 || conflicts != 1 {
-			t.Fatalf("round %d: statuses %v, want one 200 and one 409", round, statuses)
+		if ok != 1 || refused != 1 {
+			t.Fatalf("round %d: statuses %v, want one 200 and one 401 or 409", round, statuses)
 		}
 		for i, st := range statuses {
 			if st == 409 && codes[i] != "last_parent" {

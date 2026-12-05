@@ -54,7 +54,7 @@ describe('BonusForm', () => {
     renderForm({ lang, viewport });
     const en = lang === 'en';
     await screen.findByRole('heading', { level: 1, name: en ? 'Record a bonus' : 'רישום בונוס' });
-    expect(screen.getAllByRole('textbox')).toHaveLength(2); // amount and note
+    expect(await screen.findAllByRole('textbox')).toHaveLength(2); // amount and note
     expect(screen.getByRole('button', { name: en ? 'Confirm bonus' : 'אישור הבונוס' })).toBeDisabled();
     expect(screen.getByRole('link', { name: en ? 'Cancel' : 'ביטול' })).toHaveAttribute(
       'href',
