@@ -129,3 +129,32 @@ func TestIcons_UniqueLowercaseAndValid(t *testing.T) {
 		t.Error("Icons must return a copy")
 	}
 }
+
+func TestAchievementProgress_RequestKinds(t *testing.T) {
+	today := day(t, "2026-12-01")
+	deposited := func(created string) rewards.Request {
+		return rewards.Request{CreatedOn: day(t, created), Deposited: true, DepositedOn: day(t, created)}
+	}
+
+	one := rewards.Counts{Requests: []rewards.Request{deposited("2026-07-05")}}
+	a := rewards.Achievement{Kind: rewards.KindRequestsDeposited, Count: 1}
+	if current, target := rewards.AchievementProgress(a, nil, one, today); current != 1 || target != 1 {
+		t.Fatalf("requests_deposited: got %d of %d", current, target)
+	}
+	if !rewards.AchievementEarned(a, nil, one, today) {
+		t.Fatal("requests_deposited should be earned at 1")
+	}
+
+	onTime := rewards.Achievement{Kind: rewards.KindRequestsOnTime, Count: 3, DayOfMonth: 20}
+	two := rewards.Counts{Requests: []rewards.Request{deposited("2026-07-05"), deposited("2026-08-05"), deposited("2026-09-25")}}
+	if current, target := rewards.AchievementProgress(onTime, nil, two, today); current != 2 || target != 3 {
+		t.Fatalf("requests_on_time: got %d of %d", current, target)
+	}
+	if rewards.AchievementEarned(onTime, nil, two, today) {
+		t.Fatal("2 of 3 must not be earned")
+	}
+	three := rewards.Counts{Requests: append(two.Requests, deposited("2026-10-01"))}
+	if !rewards.AchievementEarned(onTime, nil, three, today) {
+		t.Fatal("3 of 3 should be earned")
+	}
+}

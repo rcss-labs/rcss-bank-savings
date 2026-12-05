@@ -24,6 +24,7 @@ type Challenge struct {
 	Amount           money.Agorot
 	Source           string
 	PlanID           int64
+	DayOfMonth       int
 }
 
 // Outcome is where a challenge stands.
