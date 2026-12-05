@@ -500,3 +500,110 @@ func TestGrant_OverTheMonthlyLimit_AwardWaits(t *testing.T) {
 		t.Fatalf("bonus entries = %d, want 0", n)
 	}
 }
+
+func TestAchievement_CreateRequestKinds(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	cases := []struct {
+		kind  string
+		extra map[string]any
+		day   any
+	}{
+		{"requests_deposited", map[string]any{"target_count": 1}, nil},
+		{"requests_on_time", map[string]any{"target_count": 3, "day_of_month": 20}, float64(20)},
+	}
+	for _, c := range cases {
+		t.Run(c.kind, func(t *testing.T) {
+			created := createAchievement(t, dad, achievementBody(c.kind, c.extra))
+			if created["day_of_month"] != c.day {
+				t.Fatalf("day_of_month = %v, want %v", created["day_of_month"], c.day)
+			}
+		})
+	}
+}
+
+func TestAchievement_RequestKindValidation(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	cases := []struct {
+		name  string
+		kind  string
+		extra map[string]any
+	}{
+		{"deposited missing count", "requests_deposited", nil},
+		{"deposited with a day", "requests_deposited", map[string]any{"target_count": 1, "day_of_month": 20}},
+		{"deposited with a threshold", "requests_deposited", map[string]any{"target_count": 1, "threshold_agorot": 100}},
+		{"on time missing count", "requests_on_time", map[string]any{"day_of_month": 20}},
+		{"on time missing day", "requests_on_time", map[string]any{"target_count": 3}},
+		{"on time day zero", "requests_on_time", map[string]any{"target_count": 3, "day_of_month": 0}},
+		{"on time day 29", "requests_on_time", map[string]any{"target_count": 3, "day_of_month": 29}},
+		{"on time with a threshold", "requests_on_time", map[string]any{"target_count": 3, "day_of_month": 20, "threshold_agorot": 100}},
+		{"parent awarded with a day", "parent_awarded", map[string]any{"day_of_month": 20}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			res := dad.Do("POST", achievementsPath, achievementBody(c.kind, c.extra))
+			if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" {
+				t.Fatalf("want 400 invalid_input, got %d %s", res.Status, res.Body)
+			}
+		})
+	}
+}
+
+func TestAchievement_DayOfMonthLockedAfterFirstAward(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	api.SeedKid("ann", kidPassword)
+	created := createAchievement(t, dad, achievementBody("requests_on_time", map[string]any{"target_count": 3, "day_of_month": 20}))
+	id := int64(created["id"].(float64))
+	if _, err := api.DB.Exec(`INSERT INTO awards (kid_id, source_kind, achievement_id, title, recap_month, earned_on, bonus_agorot, status)
+		SELECT id, 'achievement', $1, 'Goal', '2026-01-01', '2026-01-15', 0, 'no_bonus' FROM users WHERE username = 'ann'`, id); err != nil {
+		t.Fatal(err)
+	}
+	if res := dad.Do("PATCH", achievementURL(created), map[string]any{"day_of_month": 21}); res.Status != http.StatusConflict || res.ErrorCode() != "conflict" {
+		t.Fatalf("change day after award: want 409 conflict, got %d %s", res.Status, res.Body)
+	}
+	if res := dad.Do("PATCH", achievementURL(created), map[string]any{"name": "Renamed", "day_of_month": 20}); res.Status != http.StatusOK {
+		t.Fatalf("edit presentation and resend day after award: %d %s", res.Status, res.Body)
+	}
+}
+
+// The two starter request achievements from migration 0007 are ordinary rows: a parent can rename
+// them, the on-time day stays, and both can be deleted through the API.
+func TestStarter_RequestAchievementsAreEditableAndDeletableThroughTheAPI(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	var list []map[string]any
+	res := dad.Do("GET", achievementsPath, nil)
+	res.JSON(&list)
+	byName := map[string]map[string]any{}
+	for _, a := range list {
+		byName[a["name"].(string)] = a
+	}
+	first, onTime := byName["בקשה ראשונה"], byName["בזמן ×3"]
+	if first == nil || onTime == nil {
+		t.Fatalf("starter request achievements missing from %v", list)
+	}
+	if onTime["day_of_month"] != float64(20) {
+		t.Fatalf("starter on-time day = %v, want 20", onTime["day_of_month"])
+	}
+	if res := dad.Do("PATCH", achievementURL(onTime), map[string]any{"name": "renamed"}); res.Status != 200 {
+		t.Fatalf("rename on-time starter: %d %s", res.Status, res.Body)
+	}
+	var renamed map[string]any
+	res = dad.Do("PATCH", achievementURL(onTime), map[string]any{"description": "kept"})
+	res.JSON(&renamed)
+	if res.Status != 200 || renamed["day_of_month"] != float64(20) || renamed["target_count"] != float64(3) {
+		t.Fatalf("day or count after patch: %d %s", res.Status, res.Body)
+	}
+	for _, a := range []map[string]any{first, onTime} {
+		if res := dad.Do("DELETE", achievementURL(a), nil); res.Status != http.StatusNoContent {
+			t.Fatalf("delete starter %v: %d %s", a["name"], res.Status, res.Body)
+		}
+	}
+	res = dad.Do("GET", achievementsPath, nil)
+	res.JSON(&list)
+	if len(list) != starterAchievementCount-2 {
+		t.Fatalf("visible achievements after deletes = %d, want %d", len(list), starterAchievementCount-2)
+	}
+}

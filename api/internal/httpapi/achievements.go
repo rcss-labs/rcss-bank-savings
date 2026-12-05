@@ -113,6 +113,9 @@ func (h achievementHandlers) update(w http.ResponseWriter, r *http.Request) {
 				if _, ok := sent["streak_rule_id"]; !ok {
 					current.StreakRuleID = nil
 				}
+				if _, ok := sent["day_of_month"]; !ok {
+					current.DayOfMonth = nil
+				}
 			}
 			return nil
 		})

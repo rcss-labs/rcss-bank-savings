@@ -133,6 +133,10 @@ func cloneChallenge(c Challenge) Challenge {
 		v := *c.BonusPlanID
 		c.BonusPlanID = &v
 	}
+	if c.DayOfMonth != nil {
+		v := *c.DayOfMonth
+		c.DayOfMonth = &v
+	}
 	return c
 }
 
@@ -147,7 +151,8 @@ func equalPointer[T comparable](a, b *T) bool {
 func termsChanged(a, b Challenge) bool {
 	return a.Kind != b.Kind || !a.StartsOn.Equal(b.StartsOn) || !a.EndsOn.Equal(b.EndsOn) ||
 		!equalPointer(a.Amount, b.Amount) || !equalPointer(a.Source, b.Source) ||
-		!equalPointer(a.ConditionPlanID, b.ConditionPlanID) || !equalPointer(a.BonusPlanID, b.BonusPlanID)
+		!equalPointer(a.ConditionPlanID, b.ConditionPlanID) || !equalPointer(a.BonusPlanID, b.BonusPlanID) ||
+		!equalPointer(a.DayOfMonth, b.DayOfMonth)
 }
 
 // validate checks a challenge against the rules of its kind and normalises it (trimmed name, sorted kid ids).
@@ -175,6 +180,9 @@ func (c *Challenges) validate(ctx context.Context, tx *store.Store, in *Challeng
 	if err := validateChallengeKind(*in); err != nil {
 		return err
 	}
+	if in.Kind == rewards.ChallengeRequestsEveryMonth && len(rewards.FullMonths(in.StartsOn, in.EndsOn)) == 0 {
+		return ErrInvalidInput{"the period must include at least one full calendar month"}
+	}
 	if err := validateChallengeKids(ctx, tx, in, before); err != nil {
 		return err
 	}
@@ -182,7 +190,7 @@ func (c *Challenges) validate(ctx context.Context, tx *store.Store, in *Challeng
 }
 
 func validateChallengeKind(in Challenge) error {
-	needsAmount, allowsSource, planRule := false, false, "optional"
+	needsAmount, allowsSource, needsDay, planRule := false, false, false, "optional"
 	switch in.Kind {
 	case rewards.ChallengeDepositTotal:
 		needsAmount, allowsSource = true, true
@@ -193,14 +201,20 @@ func validateChallengeKind(in Challenge) error {
 		needsAmount = true
 	case rewards.ChallengeParentDecides:
 		planRule = "forbidden"
+	case rewards.ChallengeRequestsEveryMonth:
+		needsDay, planRule = true, "forbidden"
 	default:
-		return ErrInvalidInput{"kind must be deposit_total, no_withdrawals, goal_reached, balance_at_least or parent_decides"}
+		return ErrInvalidInput{"kind must be deposit_total, no_withdrawals, goal_reached, balance_at_least, parent_decides or requests_every_month"}
 	}
 	switch {
 	case needsAmount && (in.Amount == nil || *in.Amount <= 0 || *in.Amount > money.MaxAmount):
 		return ErrInvalidInput{"amount_agorot must be greater than 0 and at most the maximum amount for this kind"}
 	case !needsAmount && in.Amount != nil:
 		return ErrInvalidInput{"amount_agorot is not allowed for this kind"}
+	case needsDay && (in.DayOfMonth == nil || *in.DayOfMonth < minDayOfMonth || *in.DayOfMonth > maxDayOfMonth):
+		return ErrInvalidInput{"day_of_month must be between 1 and 28 for this kind"}
+	case !needsDay && in.DayOfMonth != nil:
+		return ErrInvalidInput{"day_of_month is not allowed for this kind"}
 	case in.Source != nil && !allowsSource:
 		return ErrInvalidInput{"source is not allowed for this kind"}
 	case in.Source != nil && *in.Source != "pocket_money" && *in.Source != "external":
