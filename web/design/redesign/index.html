@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Family Bank redesign: viewer</title>
+<style>
+  /* The viewer is a tool around the mockup, not part of the design. The app itself is app.html. */
+  * { box-sizing: border-box; }
+  html, body { block-size: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; color: #e8eaed; background: #2a2d31; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; background: #17191c; border-block-end: 1px solid #3a3e44; }
+  .bar strong { font-weight: 600; margin-inline-end: 8px; }
+  .group { display: inline-flex; align-items: center; gap: 8px; }
+  .group > span { color: #a4a9b1; }
+  .seg { display: inline-flex; border: 1px solid #4a4f57; border-radius: 8px; overflow: hidden; }
+  .seg button { min-block-size: 32px; padding: 4px 12px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: #e8eaed; color: #17191c; }
+  select { min-block-size: 32px; max-inline-size: 280px; padding: 4px 8px; border: 1px solid #4a4f57; border-radius: 8px; background: #17191c; color: inherit; font: inherit; }
+  :focus-visible { outline: 2px solid #f0b35a; outline-offset: 2px; }
+  .route { margin-inline-start: auto; color: #a4a9b1; font-family: ui-monospace, Menlo, monospace; font-size: 12px; direction: ltr; }
+  .stage { flex: 1; min-block-size: 0; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 24px; }
+  .device { flex: none; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 12px 40px rgb(0 0 0 / 0.45); transform-origin: top center; }
+  .device iframe { display: block; border: 0; inline-size: 100%; block-size: 100%; }
+  .device[data-device="phone"] { inline-size: 360px; block-size: 780px; }
+  .device[data-device="desktop"] { inline-size: 1280px; block-size: 800px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <strong>Family Bank redesign</strong>
+  <div class="group"><span>Language</span>
+    <div class="seg" id="lang"><button type="button" data-value="he">עברית</button><button type="button" data-value="en">English</button></div>
+  </div>
+  <div class="group"><span>Device</span>
+    <div class="seg" id="device"><button type="button" data-value="phone">Phone 360</button><button type="button" data-value="desktop">Desktop 1280</button></div>
+  </div>
+  <label class="group"><span>Screen</span><select id="screen"></select></label>
+  <label class="group" id="state-group" hidden><span>State</span><select id="state"></select></label>
+  <span class="route" id="route"></span>
+</div>
+<div class="stage" id="stage"><div class="device" id="frame"><iframe id="app" title="Family Bank mockup"></iframe></div></div>
+<script>
+(function () {
+  'use strict';
+  // Everything the viewer shows is in its URL: ?lang=he&device=phone&state=default#/parent/plans/1
+  const url = new URL(window.location.href);
+  const view = {
+    lang: url.searchParams.get('lang') === 'en' ? 'en' : 'he',
+    device: url.searchParams.get('device') === 'desktop' ? 'desktop' : 'phone',
+    state: url.searchParams.get('state') || 'default',
+    path: window.location.hash.replace(/^#/, '') || '/',
+  };
+  const $ = (id) => document.getElementById(id);
+  const iframe = $('app');
+  const GROUPS = [['kid', 'Kid'], ['parent', 'Parent'], ['auth', 'Auth']];
+  let listKey = '';
+
+  function saveUrl() {
+    const query = new URLSearchParams({ lang: view.lang, device: view.device });
+    if (view.state !== 'default') query.set('state', view.state);
+    window.history.replaceState(null, '', `?${query}#${view.path}`);
+    $('route').textContent = view.path;
+  }
+  function loadApp() {
+    const query = new URLSearchParams({ lang: view.lang });
+    if (view.state !== 'default') query.set('state', view.state);
+    iframe.src = `app.html?${query}#${view.path}`;
+  }
+  function fit() {
+    const frame = $('frame');
+    frame.dataset.device = view.device;
+    const room = $('stage').clientWidth - 48;
+    const width = view.device === 'desktop' ? 1280 : 360;
+    const scale = Math.min(1, room / width);
+    frame.style.transform = scale < 1 ? `scale(${scale})` : '';
+    frame.style.marginBlockEnd = scale < 1 ? `${-(1 - scale) * frame.offsetHeight}px` : '';
+  }
+  function press(groupId, value) {
+    $(groupId).querySelectorAll('button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.value === value)));
+  }
+  function send(message) {
+    iframe.contentWindow.postMessage(message, '*');
+  }
+
+  function setLanguage(value) {
+    if ((value !== 'he' && value !== 'en') || value === view.lang) return;
+    view.lang = value;
+    press('lang', value);
+    listKey = '';
+    saveUrl();
+    loadApp();
+  }
+  $('lang').addEventListener('click', (event) => setLanguage(event.target.dataset.value));
+  $('device').addEventListener('click', (event) => {
+    const value = event.target.dataset.value;
+    if (!value) return;
+    view.device = value;
+    press('device', value);
+    saveUrl();
+    fit();
+  });
+  $('screen').addEventListener('change', (event) => send({ type: 'fb:go', path: event.target.value }));
+  $('state').addEventListener('change', (event) => send({ type: 'fb:state', state: event.target.value }));
+  window.addEventListener('resize', fit);
+
+  // The app reports every navigation, so the pickers and the URL follow clicks made inside the mockup.
+  window.addEventListener('message', (event) => {
+    const message = event.data || {};
+    // The app's own language switch (Account, Sign in) asks the viewer to change, so both stay in step.
+    if (message.type === 'fb:language') return setLanguage(message.lang);
+    if (message.type !== 'fb:screen') return;
+    view.path = message.path;
+    view.state = message.state;
+
+    const key = message.screens.map((entry) => entry.path).join('|');
+    const picker = $('screen');
+    if (key !== listKey) {
+      listKey = key;
+      picker.textContent = '';
+      GROUPS.forEach(([group, name]) => {
+        const optgroup = document.createElement('optgroup');
+        optgroup.label = name;
+        message.screens.filter((entry) => entry.group === group).forEach((entry) => {
+          const option = document.createElement('option');
+          option.value = entry.path;
+          option.dataset.id = entry.id;
+          option.textContent = `${entry.label.en}  ${entry.path}`;
+          optgroup.appendChild(option);
+        });
+        picker.appendChild(optgroup);
+      });
+    }
+    const options = [...picker.options];
+    const exact = options.find((option) => option.value === message.path);
+    const sameScreen = options.find((option) => option.dataset.id === message.id);
+    if (exact || sameScreen) picker.value = (exact || sameScreen).value;
+
+    const states = $('state');
+    states.textContent = '';
+    message.states.forEach((state) => {
+      const option = document.createElement('option');
+      option.value = state.id;
+      option.textContent = state.label.en;
+      states.appendChild(option);
+    });
+    states.value = message.state;
+    $('state-group').hidden = message.states.length < 2;
+    saveUrl();
+  });
+
+  press('lang', view.lang);
+  press('device', view.device);
+  saveUrl();
+  fit();
+  loadApp();
+})();
+</script>
+</body>
+</html>
