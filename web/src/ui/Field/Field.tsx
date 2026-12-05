@@ -1,6 +1,6 @@
 import { cloneElement, type ReactElement, useId } from 'react';
 import { cx } from '../cx';
-import { WarningIcon } from '../icons';
+import { ErrorIcon } from '../icons';
 import styles from './Field.module.css';
 
 type ControlProps = {
@@ -42,15 +42,15 @@ export function Field({ label, hint, error, className, children }: FieldProps) {
       <label htmlFor={controlId} className={styles.label}>
         {label}
       </label>
+      {control}
       {hint ? (
         <span id={hintId} className={styles.hint}>
           {hint}
         </span>
       ) : null}
-      {control}
       {error ? (
         <div id={errorId} role="alert" className={styles.error}>
-          <WarningIcon />
+          <ErrorIcon />
           <span>{error}</span>
         </div>
       ) : null}
