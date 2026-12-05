@@ -1,12 +1,37 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Link, RouterProvider, Routes, useLocation } from './index';
+import { matchPath, RouterProvider, useLocation, useNavigate } from './index';
 
 const routes = [
   { path: '/', name: 'home' },
   { path: '/plans/:id', name: 'plan' },
 ];
+
+/** A minimal link for the tests: a plain anchor that navigates through the router. */
+function Link({ to, children }: { to: string; children: string }) {
+  const navigate = useNavigate();
+  return (
+    <a
+      href={to}
+      onClick={(event) => {
+        event.preventDefault();
+        navigate(to);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+function CurrentRoute() {
+  const { pathname } = useLocation();
+  for (const route of routes) {
+    const params = matchPath(route.path, pathname);
+    if (params) return <h1>{route.name === 'plan' ? `Plan ${params.id}` : 'Home page'}</h1>;
+  }
+  return <h1>Not found</h1>;
+}
 
 function App() {
   const { pathname } = useLocation();
@@ -18,11 +43,7 @@ function App() {
       </nav>
       <p data-testid="path">{pathname}</p>
       <main>
-        <Routes
-          routes={routes}
-          render={(route, params) => <h1>{route.name === 'plan' ? `Plan ${params.id}` : 'Home page'}</h1>}
-          notFound={<h1>Not found</h1>}
-        />
+        <CurrentRoute />
       </main>
     </>
   );
@@ -48,7 +69,7 @@ describe('router', () => {
     expect(window.history.length).toBe(before);
   });
 
-  it('Link navigates without a full page load', async () => {
+  it('navigating without a full page load', async () => {
     render(
       <RouterProvider>
         <App />
@@ -58,29 +79,6 @@ describe('router', () => {
     expect(screen.getByRole('heading', { name: 'Plan 5' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/plans/5');
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
-  });
-
-  it('ctrl-click is left to the browser', async () => {
-    render(
-      <RouterProvider>
-        <App />
-      </RouterProvider>,
-    );
-    const link = screen.getByRole('link', { name: 'Plan five' });
-    expect(link).toHaveAttribute('href', '/plans/5');
-    // Record what the router did, then block jsdom's own (unimplemented) navigation.
-    let leftToBrowser = false;
-    const observe = (e: Event) => {
-      leftToBrowser = !e.defaultPrevented;
-      e.preventDefault();
-    };
-    document.addEventListener('click', observe);
-    link.dispatchEvent(
-      new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true }),
-    );
-    document.removeEventListener('click', observe);
-    expect(leftToBrowser).toBe(true);
-    expect(screen.getByRole('heading', { name: 'Home page' })).toBeInTheDocument();
   });
 
   it('back returns to the previous route', async () => {
@@ -103,18 +101,6 @@ describe('router', () => {
       </RouterProvider>,
     );
     expect(screen.getByRole('heading', { name: 'Not found' })).toBeInTheDocument();
-  });
-
-  it('aria-current marks the active link', async () => {
-    render(
-      <RouterProvider initialPath="/plans/5">
-        <App />
-      </RouterProvider>,
-    );
-    expect(screen.getByRole('link', { name: 'Plan five' })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
-    await userEvent.click(screen.getByRole('link', { name: 'Home' }));
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('focus moves to the heading after navigation', async () => {

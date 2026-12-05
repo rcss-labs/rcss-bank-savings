@@ -22,13 +22,3 @@
   border-color: var(--color-negative);
   border-width: 2px;
 }
-
-/* Numbers stay left-to-right in a right-to-left page; they start at the reading edge. */
-.numeric {
-  direction: ltr;
-  text-align: start;
-}
-
-[dir="rtl"] .numeric {
-  text-align: end;
-}
