@@ -12,8 +12,8 @@ import (
 
 const achievementsPath = "/api/v1/rewards/achievements"
 
-// starterAchievementCount is the seven achievements migration 0005 puts in every fresh database.
-const starterAchievementCount = 7
+// starterAchievementCount is the nine achievements migrations 0005 and 0007 put in every fresh database.
+const starterAchievementCount = 9
 
 func achievementBody(kind string, extra map[string]any) map[string]any {
 	body := map[string]any{"name": "Goal", "description": "well done", "icon": "star", "kind": kind}
