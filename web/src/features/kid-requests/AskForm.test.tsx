@@ -94,7 +94,7 @@ describe('AskForm', () => {
   it('shows the up-to hint net of pending requests', async () => {
     renderAsk({ options: { max_agorot: 12000, pending_agorot: 4000 } });
     await form();
-    expect(screen.getByText(/You can ask for up to .*120\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Room left to ask: .*120\.00/)).toBeInTheDocument();
   });
 
   it('has no up-to hint when the plan has no cap', async () => {
@@ -117,7 +117,7 @@ describe('AskForm', () => {
     expect(sendButton()).toBeDisabled();
 
     await user.type(amountField(), '120.01');
-    expect(await screen.findAllByText(/You can ask for up to .*120\.00$/)).not.toHaveLength(0);
+    expect(await screen.findByText(/You can ask for up to .*120\.00$/)).toBeInTheDocument();
     expect(sendButton()).toBeDisabled();
 
     await user.clear(amountField());
@@ -198,7 +198,7 @@ describe('AskForm', () => {
       },
     });
     await form();
-    expect(screen.getByText(/up to .*160\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Room left to ask: .*160\.00/)).toBeInTheDocument();
     await user.click(sendButton());
     expect(await screen.findByText(/more than you can ask for right now/)).toBeInTheDocument();
     expect(await screen.findAllByText(/up to .*60\.00/)).not.toHaveLength(0);
