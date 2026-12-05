@@ -1,6 +1,6 @@
 .subtitle {
   margin-block-end: var(--space-4);
-  color: var(--color-muted);
+  color: var(--color-secondary);
 }
 
 .notice {
@@ -9,12 +9,12 @@
 
 .forms {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--bento-gap);
 }
 
 @media (min-width: 720px) {
   .forms {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
 }
@@ -22,11 +22,19 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
-  border: 1px solid var(--color-border);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-hairline);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-raised);
+  background: var(--color-surface);
+  min-inline-size: 0;
+}
+
+@media (min-width: 720px) {
+  .card {
+    padding: var(--space-6);
+    gap: var(--space-4);
+  }
 }
 
 .cardTitle {
@@ -36,7 +44,8 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
+  min-inline-size: 0;
 }
 
 .number {
@@ -54,12 +63,12 @@
 
 .types legend {
   margin-block-end: var(--space-2);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .rulesTitle {
   margin-block-end: var(--space-2);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .rules {
@@ -68,4 +77,5 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
+  font-size: var(--text-sm);
 }

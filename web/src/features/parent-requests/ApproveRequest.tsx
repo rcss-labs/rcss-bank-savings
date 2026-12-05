@@ -200,7 +200,7 @@ function ApproveBody({
         {failure === 'request_not_pending' ? <BackLink back={back} /> : null}
         {keepsRequest ? (
           <div className={styles.extra}>
-            <Button variant="danger" onClick={() => setDeclining(request)}>
+            <Button variant="secondary" onClick={() => setDeclining(request)}>
               {t('decline')}
             </Button>
           </div>
