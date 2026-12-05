@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { renderWithLang } from '@/test/render';
+import { openPlanMessages } from '../parent-open-plan/messages';
+import { planTypesMessages } from './messages';
 import { TermsFields } from './TermsFields';
 import { draftToTerms, EMPTY_TERMS_DRAFT, type TermsDraft } from './termsForm';
 
@@ -61,4 +63,12 @@ describe('TermsFields', () => {
     expect(screen.getByLabelText('Tax on profit')).toBeEnabled();
     expect(screen.getByRole('checkbox', { name: 'No total cap' })).toBeEnabled();
   });
+
+  it.each(['he', 'en'] as const)(
+    'names the kind-of-plan group differently from the open-a-plan type group in %s',
+    (lang) => {
+      // TermsFields sits under the plan-type choice on the open-a-plan screen; one name for both is unreadable aloud.
+      expect(planTypesMessages[lang].kind_legend).not.toBe(openPlanMessages[lang].type_legend);
+    },
+  );
 });

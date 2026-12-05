@@ -7,7 +7,7 @@ import {
   type User,
 } from '@/lib/api';
 import { useAction } from '@/lib/async';
-import { parseMoney } from '@/lib/format';
+import { amountText, parseMoney } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
 import { Button, Field, MoneyInput, Notice, Tag, UserText } from '@/ui';
@@ -96,7 +96,12 @@ function ActiveKidCard({ kid, settings, bank, onSaved }: KidCardProps) {
           onChange={(feature, value) => change({ features: { ...draft.features, [feature]: value } })}
         />
         <Field label={t('limit_label')} hint={draft.limit === 0 ? t('zero_limit') : ''} error={limitError}>
-          <MoneyInput value={draft.limit} parse={parseMoney} onChange={(value) => change({ limit: value })} />
+          <MoneyInput
+            value={draft.limit}
+            parse={parseMoney}
+            toText={amountText}
+            onChange={(value) => change({ limit: value })}
+          />
         </Field>
         <div className={styles.footer}>
           <p className={styles.status}>{dirty ? t('unsaved_change') : t('nothing_to_save')}</p>

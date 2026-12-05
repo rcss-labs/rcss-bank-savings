@@ -10,7 +10,7 @@ import {
   updateAchievement,
 } from '@/lib/api';
 import { useAction } from '@/lib/async';
-import { parseMoney } from '@/lib/format';
+import { amountText, parseMoney } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { AchievementBadge, type AchievementBadgeProps, RewardIcon } from '@/rewards';
 import {
@@ -157,6 +157,7 @@ export function AchievementDialog({
           <MoneyInput
             value={draft.amount}
             parse={parseMoney}
+            toText={amountText}
             onChange={(value) => change({ amount: value })}
           />
         </Field>
@@ -317,7 +318,12 @@ export function AchievementDialog({
         </fieldset>
 
         <Field label={t('bonus_label')} hint={t('bonus_hint')} error={problemText('bonus', 'bonus_error')}>
-          <MoneyInput value={draft.bonus} parse={parseMoney} onChange={(value) => change({ bonus: value })} />
+          <MoneyInput
+            value={draft.bonus}
+            parse={parseMoney}
+            toText={amountText}
+            onChange={(value) => change({ bonus: value })}
+          />
         </Field>
 
         <div>

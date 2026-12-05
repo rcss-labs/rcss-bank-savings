@@ -7,6 +7,12 @@
   margin-block-end: var(--space-5);
 }
 
+.head h1 {
+  /* A plan or kid name is the title on some screens; one long unbroken word must not widen the page. */
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
 .back {
   display: inline-flex;
   align-items: center;

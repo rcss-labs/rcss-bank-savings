@@ -65,7 +65,7 @@ export const planTypesMessages = defineMessages({
     rates_hint: 'הריבית שנתית, והיא מצטברת מדי חודש.',
     no_monthly_cap: 'ללא תקרה חודשית',
     no_total_cap: 'ללא תקרה כוללת',
-    kind_legend: 'סוג התוכנית',
+    kind_legend: 'אופי התוכנית',
     kind_goal_description: 'חוסכים למטרה מסוימת, עם סכום יעד.',
     kind_long_term_description: 'חיסכון ארוך טווח, בלי מטרה מוגדרת.',
     error_required: 'צריך למלא ערך.',

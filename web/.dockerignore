@@ -6,3 +6,5 @@ test-results
 Dockerfile
 .dockerignore
 nginx.test.sh
+design
+e2e

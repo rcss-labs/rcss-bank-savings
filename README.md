@@ -46,7 +46,14 @@ Make targets (run from the repository root): `make web-install` (`npm ci`), `mak
 - The seeded accounts and passwords are throw-away values in `web/e2e/seed/seed.ts`.
 - `phone-he-webkit` runs only the tests tagged `@smoke`, in WebKit.
 - To rerun specs against a stack that is already up and seeded, set `E2E_REUSE_SEED=1` (the seed cannot run twice; the `fresh-...` test needs a new stack).
-- Wall-clock time of `make e2e` on a developer laptop with warm Docker image caches: about 1 min 37 s (1:36.6 and 1:37.4 on the last two runs, 73 tests passed and 2 skipped on phones; the first run after a fresh checkout also downloads the browsers and builds the images).
+- What the specs cover (each runs in all four projects, so phone and desktop in Hebrew and English; the `@smoke` ones also in WebKit):
+  - `auth`, `kid`, `access`: sign-in, the forced password choice, the kid's home and plan screens, and who may open what.
+  - `parent-setup`: adding a kid who must choose a password, resetting a kid's password, creating, editing and stopping a plan type, opening a plan with one adjusted term, deactivating and reactivating a kid, and changing and restoring the kids' and the parents' password policies.
+  - `parent-money`: a deposit (preview, cap, kid's view), a deposit refused above the cap, an early withdrawal and its reversal, a rollover with the tax waived, a payout that closes the plan, a double-tapped confirm and a backdated deposit. A tap is used on phones and the keyboard on desktops.
+  - `parent-reports`: the overview's minimum flag and ready-to-collect list, the liability totals against the plan rows, the kid settings, and the refusal to deactivate yourself. The money specs pay the matured plan out, so this spec reverses that payout first, as a parent would.
+  - `parity` (spec section 7): for every screen of both roles (about 26 routes, with ids from the seed) the same links and buttons and the same amounts and dates at 360 px and 1280 px, no sideways scroll at 360 px and at 720, 820 and 1023 px, every control at least 44 px, one `h1` and the right direction, keyboard reach and no focus trap, and no request to another origin. Phone and desktop are compared in one browser, one after the other, rather than across projects, because all projects share one database and change it between sweeps. On a phone the money forms replace the bottom navigation with the confirm bar by design, so navigation is not compared on those screens.
+- Wall-clock time of `make e2e` on a developer laptop with warm Docker image caches: about 10.5 minutes (633 s on the last run: 182 tests passed and 10 skipped, the skips being the phone/desktop-only variants). The `parity` sweeps (cached per project) are the longest part. The other suites are fast: Go tests, then `npm test` about 10 s, lint and build under a minute. `make test-all` is their sum, about 11 minutes (654 s on the last run). The first run after a fresh checkout also downloads the browsers and builds the images.
+- Running the whole suite against a reused stack (`E2E_REUSE_SEED=1`) works only once: the money specs spend the seeded plans.
 
 ## Development
 

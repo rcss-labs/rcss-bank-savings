@@ -1,14 +1,4 @@
-import {
-  createContext,
-  type MouseEvent,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
-import { matchPath } from './match';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 interface Location {
   pathname: string;
@@ -110,43 +100,4 @@ export function useNavigate(): Navigate {
 export function useSearchParam(name: string): string | null {
   const { search } = useLocation();
   return new URLSearchParams(search).get(name);
-}
-
-const trimTrailingSlash = (path: string) => (path.length > 1 ? path.replace(/\/+$/, '') : path);
-
-export function Link({ to, children }: { to: string; children: ReactNode }) {
-  const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const isCurrent = trimTrailingSlash(splitTarget(to).pathname) === trimTrailingSlash(pathname);
-
-  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    const plainLeftClick =
-      event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-    if (event.defaultPrevented || !plainLeftClick) return;
-    event.preventDefault();
-    navigate(to);
-  };
-
-  return (
-    <a href={to} onClick={onClick} aria-current={isCurrent ? 'page' : undefined}>
-      {children}
-    </a>
-  );
-}
-
-export function Routes<R extends { path: string }>({
-  routes,
-  render,
-  notFound,
-}: {
-  routes: R[];
-  render: (route: R, params: Record<string, string>) => ReactNode;
-  notFound: ReactNode;
-}) {
-  const { pathname } = useLocation();
-  for (const route of routes) {
-    const params = matchPath(route.path, pathname);
-    if (params) return <>{render(route, params)}</>;
-  }
-  return <>{notFound}</>;
 }

@@ -10,4 +10,3 @@ export function TextInput({ className, type = 'text', ...rest }: TextInputProps)
 
 /** Class for inputs that reuse the text-input look (date, number-like). */
 export const inputClassName = styles.input as string;
-export const numericClassName = styles.numeric as string;

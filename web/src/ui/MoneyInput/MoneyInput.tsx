@@ -8,28 +8,27 @@ type AdornedNumberInputProps = Omit<ComponentProps<'input'>, 'value' | 'onChange
   onChange(value: number | null, raw: string): void;
   /** Injected so ui/ does not depend on lib/format. */
   parse: (raw: string) => number | null;
+  /** Injected for the same reason: the text a whole value is shown as, by string work. */
+  toText: (minorUnits: number) => string;
   adornment: string;
 };
-
-function toRaw(minorUnits: number | null): string {
-  return minorUnits === null ? '' : (minorUnits / 100).toFixed(2);
-}
 
 /** Keeps the typed text as typed and reports what the parser makes of it. */
 export function AdornedNumberInput({
   value,
   onChange,
   parse,
+  toText,
   adornment,
   className,
   ...rest
 }: AdornedNumberInputProps) {
-  const [raw, setRaw] = useState(() => toRaw(value));
+  const [raw, setRaw] = useState(() => (value === null ? '' : toText(value)));
 
   // A value that changed from outside (a reset, a loaded record) replaces the text; our own echo does not.
   useEffect(() => {
-    setRaw((current) => (parse(current) === value ? current : toRaw(value)));
-  }, [value, parse]);
+    setRaw((current) => (parse(current) === value ? current : value === null ? '' : toText(value)));
+  }, [value, parse, toText]);
 
   return (
     <div className={styles.wrap}>

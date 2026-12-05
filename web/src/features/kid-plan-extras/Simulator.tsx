@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { GrowthChart } from '@/charts';
 import { ApiError, getSimulation, type Plan, type PlanSummary, type Simulation } from '@/lib/api';
 import { unexpected } from '@/lib/async/unexpected';
-import { formatPercentBP, parseMoney, useFormat } from '@/lib/format';
+import { amountText, formatPercentBP, parseMoney, useFormat } from '@/lib/format';
 import { errorMessage, errors, useLanguage, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
 import { Card, LoadingState, MoneyInput, Notice } from '@/ui';
@@ -129,6 +129,7 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
               aria-label={t('sim_deposit_exact')}
               value={depositTyped}
               parse={parseDeposit}
+              toText={amountText}
               aria-describedby={depositOver ? `${ids.deposit}-most` : undefined}
               onChange={(value) => {
                 if (value !== null) setDepositTyped(value);

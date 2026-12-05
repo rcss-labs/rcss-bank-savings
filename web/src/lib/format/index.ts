@@ -7,7 +7,7 @@ import { formatMoney, formatSignedMoney } from './money';
 import { formatPercentBP } from './percent';
 
 export { type DateStyle, formatDate, formatDateTime } from './date';
-export { formatMoney, formatSignedMoney, parseMoney } from './money';
+export { amountText, formatMoney, formatSignedMoney, parseMoney } from './money';
 export { formatPercentBP, parsePercentToBP } from './percent';
 
 export type Formatter = {

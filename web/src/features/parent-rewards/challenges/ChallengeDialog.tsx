@@ -9,7 +9,7 @@ import {
   updateChallenge,
 } from '@/lib/api';
 import { useAction } from '@/lib/async';
-import { parseMoney } from '@/lib/format';
+import { amountText, parseMoney } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
 import {
@@ -276,7 +276,7 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
         />
         {fields.amount ? (
           <Field label={t('field_amount')} error={amountError}>
-            <MoneyInput value={amount} parse={parseMoney} onChange={setAmount} />
+            <MoneyInput value={amount} parse={parseMoney} toText={amountText} onChange={setAmount} />
           </Field>
         ) : null}
         {fields.source ? (
@@ -309,7 +309,7 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
           </Field>
         )}
         <Field label={t('field_bonus')} hint={t('bonus_hint')} error={bonusError}>
-          <MoneyInput value={bonus} parse={parseMoney} onChange={setBonus} />
+          <MoneyInput value={bonus} parse={parseMoney} toText={amountText} onChange={setBonus} />
         </Field>
         {bonus === 0 ? null : (
           <Field label={t('field_bonus_plan')} hint={t('bonus_plan_hint')}>

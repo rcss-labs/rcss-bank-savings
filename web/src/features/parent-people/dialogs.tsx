@@ -12,6 +12,7 @@ import {
 } from '@/lib/api';
 import { useAction } from '@/lib/async';
 import { common, errorMessage, errors, policyRuleMessage, type Translator, useT } from '@/lib/i18n';
+import { isolate } from '@/lib/i18n/isolate';
 import { Button, Dialog, Field, Notice, Select, TextInput } from '@/ui';
 import { peopleMessages } from './messages';
 import styles from './People.module.css';
@@ -267,7 +268,7 @@ export function ResetPasswordDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={t('reset_title', { name: user.display_name })}
+      title={t('reset_title', { name: isolate(user.display_name) })}
       closeLabel={closeLabel}
       footer={
         <>
@@ -320,8 +321,8 @@ export function StatusDialog({ open, closeLabel, onClose, user, onChanged }: Sta
       onClose={onClose}
       title={
         user.active
-          ? t('deactivate_title', { name: user.display_name })
-          : t('reactivate_title', { name: user.display_name })
+          ? t('deactivate_title', { name: isolate(user.display_name) })
+          : t('reactivate_title', { name: isolate(user.display_name) })
       }
       closeLabel={closeLabel}
       footer={

@@ -9,7 +9,7 @@ import {
   updateStreakRule,
 } from '@/lib/api';
 import { useAction } from '@/lib/async';
-import { parseMoney, useFormat } from '@/lib/format';
+import { amountText, parseMoney, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
 import { Button, Checkbox, Dialog, Field, MoneyInput, Notice, RadioGroup, TextInput } from '@/ui';
@@ -199,6 +199,7 @@ export function RuleDialog({ open, rule, kids: initialKids, onClose, onSaved }: 
           <MoneyInput
             value={amount}
             parse={parseMoney}
+            toText={amountText}
             onChange={(value) => {
               setAmount(value);
               save.reset();
@@ -214,7 +215,7 @@ export function RuleDialog({ open, rule, kids: initialKids, onClose, onSaved }: 
         </Field>
         {restarts ? <Notice tone="warning">{t('restart_warning')}</Notice> : null}
         <Field label={t('field_bonus')} hint={t('bonus_hint')} error={bonusError}>
-          <MoneyInput value={bonus} parse={parseMoney} onChange={setBonus} />
+          <MoneyInput value={bonus} parse={parseMoney} toText={amountText} onChange={setBonus} />
         </Field>
         <div>
           <Checkbox

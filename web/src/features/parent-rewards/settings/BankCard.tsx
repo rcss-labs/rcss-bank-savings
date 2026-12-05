@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { type BankRewardSettings, saveBankRewardSettings } from '@/lib/api';
 import { useAction } from '@/lib/async';
-import { parseMoney } from '@/lib/format';
+import { amountText, parseMoney } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { Button, Field, MoneyInput, Notice, TextInput } from '@/ui';
 import { FeatureSwitches } from './FeatureSwitches';
@@ -66,7 +66,12 @@ export function BankCard({ bank, onSaved }: BankCardProps) {
           hint={draft.limit === 0 ? t('zero_limit') : t('default_limit_hint')}
           error={limitError}
         >
-          <MoneyInput value={draft.limit} parse={parseMoney} onChange={(value) => change({ limit: value })} />
+          <MoneyInput
+            value={draft.limit}
+            parse={parseMoney}
+            toText={amountText}
+            onChange={(value) => change({ limit: value })}
+          />
         </Field>
         <Field label={t('window_label')} hint={t('window_hint')} error={windowError}>
           <TextInput
@@ -76,7 +81,12 @@ export function BankCard({ bank, onSaved }: BankCardProps) {
           />
         </Field>
         <Field label={t('extra_label')} hint={t('extra_hint')} error={extraError}>
-          <MoneyInput value={draft.extra} parse={parseMoney} onChange={(value) => change({ extra: value })} />
+          <MoneyInput
+            value={draft.extra}
+            parse={parseMoney}
+            toText={amountText}
+            onChange={(value) => change({ extra: value })}
+          />
         </Field>
         <div className={styles.footer}>
           <p className={styles.status}>{dirty ? t('unsaved_change') : t('nothing_to_save')}</p>

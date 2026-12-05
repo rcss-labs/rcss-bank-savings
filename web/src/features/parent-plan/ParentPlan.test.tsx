@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
@@ -468,5 +469,13 @@ describe('parent plan', () => {
     renderPlan();
     await loaded();
     expect(await screen.findByTestId('slot')).toHaveTextContent('Bike:31260');
+  });
+
+  // Layout is not computed in jsdom, so the rule is read from the stylesheet. In Hebrew the link is only the
+  // kid's name, so a short name must not make a target narrower than a finger.
+  it('keeps the link to the kid at least as wide as a touch target', () => {
+    const css = readFileSync(`${import.meta.dirname}/ParentPlan.module.css`, 'utf8');
+    const rule = /\.kidLink\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/min-inline-size:\s*var\(--target-min\)/);
   });
 });
