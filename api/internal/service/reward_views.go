@@ -114,7 +114,17 @@ func (v *RewardViews) ForKid(ctx context.Context, actor Principal, kidID int64) 
 	if actor.Role == RoleKid && actor.UserID != kidID {
 		return KidRewards{}, ErrNotFound
 	}
-	q := v.store.DB()
+	var out KidRewards
+	// One read-only snapshot, so the sections agree with each other.
+	err := v.store.ReadTx(ctx, func(tx *store.Store) error {
+		var err error
+		out, err = v.build(ctx, tx.DB(), kidID)
+		return err
+	})
+	return out, err
+}
+
+func (v *RewardViews) build(ctx context.Context, q Querier, kidID int64) (KidRewards, error) {
 	kid, err := store.UserByIDQ(ctx, q, kidID)
 	if err != nil {
 		return KidRewards{}, err
@@ -126,6 +136,11 @@ func (v *RewardViews) ForKid(ctx context.Context, actor Principal, kidID int64) 
 	if err != nil {
 		return KidRewards{}, err
 	}
+	features := settings.Features
+	if !kid.Active {
+		// Like the engine, treat a deactivated kid as having these sections off.
+		features.Streaks, features.Challenges, features.Achievements = false, false, false
+	}
 	plans, err := v.loadPlans(ctx, q, kidID)
 	if err != nil {
 		return KidRewards{}, err
@@ -136,23 +151,23 @@ func (v *RewardViews) ForKid(ctx context.Context, actor Principal, kidID int64) 
 	}
 	today := calendar.Today(v.clock, v.loc)
 	out := KidRewards{
-		Features:     settings.Features,
+		Features:     features,
 		Streaks:      []KidStreak{},
 		Challenges:   KidChallenges{Open: []KidOpenChallenge{}, Finished: []KidFinishedChallenge{}},
 		Achievements: []KidAchievement{},
 		Awards:       kidAwards(awards),
 	}
-	if settings.Features.Streaks {
+	if features.Streaks {
 		if out.Streaks, err = v.streaks(ctx, q, kidID, plans, today); err != nil {
 			return KidRewards{}, err
 		}
 	}
-	if settings.Features.Challenges {
+	if features.Challenges {
 		if out.Challenges, err = v.challenges(ctx, q, kidID, plans, awards, today); err != nil {
 			return KidRewards{}, err
 		}
 	}
-	if settings.Features.Achievements {
+	if features.Achievements {
 		if out.Achievements, err = v.achievements(ctx, q, kidID, plans, awards, today); err != nil {
 			return KidRewards{}, err
 		}
@@ -201,7 +216,9 @@ func (v *RewardViews) streaks(ctx context.Context, q Querier, kidID int64, plans
 // challenges splits the challenges that apply to the kid. A challenge is open while it has started,
 // is not awarded or failed, and the month it ends in is not closed yet (the engine still looks at it
 // while that month closes). Everything else that has started is finished: completed when awarded,
-// failed otherwise.
+// failed otherwise. Like the engine, it ignores a challenge that ended before the kid's first plan
+// opened, and, for a kid with no plans, every challenge that has ended. A parent_decides challenge
+// shows as failed once its end month closes, and flips to completed if a parent marks it.
 func (v *RewardViews) challenges(ctx context.Context, q Querier, kidID int64, plans []rewards.Plan, awards []Award,
 	today calendar.Date) (KidChallenges, error) {
 	out := KidChallenges{Open: []KidOpenChallenge{}, Finished: []KidFinishedChallenge{}}
@@ -213,19 +230,26 @@ func (v *RewardViews) challenges(ctx context.Context, q Querier, kidID int64, pl
 	if err != nil {
 		return out, err
 	}
+	// Awarded challenges stay visible even when they were switched off or deleted afterwards.
+	won, err := store.AwardedChallenges(ctx, q, kidID)
+	if err != nil {
+		return out, err
+	}
 	awarded := map[int64]bool{}
-	for _, award := range awards {
-		if award.SourceKind == "challenge" && award.ChallengeID != nil {
-			awarded[*award.ChallengeID] = true
-		}
+	for _, challenge := range won {
+		awarded[challenge.ID] = true
+		out.Finished = append(out.Finished, KidFinishedChallenge{ID: challenge.ID, Name: challenge.Name,
+			Outcome: string(rewards.OutcomeCompleted), EndedOn: challenge.EndsOn, Bonus: challenge.Bonus})
 	}
 	for _, challenge := range challenges {
-		if awarded[challenge.ID] {
-			out.Finished = append(out.Finished, KidFinishedChallenge{ID: challenge.ID, Name: challenge.Name,
-				Outcome: string(rewards.OutcomeCompleted), EndedOn: challenge.EndsOn, Bonus: challenge.Bonus})
+		if awarded[challenge.ID] || challenge.StartsOn.After(today) {
 			continue
 		}
-		if challenge.StartsOn.After(today) {
+		if len(plans) == 0 {
+			if today.After(challenge.EndsOn) {
+				continue
+			}
+		} else if calendar.MonthStart(challenge.EndsOn).Before(firstPlanMonth(plans)) {
 			continue
 		}
 		status := rewards.EvaluateChallenge(toRewardChallenge(challenge), plans, today)
@@ -253,12 +277,31 @@ func (v *RewardViews) challenges(ctx context.Context, q Querier, kidID int64, pl
 
 // achievements lists every earned achievement and the unearned ones that are active and not hidden.
 // A hidden achievement the kid has not earned is left out entirely.
+// firstPlanMonth is the month the kid's earliest plan opened in; plans must not be empty.
+func firstPlanMonth(plans []rewards.Plan) calendar.Date {
+	first := calendar.MonthStart(plans[0].OpenedOn)
+	for _, plan := range plans {
+		if opened := calendar.MonthStart(plan.OpenedOn); opened.Before(first) {
+			first = opened
+		}
+	}
+	return first
+}
+
 func (v *RewardViews) achievements(ctx context.Context, q Querier, kidID int64, plans []rewards.Plan, awards []Award,
 	today calendar.Date) ([]KidAchievement, error) {
-	all, err := v.store.ListAchievements(ctx)
+	active, err := store.ActiveAchievements(ctx, q)
 	if err != nil {
 		return nil, err
 	}
+	// Earned achievements stay visible even when they were switched off or deleted afterwards.
+	earnedAll, err := store.EarnedAchievements(ctx, q, kidID)
+	if err != nil {
+		return nil, err
+	}
+	all := slices.Concat(active, earnedAll)
+	slices.SortFunc(all, func(a, b Achievement) int { return int(a.ID - b.ID) })
+	all = slices.CompactFunc(all, func(a, b Achievement) bool { return a.ID == b.ID })
 	earnedOn := map[int64]calendar.Date{}
 	for _, award := range awards {
 		if award.SourceKind == "achievement" && award.AchievementID != nil {

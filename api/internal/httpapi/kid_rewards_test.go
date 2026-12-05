@@ -263,3 +263,84 @@ func TestKidRewards_KidOwnOnly(t *testing.T) {
 		t.Fatalf("parent on a parent id: %d, want 404", res.Status)
 	}
 }
+
+func TestKidRewards_ChallengeEndedBeforeFirstPlanIsNotShown(t *testing.T) {
+	w := newRecapWorld(t)
+	w.addChallenge("Long gone", "deposit_total", 10000, "2026-01-01", "2026-01-31", 0)
+	current := w.addChallenge("This month", "deposit_total", 10000, "2026-06-01", "2026-06-30", 0)
+	got, _ := w.kidRewards(w.kidClient(), w.kidID)
+	if len(got.Challenges.Finished) != 0 || len(got.Challenges.Open) != 1 || got.Challenges.Open[0].ID != current {
+		t.Fatalf("challenges = %+v, want only the current one open", got.Challenges)
+	}
+}
+
+func TestKidRewards_KidWithoutPlansSeesNoEndedChallenges(t *testing.T) {
+	w := newRecapWorld(t)
+	ben := w.api.SeedKid("ben", kidPassword)
+	w.addChallenge("Ended", "deposit_total", 10000, "2026-05-01", "2026-05-31", 0)
+	upcoming := w.addChallenge("Running", "deposit_total", 10000, "2026-06-01", "2026-06-30", 0)
+	got, _ := w.kidRewards(w.dadClient(), ben.UserID)
+	if len(got.Challenges.Finished) != 0 || len(got.Challenges.Open) != 1 || got.Challenges.Open[0].ID != upcoming {
+		t.Fatalf("challenges = %+v, want only the running one", got.Challenges)
+	}
+}
+
+func TestKidRewards_EarnedRewardsStayAfterDeactivatedOrDeleted(t *testing.T) {
+	w := newRecapWorld(t)
+	var achievementID int64
+	if err := w.api.DB.QueryRow(`INSERT INTO achievements (name, description, icon, kind, bonus_agorot, hidden, active, deleted_at)
+		VALUES ('Old badge', 'x', 'sprout', 'parent_awarded', 0, false, false, now()) RETURNING id`).Scan(&achievementID); err != nil {
+		t.Fatal(err)
+	}
+	w.exec(`INSERT INTO awards (kid_id, source_kind, achievement_id, title, recap_month, earned_on, bonus_agorot, status)
+		VALUES ($1, 'achievement', $2, 'Old badge', '2026-06-01', '2026-06-01', 0, 'no_bonus')`, w.kidID, achievementID)
+	challengeID := w.addChallenge("Old challenge", "deposit_total", 10000, "2026-06-01", "2026-06-30", 0)
+	w.exec(`INSERT INTO awards (kid_id, source_kind, challenge_id, title, recap_month, earned_on, bonus_agorot, status)
+		VALUES ($1, 'challenge', $2, 'Old challenge', '2026-06-01', '2026-06-02', 0, 'no_bonus')`, w.kidID, challengeID)
+	w.exec(`UPDATE challenges SET active = false, deleted_at = now() WHERE id = $1`, challengeID)
+	got, _ := w.kidRewards(w.kidClient(), w.kidID)
+	foundAchievement := false
+	for _, a := range got.Achievements {
+		foundAchievement = foundAchievement || (a.ID == achievementID && a.Earned)
+	}
+	if !foundAchievement {
+		t.Fatalf("earned achievement vanished after it was deleted: %+v", got.Achievements)
+	}
+	if len(got.Challenges.Finished) != 1 || got.Challenges.Finished[0].ID != challengeID || got.Challenges.Finished[0].Outcome != "completed" {
+		t.Fatalf("awarded challenge vanished after it was deleted: %+v", got.Challenges)
+	}
+}
+
+func TestKidRewards_InactiveKidHasRewardSectionsOff(t *testing.T) {
+	w := newRecapWorld(t)
+	w.addRule("Saver", 3000, 3)
+	w.addChallenge("Running", "deposit_total", 10000, "2026-06-01", "2026-06-30", 0)
+	w.exec(`UPDATE users SET active = false WHERE id = $1`, w.kidID)
+	got, _ := w.kidRewards(w.dadClient(), w.kidID)
+	if got.Features["streaks"] || got.Features["challenges"] || got.Features["achievements"] {
+		t.Fatalf("features = %+v, want the three sections off", got.Features)
+	}
+	if len(got.Streaks) != 0 || len(got.Challenges.Open) != 0 || len(got.Achievements) != 0 {
+		t.Fatalf("sections not empty: %+v", got)
+	}
+}
+
+func TestKidRewards_UnawardedChallengeFailsOnceItsMonthIsClosed(t *testing.T) {
+	w := newRecapWorld(t)
+	id := w.addChallenge("Save 100", "deposit_total", 10000, "2026-06-01", "2026-06-30", 500)
+	w.exec(`INSERT INTO kid_months (kid_id, month, pocket_money_agorot, closed_at) VALUES ($1, '2026-06-01', 0, now())`, w.kidID)
+	got, _ := w.kidRewards(w.kidClient(), w.kidID)
+	if len(got.Challenges.Open) != 0 || len(got.Challenges.Finished) != 1 ||
+		got.Challenges.Finished[0].ID != id || got.Challenges.Finished[0].Outcome != "failed" {
+		t.Fatalf("challenges = %+v, want finished failed", got.Challenges)
+	}
+}
+
+func TestKidRewards_ChallengeNotStartedYetIsHidden(t *testing.T) {
+	w := newRecapWorld(t)
+	w.addChallenge("Next month", "deposit_total", 10000, "2026-07-01", "2026-07-31", 0)
+	got, _ := w.kidRewards(w.kidClient(), w.kidID)
+	if len(got.Challenges.Open) != 0 || len(got.Challenges.Finished) != 0 {
+		t.Fatalf("challenges = %+v, want none", got.Challenges)
+	}
+}
