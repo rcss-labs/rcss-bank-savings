@@ -1,10 +1,11 @@
 import type { ComponentType } from 'react';
 import Account from '@/features/account';
+import BonusForm from '@/features/bonus-form';
 import ChangePassword from '@/features/change-password';
 import KidHome from '@/features/kid-home';
 import KidPlan from '@/features/kid-plan';
+import KidRewards from '@/features/kid-rewards';
 import { DepositForm, PayoutForm, ReversalForm, RolloverForm, WithdrawalForm } from '@/features/money-forms';
-import NotFound from '@/features/not-found';
 import ParentKid from '@/features/parent-kid';
 import ParentLiability from '@/features/parent-liability';
 import ParentOpenPlan from '@/features/parent-open-plan';
@@ -12,6 +13,7 @@ import ParentOverview from '@/features/parent-overview';
 import ParentPeople from '@/features/parent-people';
 import ParentPlan from '@/features/parent-plan';
 import { PlanTypeEdit, PlanTypesList } from '@/features/parent-plan-types';
+import ParentRewards from '@/features/parent-rewards';
 import ParentSecurity from '@/features/parent-security';
 import SignIn from '@/features/sign-in';
 
@@ -31,7 +33,7 @@ export const routes: AppRoute[] = [
   { name: 'account', path: '/account', access: 'any', component: Account },
   { name: 'kid-home', path: '/', access: 'kid', component: KidHome },
   { name: 'kid-plan', path: '/plans/:planId', access: 'kid', component: KidPlan },
-  { name: 'kid-rewards', path: '/rewards', access: 'kid', component: NotFound },
+  { name: 'kid-rewards', path: '/rewards', access: 'kid', component: KidRewards },
   { name: 'parent-overview', path: '/parent', access: 'parent', component: ParentOverview },
   { name: 'parent-kid', path: '/parent/kids/:kidId', access: 'parent', component: ParentKid },
   { name: 'parent-plan', path: '/parent/plans/:planId', access: 'parent', component: ParentPlan },
@@ -82,7 +84,14 @@ export const routes: AppRoute[] = [
   { name: 'parent-liability', path: '/parent/liability', access: 'parent', component: ParentLiability },
   { name: 'parent-people', path: '/parent/people', access: 'parent', component: ParentPeople },
   { name: 'parent-security', path: '/parent/security', access: 'parent', component: ParentSecurity },
-  { name: 'parent-rewards', path: '/parent/rewards', access: 'parent', component: NotFound },
+  { name: 'parent-rewards', path: '/parent/rewards', access: 'parent', component: ParentRewards },
+  {
+    name: 'parent-bonus',
+    path: '/parent/plans/:planId/bonus',
+    access: 'parent',
+    component: BonusForm,
+    formPage: true,
+  },
 ];
 
 export { paths, startPath } from './paths';

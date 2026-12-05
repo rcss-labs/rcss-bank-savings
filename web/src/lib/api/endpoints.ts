@@ -1,19 +1,34 @@
 import { request } from './client';
 import type {
+  Achievement,
+  Award,
+  AwardStatus,
+  BankRewardSettings,
+  Challenge,
   DepositResult,
+  Earnings,
   Entry,
+  Forecast,
   Home,
+  IconId,
+  KidRewardSettings,
+  KidRewards,
   Lang,
   Liability,
+  ManualBonusResult,
   Me,
   Overview,
   Plan,
   PlanSummary,
   PlanType,
   Policy,
+  Recap,
+  RewardSettings,
   Role,
   Series,
+  Simulation,
   Source,
+  StreakRule,
   TakeOutResult,
   Terms,
   User,
@@ -135,6 +150,97 @@ export const rollOver = (planId: number, input: RollOverInput, mode: MoneyMode) 
   request<TakeOutResult>('POST', `/plans/${planId}/rollovers`, moneyOptions(mode, input));
 export const reverse = (entryId: number, input: { note: string }, mode: MoneyMode) =>
   request<Entry[]>('POST', `/entries/${entryId}/reversal`, moneyOptions(mode, input));
+
+export type KidRewardSettingsInput = Omit<KidRewardSettings, 'kid_id'>;
+export type StreakRuleInput = Omit<StreakRule, 'id' | 'counts_from' | 'below_minimum_kid_ids' | 'active'> & {
+  active?: boolean;
+};
+export type StreakRuleUpdate = Partial<StreakRuleInput>;
+export type ChallengeInput = Omit<Challenge, 'id' | 'active'> & { active?: boolean };
+export type ChallengeUpdate = Partial<ChallengeInput>;
+export type AchievementInput = Omit<Achievement, 'id' | 'active'> & { active?: boolean };
+export type AchievementUpdate = Partial<AchievementInput>;
+export type AwardFilter = { status?: AwardStatus; kidId?: number };
+export type BonusInput = { amount_agorot: number; note: string };
+
+// Reward settings
+export const getRewardSettings = (signal?: AbortSignal) =>
+  request<RewardSettings>('GET', '/rewards/settings', signalOption(signal));
+export const saveBankRewardSettings = (input: BankRewardSettings) =>
+  request<BankRewardSettings>('PUT', '/rewards/settings', { body: input });
+export const saveKidRewardSettings = (kidId: number, input: KidRewardSettingsInput) =>
+  request<KidRewardSettings>('PUT', `/rewards/settings/kids/${kidId}`, { body: input });
+
+// Streak rules
+export const listStreakRules = (signal?: AbortSignal) =>
+  request<StreakRule[]>('GET', '/rewards/streak-rules', signalOption(signal));
+export const createStreakRule = (input: StreakRuleInput) =>
+  request<StreakRule>('POST', '/rewards/streak-rules', { body: input });
+export const updateStreakRule = (id: number, input: StreakRuleUpdate) =>
+  request<StreakRule>('PATCH', `/rewards/streak-rules/${id}`, { body: input });
+export const deleteStreakRule = (id: number) => request<undefined>('DELETE', `/rewards/streak-rules/${id}`);
+
+// Challenges
+export const listChallenges = (signal?: AbortSignal) =>
+  request<Challenge[]>('GET', '/rewards/challenges', signalOption(signal));
+export const createChallenge = (input: ChallengeInput) =>
+  request<Challenge>('POST', '/rewards/challenges', { body: input });
+export const updateChallenge = (id: number, input: ChallengeUpdate) =>
+  request<Challenge>('PATCH', `/rewards/challenges/${id}`, { body: input });
+export const deleteChallenge = (id: number) => request<undefined>('DELETE', `/rewards/challenges/${id}`);
+export const markChallengeCompleted = (challengeId: number, kidId: number) =>
+  request<Award>('POST', `/rewards/challenges/${challengeId}/completions`, { body: { kid_id: kidId } });
+
+// Achievements
+export const listAchievements = (signal?: AbortSignal) =>
+  request<Achievement[]>('GET', '/rewards/achievements', signalOption(signal));
+export const createAchievement = (input: AchievementInput) =>
+  request<Achievement>('POST', '/rewards/achievements', { body: input });
+export const updateAchievement = (id: number, input: AchievementUpdate) =>
+  request<Achievement>('PATCH', `/rewards/achievements/${id}`, { body: input });
+export const deleteAchievement = (id: number) => request<undefined>('DELETE', `/rewards/achievements/${id}`);
+export const grantAchievement = (achievementId: number, kidId: number) =>
+  request<Award>('POST', `/rewards/achievements/${achievementId}/grants`, { body: { kid_id: kidId } });
+export const listIcons = (signal?: AbortSignal) =>
+  request<IconId[]>('GET', '/rewards/icons', signalOption(signal));
+
+// Awards and bonuses
+export const listAwards = (filter: AwardFilter = {}, signal?: AbortSignal) =>
+  request<Award[]>('GET', '/rewards/awards', {
+    query: { status: filter.status, kid_id: filter.kidId },
+    ...signalOption(signal),
+  });
+/** A waiting award with no plan must be approved with the plan to pay into. */
+export const approveAward = (awardId: number, planId?: number) =>
+  request<Award>('POST', `/rewards/awards/${awardId}/approve`, {
+    body: planId === undefined ? {} : { plan_id: planId },
+  });
+export const declineAward = (awardId: number) => request<Award>('POST', `/rewards/awards/${awardId}/decline`);
+export const recordBonus = (planId: number, input: BonusInput, mode: MoneyMode) =>
+  request<ManualBonusResult>('POST', `/plans/${planId}/bonuses`, moneyOptions(mode, input));
+
+// Kid rewards, recaps and insights
+export const getKidRewards = (kidId: number, signal?: AbortSignal) =>
+  request<KidRewards>('GET', `/kids/${kidId}/rewards`, signalOption(signal));
+export const listRecaps = (kidId: number, signal?: AbortSignal) =>
+  request<Recap[]>('GET', `/kids/${kidId}/recaps`, signalOption(signal));
+/** `month` is `YYYY-MM`. */
+export const markRecapSeen = (kidId: number, month: string) =>
+  request<undefined>('POST', `/kids/${kidId}/recaps/${month}/seen`);
+export const getForecast = (planId: number, signal?: AbortSignal) =>
+  request<Forecast>('GET', `/plans/${planId}/forecast`, signalOption(signal));
+export const getSimulation = (
+  planId: number,
+  monthlyDepositAgorot: number,
+  months: number,
+  signal?: AbortSignal,
+) =>
+  request<Simulation>('GET', `/plans/${planId}/simulation`, {
+    query: { monthly_deposit_agorot: monthlyDepositAgorot, months },
+    ...signalOption(signal),
+  });
+export const getEarnings = (kidId: number, signal?: AbortSignal) =>
+  request<Earnings>('GET', `/kids/${kidId}/earnings`, signalOption(signal));
 
 function signalOption(signal: AbortSignal | undefined): Signal {
   return signal ? { signal } : {};

@@ -31,6 +31,7 @@ export const app = defineMessages({
     title_rollover: 'העברה לתוכנית חדשה',
     title_reversal: 'ביטול פעולה',
     title_plan_type: 'סוג תוכנית',
+    title_bonus: 'בונוס',
   },
   en: {
     app_name: 'Family Bank',
@@ -62,6 +63,7 @@ export const app = defineMessages({
     title_rollover: 'Roll over',
     title_reversal: 'Reverse an entry',
     title_plan_type: 'Plan type',
+    title_bonus: 'Bonus',
   },
 });
 

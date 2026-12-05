@@ -22,7 +22,9 @@ export const paths = {
   parentLiability: () => '/parent/liability',
   parentPeople: () => '/parent/people',
   parentSecurity: () => '/parent/security',
-  parentRewards: () => '/parent/rewards',
+  parentRewards: (tab?: string) =>
+    tab ? `/parent/rewards?tab=${encodeURIComponent(tab)}` : '/parent/rewards',
+  parentPlanBonus: (planId: number) => `/parent/plans/${planId}/bonus`,
 } as const;
 
 export const startPath = (role: 'kid' | 'parent'): string =>
