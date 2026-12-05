@@ -160,6 +160,11 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
       (fields.plan === 'required' && conditionPlan === '') ||
       bonus === null;
     if (invalid || bonus === null) return;
+    const kidScopeUnchanged =
+      challenge !== null &&
+      everyone === challenge.applies_to_all &&
+      (everyone ||
+        (chosen.length === challenge.kid_ids.length && chosen.every((id) => challenge.kid_ids.includes(id))));
     const saved = await save.run({
       name: name.trim(),
       description,
@@ -172,9 +177,16 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
       source: fields.source && (source === 'pocket_money' || source === 'external') ? source : null,
       condition_plan_id: fields.plan !== 'none' && conditionPlan !== '' ? Number(conditionPlan) : null,
       bonus_agorot: bonus,
-      // With no bonus the plan field is hidden; keep the stored plan so the terms do not look changed.
+      // With no bonus the plan field is hidden; keep the stored plan so the terms do not look changed,
+      // but only while the kids are the same: the stored plan belongs to the old kid scope.
       bonus_plan_id:
-        bonus === 0 ? (challenge?.bonus_plan_id ?? null) : bonusPlan !== '' ? Number(bonusPlan) : null,
+        bonus === 0
+          ? kidScopeUnchanged
+            ? (challenge?.bonus_plan_id ?? null)
+            : null
+          : bonusPlan !== ''
+            ? Number(bonusPlan)
+            : null,
       active,
     });
     if (saved) onSaved();

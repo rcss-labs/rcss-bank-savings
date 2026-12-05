@@ -425,6 +425,23 @@ describe('parent rewards challenges tab', () => {
     });
   });
 
+  it("setting the bonus to 0 after changing the kids drops the stored bonus plan, which is another kid's", async () => {
+    const { api, user } = setup();
+    const dialog = await openEdit(user, /Bike money/);
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Noa' }));
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Amit' }));
+    const bonus = within(dialog).getByRole('textbox', { name: 'Bonus' });
+    await user.clear(bonus);
+    await user.type(bonus, '0');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callsTo(api, 'PATCH', '/api/v1/rewards/challenges/1')).toHaveLength(1));
+    expect(callsTo(api, 'PATCH', '/api/v1/rewards/challenges/1')[0]?.body).toMatchObject({
+      bonus_agorot: 0,
+      bonus_plan_id: null,
+      kid_ids: [AMIT.id],
+    });
+  });
+
   it('switching to a kind that cannot use the chosen plan clears it', async () => {
     const { user } = setup();
     const dialog = await openNew(user);
