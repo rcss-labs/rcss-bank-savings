@@ -125,14 +125,20 @@ type HomePlan struct {
 type Home struct {
 	TotalSaved          money.Agorot `json:"total_saved"`
 	TotalInterestEarned money.Agorot `json:"total_interest_earned"`
+	TotalBonusesEarned  money.Agorot `json:"total_bonuses_earned"`
 	Plans               []HomePlan   `json:"plans"`
 }
 
-// liveInterestAndBonus sums the live interest and bonus entries of a plan.
-func liveInterestAndBonus(entries []Entry) money.Agorot {
+// liveInterest sums a plan's live interest entries; bonuses are a separate figure (R-P34), so no total counts one twice.
+func liveInterest(entries []Entry) money.Agorot { return liveKindTotal(entries, KindInterest) }
+
+// liveBonuses sums a plan's live bonus entries.
+func liveBonuses(entries []Entry) money.Agorot { return liveKindTotal(entries, KindBonus) }
+
+func liveKindTotal(entries []Entry, kind string) money.Agorot {
 	var total money.Agorot
 	for _, e := range entries {
-		if isLive(e) && (e.Kind == KindInterest || e.Kind == KindBonus) {
+		if isLive(e) && e.Kind == kind {
 			total += e.AmountAgorot
 		}
 	}
@@ -152,7 +158,8 @@ func (r *Reports) Home(ctx context.Context, kidID int64) (Home, error) {
 	today := calendar.Today(r.clock, r.loc)
 	home := Home{Plans: []HomePlan{}}
 	for _, pl := range ledgers {
-		home.TotalInterestEarned += liveInterestAndBonus(pl.entries)
+		home.TotalInterestEarned += liveInterest(pl.entries)
+		home.TotalBonusesEarned += liveBonuses(pl.entries)
 		if !isOpen(pl.plan) {
 			continue
 		}
@@ -198,6 +205,7 @@ type PlanSummary struct {
 	DepositsTotal             money.Agorot  `json:"deposits_total_agorot"`
 	Profit                    money.Agorot  `json:"profit_agorot"`
 	InterestEarned            money.Agorot  `json:"interest_earned_agorot"`
+	BonusesEarned             money.Agorot  `json:"bonuses_earned_agorot"`
 	CurrentRateBP             int           `json:"current_rate_bp"`
 	NetIfEndedToday           money.Agorot  `json:"net_if_ended_today_agorot"`
 	EarliestDepositDate       calendar.Date `json:"earliest_deposit_date"`
@@ -230,7 +238,7 @@ func (r *Reports) Summary(ctx context.Context, actor Principal, planID int64) (P
 	summary := PlanSummary{
 		PlanID: plan.ID, Status: pl.plan.Status, Today: today,
 		Balance: pl.state.Balance, DepositsTotal: pl.state.DepositsTotal, Profit: pl.state.Profit,
-		InterestEarned: liveInterestAndBonus(pl.entries), CurrentRateBP: currentRateBP(pl.plan, today),
+		InterestEarned: liveInterest(pl.entries), BonusesEarned: liveBonuses(pl.entries), CurrentRateBP: currentRateBP(pl.plan, today),
 		NetIfEndedToday: net, EarliestDepositDate: earliest,
 		MonthlyCapRemainingAgorot: nonNegative(capRemaining(plan.MonthlyCapAgorot, monthDeposits)),
 		TotalCapRemainingAgorot:   nonNegative(capRemaining(plan.TotalCapAgorot, pl.state.DepositsTotal)),
