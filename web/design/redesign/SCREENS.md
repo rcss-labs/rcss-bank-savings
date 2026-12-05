@@ -1,38 +1,36 @@
 # Screens
 
-Every route of the app, the screen id it is registered under, the file that owns it and its status. All routes are registered in `screens/placeholders.js`; a real screen registered with the same id replaces the placeholder. The owner is TBD until a builder takes the group; the suggested file already exists as an empty stub and is listed in `screens/manifest.js`.
+Every route of the app, the screen id it is registered under, the file that owns it and its status. `screens/placeholders.js` still registers every route first; the owning file registers the real screen under the same id and replaces it. All 26 screens are built.
 
-| Route | Screen id | Owner file | Suggested file | Status |
-|---|---|---|---|---|
-| `/sign-in` | `sign-in` | TBD | `kid-auth.js` | placeholder |
-| `/change-password` | `change-password` | TBD | `kid-auth.js` | placeholder |
-| `/account` | `account` | TBD | `kid-auth.js` | placeholder (kid and parent: `?as=kid`, `?as=parent`) |
-| `/` | `kid-home` | `reference.js` | | done |
-| `/plans/:planId` | `kid-plan` | `reference.js` | | done |
-| `/plans/:planId/ask` | `kid-ask` | TBD | `kid-auth.js` | placeholder (form page) |
-| `/rewards` | `kid-rewards` | TBD | `kid-auth.js` | placeholder |
-| `/parent` | `parent-overview` | `reference.js` | | done |
-| `/parent/kids/:kidId` | `parent-kid` | TBD | `parent-plans.js` | placeholder |
-| `/parent/liability` | `parent-liability` | TBD | `parent-admin.js` | placeholder |
-| `/parent/open-plan` | `parent-open-plan` | TBD | `parent-plans.js` | placeholder |
-| `/parent/people` | `parent-people` | TBD | `parent-admin.js` | placeholder |
-| `/parent/plan-types` | `parent-plan-types` | TBD | `parent-plans.js` | placeholder |
-| `/parent/plan-types/new` | `parent-plan-type-new` | TBD | `parent-plans.js` | placeholder |
-| `/parent/plan-types/:planTypeId` | `parent-plan-type` | TBD | `parent-plans.js` | placeholder |
-| `/parent/plans/:planId` | `parent-plan` | `reference.js` | | done |
-| `/parent/plans/:planId/deposit` | `parent-deposit` | `reference.js` | | done (form page) |
-| `/parent/plans/:planId/withdraw` | `parent-withdraw` | TBD | `parent-money.js` | placeholder (form page) |
-| `/parent/plans/:planId/pay-out` | `parent-pay-out` | TBD | `parent-money.js` | placeholder (form page) |
-| `/parent/plans/:planId/roll-over` | `parent-roll-over` | TBD | `parent-money.js` | placeholder (form page) |
-| `/parent/plans/:planId/bonus` | `parent-bonus` | TBD | `parent-money.js` | placeholder (form page) |
-| `/parent/plans/:planId/entries/:entryId/reverse` | `parent-reverse` | TBD | `parent-money.js` | placeholder (form page) |
-| `/parent/requests/:requestId/approve` | `parent-request-approve` | TBD | `parent-money.js` | placeholder (form page) |
-| `/parent/rewards` | `parent-rewards` | TBD | `parent-rewards.js` | placeholder |
-| `/parent/security` | `parent-security` | TBD | `parent-admin.js` | placeholder |
-| anything else | `not-found` | `placeholders.js` | | done |
+| Route | Screen id | Owner file | Status |
+|---|---|---|---|
+| `/sign-in` | `sign-in` | `kid-auth.js` | done |
+| `/change-password` | `change-password` | `kid-auth.js` | done |
+| `/account` | `account` | `kid-auth.js` | done (kid and parent: `?as=kid`, `?as=parent`) |
+| `/` | `kid-home` | `reference.js` | done |
+| `/plans/:planId` | `kid-plan` | `reference.js` | done |
+| `/plans/:planId/ask` | `kid-ask` | `kid-auth.js` | done (form page) |
+| `/rewards` | `kid-rewards` | `kid-auth.js` | done |
+| `/parent` | `parent-overview` | `reference.js` | done |
+| `/parent/kids/:kidId` | `parent-kid` | `parent-plans.js` | done |
+| `/parent/liability` | `parent-liability` | `parent-admin.js` | done |
+| `/parent/open-plan` | `parent-open-plan` | `parent-plans.js` | done |
+| `/parent/people` | `parent-people` | `parent-admin.js` | done |
+| `/parent/plan-types` | `parent-plan-types` | `parent-plans.js` | done |
+| `/parent/plan-types/new` | `parent-plan-type-new` | `parent-plans.js` | done |
+| `/parent/plan-types/:planTypeId` | `parent-plan-type` | `parent-plans.js` | done |
+| `/parent/plans/:planId` | `parent-plan` | `reference.js` | done |
+| `/parent/plans/:planId/deposit` | `parent-deposit` | `reference.js` | done (form page) |
+| `/parent/plans/:planId/withdraw` | `parent-withdraw` | `parent-money.js` | done (form page) |
+| `/parent/plans/:planId/pay-out` | `parent-pay-out` | `parent-money.js` | done (form page) |
+| `/parent/plans/:planId/roll-over` | `parent-roll-over` | `parent-money.js` | done (form page) |
+| `/parent/plans/:planId/bonus` | `parent-bonus` | `parent-money.js` | done (form page) |
+| `/parent/plans/:planId/entries/:entryId/reverse` | `parent-reverse` | `parent-money.js` | done (form page) |
+| `/parent/requests/:requestId/approve` | `parent-request-approve` | `parent-money.js` | done (form page) |
+| `/parent/rewards` | `parent-rewards` | `parent-rewards.js` | done |
+| `/parent/security` | `parent-security` | `parent-admin.js` | done |
+| anything else | `not-found` | `placeholders.js` | done |
 
-Notes for builders:
+Shared by all screens: `redesign.css` (tokens and components), `app.js` (runtime, `FB.ui` builders, shared catalogs `FB.cat`), `widgets.js` (`FB.widgets`), `data.js` (`FB.data`: people, plans, policies, today). The rules are in `DIRECTION.md`.
 
-- The placeholder titles of `sign-in`, `change-password` and `parent-plan-type-new` are stand-ins; take the real titles from the feature's `messages.ts`.
-- Screens that the reference screens link to and that need their sample data: `kid-ask` (plan 3), `parent-request-approve` (requests 1 and 2, with `?back=`), `parent-kid` (kids 3 and 4), `parent-pay-out` and `parent-roll-over` (plan 4, matured), `parent-reverse` (plan 1, entry 17).
-- After a money form confirms, go back to the plan with a success notice: `ctx.go(paths.parentPlan(id), { flash })`, as `parent-deposit` does.
+Sample data kept in screen files (each adds to `FB.data` at the top of its file): `FB.data.liability`, `FB.data.people` (parent-admin), `FB.data.planTypes` (parent-plans), `FB.data.rewardsAdmin` (parent-rewards), `FB.data.awards`, `FB.data.recaps` (kid-auth). People, plans, policies and today's date come only from `data.js`.
