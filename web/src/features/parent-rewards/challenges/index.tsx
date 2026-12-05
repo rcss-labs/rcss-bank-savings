@@ -223,7 +223,7 @@ export default function ChallengesTab() {
         <Button variant="secondary" onClick={() => open('edit', challenge)}>
           {t('action_edit')}
         </Button>
-        <Button variant="danger" onClick={() => open('delete', challenge)}>
+        <Button variant="secondary" onClick={() => open('delete', challenge)}>
           {t('action_delete')}
         </Button>
       </>
