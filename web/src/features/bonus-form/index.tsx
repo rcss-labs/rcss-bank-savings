@@ -72,7 +72,10 @@ function BonusFormBody({
   const rows: PreviewRow[] = result
     ? [
         { label: t('balance_today'), value: money(summary.balance_agorot) },
-        { label: t('bonus'), value: money(result.entry.amount_agorot) },
+        {
+          label: t('bonus'),
+          value: <Money agorot={result.entry.amount_agorot} format={format.signedMoney} tone="plain" />,
+        },
         { label: t('new_balance'), value: money(result.balance_after_agorot), emphasis: true },
       ]
     : [];

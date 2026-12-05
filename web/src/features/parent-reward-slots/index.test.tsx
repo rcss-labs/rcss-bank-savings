@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { planFixture, summaryFixture } from '@/features/money-forms/fixtures';
@@ -147,7 +148,28 @@ const liability: Liability = {
   },
 };
 
+describe('OverviewAwards caption', () => {
+  it('hides the table caption visually so the heading is not repeated', () => {
+    renderScreen(<OverviewAwards overview={waitingOverview} />, { lang: 'en', viewport: 'desktop' });
+    const section = screen.getByRole('heading', { level: 2 }).closest('section');
+    expect(section?.className).toContain('section');
+    expect(section?.querySelector('caption')).toBeInTheDocument();
+    const css = readFileSync(`${__dirname}/parent-reward-slots.module.css`, 'utf8');
+    expect(css).toMatch(/\.section caption\s*\{[^}]*clip-path:\s*inset\(50%\)/);
+  });
+});
+
 describe('LiabilityBonuses', () => {
+  it('renders nothing when there are no kids', () => {
+    renderScreen(
+      <LiabilityBonuses liability={{ ...liability, bonuses: { ...liability.bonuses, kids: [] } }} />,
+      { lang: 'en', viewport: 'desktop' },
+    );
+    expect(document.body.textContent).toBe('');
+  });
+});
+
+describe('LiabilityBonuses figures', () => {
   it.each(langs)(
     'the liability panel shows the five totals and a row per kid with every figure labelled at phone width in %s at %s',
     (lang, viewport) => {
@@ -182,6 +204,12 @@ describe('LiabilityBonuses', () => {
       if (viewport === 'phone') {
         // card layout: every figure sits under a visible label in its own cell
         expect(section.querySelectorAll('dt').length).toBeGreaterThanOrEqual(5);
+        const card = within(section).getByRole('listitem');
+        for (const label of en
+          ? ['Monthly limit', 'So far', 'This month', 'Waiting', 'At most', 'Without approval']
+          : ['מגבלה חודשית', 'עד היום', 'החודש', 'מחכים לאישור', 'לכל היותר', 'בלי אישור']) {
+          expect(within(card).getByText(label)).toBeInTheDocument();
+        }
       } else {
         expect(within(section).getByRole('table')).toBeInTheDocument();
       }

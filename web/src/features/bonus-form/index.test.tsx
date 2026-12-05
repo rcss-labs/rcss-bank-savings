@@ -142,6 +142,44 @@ describe('BonusForm', () => {
   it('shows invalid_input from the preview in words', async () => {
     const { user } = renderForm({ api: { [URL]: apiError(400, 'invalid_input') } });
     await user.type(await screen.findByLabelText('Amount (₪)'), '20');
-    expect(await screen.findByRole('alert', undefined, SLOW)).toBeInTheDocument();
+    expect(await screen.findByRole('alert', undefined, SLOW)).toHaveTextContent(
+      'Some of the details are not valid. Please check and try again.',
+    );
+  });
+
+  it('shows the bonus row signed in the preview', async () => {
+    const { user } = renderForm();
+    await user.type(await screen.findByLabelText('Amount (₪)'), '20');
+    const panel = (await screen.findByText('Bonus', { selector: 'dt' }, SLOW)).closest(
+      'section',
+    ) as HTMLElement;
+    expect(panel).toHaveTextContent(/\+\s*₪?20\.00|\+.*20\.00/);
+  });
+
+  it('shows the translated reason when the request is still in progress', async () => {
+    const { user } = renderForm({
+      api: {
+        [URL]: (request: { query: string }) =>
+          request.query ? { body: bonusResult } : apiError(409, 'request_in_progress'),
+      },
+    });
+    await user.type(await screen.findByLabelText('Amount (₪)'), '20');
+    const confirm = screen.getByRole('button', { name: 'Confirm bonus' });
+    await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
+    await user.click(confirm);
+    expect(await screen.findByRole('alert')).toHaveTextContent('entries list');
+  });
+
+  it('after a network failure on confirm, tells the parent to check the entries list', async () => {
+    const { user } = renderForm({
+      api: {
+        [URL]: (request: { query: string }) => (request.query ? { body: bonusResult } : 'network-error'),
+      },
+    });
+    await user.type(await screen.findByLabelText('Amount (₪)'), '20');
+    const confirm = screen.getByRole('button', { name: 'Confirm bonus' });
+    await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
+    await user.click(confirm);
+    expect(await screen.findByRole('alert')).toHaveTextContent('check the plan’s entries list');
   });
 });

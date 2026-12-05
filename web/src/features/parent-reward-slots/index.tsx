@@ -117,6 +117,7 @@ export function LiabilityBonuses({ liability }: SlotProps['parent-liability-extr
   const t = useT(slotMessages);
   const format = useFormat();
   const { bonuses } = liability;
+  if (bonuses.kids.length === 0) return null;
   const money = (agorot: number) => <Money agorot={agorot} format={format.money} />;
 
   const stats: { key: string; label: string; value: number }[] = [

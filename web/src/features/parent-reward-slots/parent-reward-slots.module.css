@@ -1,7 +1,17 @@
 .action {
   display: grid;
   gap: var(--space-2);
-  max-inline-size: 14rem;
+  justify-items: start;
+}
+
+/* The h2 above each table names it; the caption stays the accessible name but is not drawn. */
+.section caption {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .reason {
