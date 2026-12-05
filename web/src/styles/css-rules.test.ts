@@ -34,6 +34,13 @@ describe('stylesheets', () => {
     expect(css).toMatch(/padding-inline:\s*var\(--space-8\)\s*;/);
   });
 
+  it('Money forces an amount left to right so direction marks cannot reorder it', () => {
+    const css = entries.find((entry) => entry.path === '/src/ui/Money/Money.module.css')?.css ?? '';
+    const amountBody = css.match(/\.amount\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(amountBody).toMatch(/unicode-bidi:\s*isolate-override/);
+    expect(amountBody).toMatch(/direction:\s*ltr/);
+  });
+
   it('no stylesheet uses left or right', () => {
     const offenders: string[] = [];
     for (const { path, css } of entries) {

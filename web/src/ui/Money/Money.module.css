@@ -1,8 +1,8 @@
 .amount {
   direction: ltr;
-  unicode-bidi: isolate;
+  unicode-bidi: isolate-override;
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .negative {
