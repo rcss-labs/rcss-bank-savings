@@ -27,6 +27,13 @@ export type GrowthChartProps = {
   maturesOn?: string | undefined;
   /** Chart height in pixels; by default 220 on phones and 280 on wider screens. */
   height?: number | undefined;
+  /**
+   * Replaces the default legend: only the entries given are listed (a projection-only chart leaves
+   * `history` out).
+   */
+  legend?: { history?: string; projection?: string } | undefined;
+  /** Replaces the default description read out for the drawing. */
+  description?: string | undefined;
 };
 
 type ChartPoint = Point & { kind: 'history' | 'projection'; day: number };
@@ -74,7 +81,15 @@ function toChartPoints(history: Point[], projection: Point[]): ChartPoint[] {
 const line = (coordinates: Array<[number, number]>) =>
   coordinates.map(([x, y], index) => `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
 
-export function GrowthChart({ history, projection, goal, maturesOn, height }: GrowthChartProps) {
+export function GrowthChart({
+  history,
+  projection,
+  goal,
+  maturesOn,
+  height,
+  legend,
+  description,
+}: GrowthChartProps) {
   const t = useT(chartMessages);
   const { lang } = useLanguage();
   const format = useFormat();
@@ -238,18 +253,24 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
 
   const selectedX = xs[selected ?? -1];
   const selectedY = ys[selected ?? -1];
+  const historyLabel = legend ? legend.history : t('legend_history');
+  const projectionLabel = legend ? legend.projection : t('legend_projection');
 
   return (
     <div className={styles.chart}>
       <ul className={styles.legend} data-testid="chart-legend">
-        <li className={styles.legendItem}>
-          <span className={styles.swatch} aria-hidden="true" />
-          {t('legend_history')}
-        </li>
-        <li className={styles.legendItem}>
-          <span className={`${styles.swatch} ${styles.swatchDashed}`} aria-hidden="true" />
-          {t('legend_projection')}
-        </li>
+        {historyLabel ? (
+          <li className={styles.legendItem}>
+            <span className={styles.swatch} aria-hidden="true" />
+            {historyLabel}
+          </li>
+        ) : null}
+        {projectionLabel ? (
+          <li className={styles.legendItem}>
+            <span className={`${styles.swatch} ${styles.swatchDashed}`} aria-hidden="true" />
+            {projectionLabel}
+          </li>
+        ) : null}
       </ul>
 
       <div
@@ -282,7 +303,7 @@ export function GrowthChart({ history, projection, goal, maturesOn, height }: Gr
           }}
         >
           <title id={titleId}>{t('title')}</title>
-          <desc id={descriptionId}>{t('description')}</desc>
+          <desc id={descriptionId}>{description ?? t('description')}</desc>
 
           {yTicks.map((tick, index) => {
             const y = yOf(tick);

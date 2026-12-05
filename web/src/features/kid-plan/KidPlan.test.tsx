@@ -166,7 +166,6 @@ describe.each([
     const text = pageText();
     for (const expected of [
       formatMoney(31260, lang), // balance
-      formatMoney(5060, lang), // interest earned
       formatMoney(26000, lang), // what the kid put in
       formatMoney(58740, lang), // goal left
       formatMoney(90000, lang), // goal
@@ -176,7 +175,6 @@ describe.each([
       formatMoney(150000, lang), // total cap
       formatDate('2027-12-04', lang), // end date
       formatPercentBP(1000, lang), // tax rate
-      t(lang, 'earnings_title'),
       t(lang, 'chart_title'),
       t(lang, 'terms_title'),
       t(lang, 'ended_title'),
@@ -186,6 +184,8 @@ describe.each([
     ]) {
       expect(text, expected).toContain(squash(expected));
     }
+    // The earnings figures belong to the plan extras slot, so the screen itself shows no earnings card.
+    expect(screen.queryByRole('heading', { name: /worked for|עבד בשבילי|עבד בשבילך/ })).toBeNull();
     expect(screen.getByRole('progressbar', { name: t(lang, 'goal_progress_bar') })).toBeInTheDocument();
     expect(screen.getByRole('slider')).toBeInTheDocument();
     expect(entryRows(lang)).toHaveLength(3);
