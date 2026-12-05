@@ -88,6 +88,7 @@ const rewards: KidRewards = {
       id: 21,
       title: 'Save 50 in November',
       source_kind: 'challenge',
+      source_id: 5,
       earned_on: '2026-11-22',
       bonus_agorot: 1500,
       bonus_status: 'paid',
@@ -97,6 +98,7 @@ const rewards: KidRewards = {
       id: 22,
       title: 'Helped Grandpa',
       source_kind: 'achievement',
+      source_id: 9,
       earned_on: '2026-11-18',
       bonus_agorot: 2000,
       bonus_status: 'waiting',
@@ -105,7 +107,8 @@ const rewards: KidRewards = {
     {
       id: 23,
       title: 'First interest',
-      source_kind: 'achievement',
+      source_kind: 'manual',
+      source_id: 0,
       earned_on: '2026-07-01',
       bonus_agorot: 0,
       bonus_status: 'none',
@@ -218,10 +221,14 @@ describe('kid rewards', () => {
       screenWith(rewards, { lang, viewport });
 
       expect(await screen.findByText('Save 50 in November')).toBeInTheDocument();
-      expect(screen.getByText(formatDate('2026-11-22', lang))).toBeInTheDocument();
-      expect(screen.getByText(plainSpaces(formatMoney(1500, lang)))).toBeInTheDocument();
-      expect(screen.getByText(tx(lang, 'bonus_paid'))).toBeInTheDocument();
-      expect(screen.getByText(tx(lang, 'bonus_waiting'))).toBeInTheDocument();
+      // The earned section, not the achievement badges, which repeat a waiting status.
+      const earned = screen.getByRole('region', {
+        name: translate(kidRewardsMessages, lang, 'section_earned'),
+      });
+      expect(within(earned).getByText(formatDate('2026-11-22', lang))).toBeInTheDocument();
+      expect(within(earned).getByText(plainSpaces(formatMoney(1500, lang)))).toBeInTheDocument();
+      expect(within(earned).getByText(tx(lang, 'bonus_paid'))).toBeInTheDocument();
+      expect(within(earned).getByText(tx(lang, 'bonus_waiting'))).toBeInTheDocument();
     });
   });
 
@@ -239,20 +246,31 @@ describe('kid rewards', () => {
     });
   });
 
-  it('hides what you earned when streaks, challenges and achievements are all off', async () => {
+  it('hides what you earned when nothing is earned and streaks, challenges and achievements are all off', async () => {
     screenWith({
       ...rewards,
+      awards: [],
       features: { ...allOn, streaks: false, challenges: false, achievements: false },
     });
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Monthly recaps' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2, name: 'What you earned' })).not.toBeInTheDocument();
-    expect(screen.queryByText('Save 50 in November')).not.toBeInTheDocument();
   });
 
-  it('shows the all-off empty state and asks for nothing else when every feature is off', async () => {
+  it('shows what you earned whatever the switches say when there are earned entries', async () => {
+    screenWith({
+      ...rewards,
+      features: { ...allOn, streaks: false, challenges: false, achievements: false, recap: false },
+    });
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'What you earned' })).toBeInTheDocument();
+    expect(screen.getByText('Save 50 in November')).toBeInTheDocument();
+  });
+
+  it('shows the all-off empty state and asks for nothing else when every feature is off and nothing is earned', async () => {
     const { api } = screenWith({
       ...rewards,
+      awards: [],
       features: { ...allOn, streaks: false, challenges: false, achievements: false, recap: false },
     });
 
@@ -264,6 +282,14 @@ describe('kid rewards', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2, name: 'What you earned' })).not.toBeInTheDocument();
     expect(api.calls.some((call) => call.path.endsWith('/recaps'))).toBe(false);
+  });
+
+  it('an earned achievement shows the bonus status of its own award, matched by source id', async () => {
+    screenWith(rewards, { lang: 'en' });
+
+    const badge = (await screen.findByText('Garden day')).closest('li') as HTMLElement;
+    expect(within(badge).getByText('Earned')).toBeInTheDocument();
+    expect(within(badge).getByText('Waiting for a parent')).toBeInTheDocument();
   });
 
   it('a finished challenge shows its outcome in words', async () => {

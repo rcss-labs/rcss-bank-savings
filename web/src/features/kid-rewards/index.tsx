@@ -46,20 +46,26 @@ function RewardSections({ kidId, rewards }: { kidId: number; rewards: KidRewards
   const t = useT(kidRewardsMessages);
   const { features } = rewards;
   const anyFeatureOn = features.streaks || features.challenges || features.achievements || features.recap;
-  if (!anyFeatureOn) {
+  // Earned entries stay visible whatever the switches say. With none, the list follows the three features that earn.
+  const earnedOn =
+    rewards.awards.length > 0 || features.streaks || features.challenges || features.achievements;
+  if (!anyFeatureOn && !earnedOn) {
     return <EmptyState title={t('all_off_title')}>{t('all_off_hint')}</EmptyState>;
   }
-  // Awards come from streaks, challenges and achievements, so the earned list follows those three.
-  const earnedOn = features.streaks || features.challenges || features.achievements;
 
   return (
-    <div className={styles.layout}>
-      {features.streaks ? <StreaksSection streaks={rewards.streaks} /> : null}
-      {features.challenges ? <ChallengesSection challenges={rewards.challenges} /> : null}
-      {features.achievements ? <AchievementsSection achievements={rewards.achievements} /> : null}
-      {earnedOn ? <EarnedSection awards={rewards.awards} /> : null}
-      {features.recap ? <Recaps kidId={kidId} /> : null}
-    </div>
+    <>
+      {anyFeatureOn ? null : <EmptyState title={t('all_off_title')}>{t('all_off_hint')}</EmptyState>}
+      <div className={styles.layout}>
+        {features.streaks ? <StreaksSection streaks={rewards.streaks} /> : null}
+        {features.challenges ? <ChallengesSection challenges={rewards.challenges} /> : null}
+        {features.achievements ? (
+          <AchievementsSection achievements={rewards.achievements} awards={rewards.awards} />
+        ) : null}
+        {earnedOn ? <EarnedSection awards={rewards.awards} /> : null}
+        {features.recap ? <Recaps kidId={kidId} /> : null}
+      </div>
+    </>
   );
 }
 
@@ -119,7 +125,13 @@ function ChallengesSection({ challenges }: { challenges: KidRewards['challenges'
   );
 }
 
-function AchievementsSection({ achievements }: { achievements: KidRewards['achievements'] }) {
+function AchievementsSection({
+  achievements,
+  awards,
+}: {
+  achievements: KidRewards['achievements'];
+  awards: KidAward[];
+}) {
   const t = useT(kidRewardsMessages);
   // Earned first; the server's order is kept within each group.
   const ordered = [...achievements].sort((a, b) => Number(b.earned) - Number(a.earned));
@@ -136,7 +148,10 @@ function AchievementsSection({ achievements }: { achievements: KidRewards['achie
           <ul className={styles.badgeList}>
             {ordered.map((achievement) => (
               <li key={achievement.id}>
-                <AchievementBadge achievement={achievement} />
+                <AchievementBadge
+                  achievement={achievement}
+                  bonusStatus={awardFor(achievement, awards)?.bonus_status ?? 'none'}
+                />
               </li>
             ))}
           </ul>
@@ -154,6 +169,11 @@ const SOURCE_LABEL: Record<KidAward['source_kind'], SourceKey> = {
   achievement: 'source_achievement',
   manual: 'source_manual',
 };
+
+/** The award an achievement earned, matched by id rather than by title. */
+function awardFor(achievement: KidRewards['achievements'][number], awards: KidAward[]): KidAward | undefined {
+  return awards.find((award) => award.source_kind === 'achievement' && award.source_id === achievement.id);
+}
 
 function EarnedSection({ awards }: { awards: KidAward[] }) {
   const t = useT(kidRewardsMessages);
