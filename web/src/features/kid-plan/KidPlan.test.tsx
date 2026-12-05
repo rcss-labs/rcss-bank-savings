@@ -192,6 +192,21 @@ describe.each([
     expect(entryRows(lang)).toHaveLength(3);
     expect(screen.getByRole('link', { name: t(lang, 'back_home') })).toHaveAttribute('href', '/');
   });
+
+  it('splits the balance figure', async () => {
+    renderPlan({
+      lang: 'en',
+      viewport,
+      entries: [
+        ...baseEntries,
+        entry({ id: 12, kind: 'deposit', source: 'external', effective_date: '2026-11-30' }),
+      ],
+    });
+    await loaded();
+    const minors = document.querySelectorAll('bdi .minor');
+    expect(minors).toHaveLength(1);
+    expect(minors[0]?.closest('bdi')?.textContent).toMatch(/^₪[\d,]+\.\d{2}$/);
+  });
 });
 
 describe('kid plan', () => {
