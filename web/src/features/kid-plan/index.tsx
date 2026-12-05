@@ -133,6 +133,7 @@ function PlanView({ plan, summary, series, entries }: PlanViewProps) {
                 agorot={summary.balance_agorot}
                 format={f.money}
                 tone="plain"
+                figure
               />
             </div>
             <div className={styles.putIn}>
@@ -185,6 +186,7 @@ function PlanView({ plan, summary, series, entries }: PlanViewProps) {
                     : []),
                   {
                     term: t('ended_receive'),
+                    total: true,
                     description: (
                       <strong>
                         <Money agorot={summary.net_if_ended_today_agorot} format={f.money} tone="plain" />
@@ -226,7 +228,12 @@ function GoalProgress({ plan, summary, f }: { plan: Plan; summary: PlanSummary; 
         </span>
         <span>{t('goal_amounts', { saved: f.money(summary.balance_agorot), goal: f.money(goal) })}</span>
       </div>
-      <ProgressBar value={summary.balance_agorot} max={goal} label={t('goal_progress_bar')} />
+      <ProgressBar
+        value={summary.balance_agorot}
+        max={goal}
+        label={t('goal_progress_bar')}
+        tone={summary.goal_reached ? 'done' : 'goal'}
+      />
       <div className={styles.goalLine}>
         {reached ? (
           <Tag tone="positive">{t('goal_reached')}</Tag>
