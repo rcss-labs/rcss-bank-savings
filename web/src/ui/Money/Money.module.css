@@ -12,3 +12,15 @@
 .positive {
   color: var(--color-positive);
 }
+
+.minor,
+.unit {
+  font-size: 0.5em;
+  font-weight: var(--weight-regular);
+  color: var(--color-secondary);
+  letter-spacing: 0;
+}
+
+.unit {
+  margin-inline: 0.15em;
+}

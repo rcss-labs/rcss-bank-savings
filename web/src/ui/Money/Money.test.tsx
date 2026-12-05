@@ -47,4 +47,30 @@ describe('Money', () => {
     const zeroSigned = render(<Money agorot={0} format={format} signed />);
     expect(zeroSigned.container.querySelector('bdi')?.className).not.toMatch(/positive/);
   });
+
+  describe('figure', () => {
+    it('splits an English amount', () => {
+      const { container } = render(<Money agorot={123450} format={() => '₪1,234.50'} figure />);
+      const bdi = container.querySelector('bdi');
+      expect(bdi?.textContent).toBe('₪1,234.50');
+      expect(bdi?.querySelector('.unit')?.textContent).toBe('₪');
+      const minors = bdi?.querySelectorAll('.minor') ?? [];
+      expect(minors).toHaveLength(1);
+      expect(minors[0]?.textContent).toBe('.50');
+    });
+
+    it('splits a Hebrew amount without changing its characters', () => {
+      const he = '‏412.60 ‏₪';
+      const { container } = render(<Money agorot={41260} format={() => he} figure />);
+      const bdi = container.querySelector('bdi');
+      expect(bdi?.textContent).toBe(he);
+      expect(bdi?.querySelector('.minor')?.textContent).toBe('.60');
+      expect(bdi?.querySelector('.unit')?.textContent).toBe('₪');
+    });
+
+    it('renders one text node without figure', () => {
+      const { container } = render(<Money agorot={123450} format={() => '₪1,234.50'} />);
+      expect(container.querySelector('bdi')?.querySelector('span')).toBeNull();
+    });
+  });
 });
