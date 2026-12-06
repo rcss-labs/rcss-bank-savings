@@ -1,0 +1,130 @@
+# Family Bank from the published images: no source code and no build needed.
+#
+#   cp .env.example .env            # then set POSTGRES_PASSWORD
+#   docker compose -f compose.images.yaml up -d --wait
+#
+# Same services, networks, limits, hardening and labels as compose.yaml; the only difference is
+# that api, web and backup are pulled from ghcr.io (published by .github/workflows/publish-images.yml
+# when a v*.*.* tag is pushed) instead of built. Change the version in the three image lines to upgrade.
+services:
+  db:
+    image: postgres:19.0-alpine3.24
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Jerusalem
+      POSTGRES_DB: ${POSTGRES_DB:-bank}
+      POSTGRES_USER: ${POSTGRES_USER:-bank}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    networks:
+      - data
+    cpus: 1.0
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    labels:
+      app: bank
+      env: prod
+      owner: family
+
+  api:
+    image: ghcr.io/rcss-labs/rcss-bank-savings-api:1.0.0
+    restart: unless-stopped
+    # The api drains in-flight requests for 20 s on SIGTERM; Docker's default 10 s would SIGKILL it first.
+    stop_grace_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Jerusalem
+      DATABASE_URL: postgres://${POSTGRES_USER:-bank}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-bank}?sslmode=disable
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    networks:
+      - data
+      - app
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: 1.0
+    mem_limit: 384m
+    labels:
+      app: bank
+      env: prod
+      owner: family
+
+  web:
+    image: ghcr.io/rcss-labs/rcss-bank-savings-web:1.0.0
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Jerusalem
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    networks:
+      - app
+      - public
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: 0.5
+    mem_limit: 128m
+    labels:
+      app: bank
+      env: prod
+      owner: family
+
+  backup:
+    image: ghcr.io/rcss-labs/rcss-bank-savings-backup:1.0.0
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Jerusalem
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-bank}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-bank}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - ./backups:/backups
+    networks:
+      - data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: 0.5
+    mem_limit: 256m
+    labels:
+      app: bank
+      env: prod
+      owner: family
+
+networks:
+  # data and app have no outbound route. data: db, api, backup (web cannot reach the database).
+  data:
+    internal: true
+  # app: api and web only (backup and db cannot reach the web tier).
+  app:
+    internal: true
+  # Normal bridge so web's published port works; only web joins it (compose.dev.yaml adds api for development).
+  public:
+
+volumes:
+  db-data:
