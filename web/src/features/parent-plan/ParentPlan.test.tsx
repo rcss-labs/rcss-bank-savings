@@ -206,6 +206,14 @@ describe('parent plan', () => {
     expect(screen.getByRole('slider')).toBeInTheDocument();
   });
 
+  it('splits the balance figure', async () => {
+    renderPlan();
+    await loaded();
+    const minors = document.querySelectorAll('bdi .minor');
+    expect(minors).toHaveLength(1);
+    expect(minors[0]?.closest('bdi')?.textContent).toMatch(/^₪[\d,]+\.\d{2}$/);
+  });
+
   it('shows bonuses as their own line, and no line without bonuses', async () => {
     renderPlan({ summary: { interest_earned_agorot: 5060, bonuses_earned_agorot: 700 } });
     await loaded();

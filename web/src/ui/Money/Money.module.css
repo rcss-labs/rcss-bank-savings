@@ -1,10 +1,30 @@
 .amount {
   direction: ltr;
-  unicode-bidi: isolate;
+  unicode-bidi: isolate-override;
   white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .negative {
   color: var(--color-negative);
+}
+
+.positive {
+  color: var(--color-positive);
+}
+
+.minor,
+.unit {
+  font-size: 0.5em;
+  font-weight: var(--weight-regular);
+  color: var(--color-secondary);
+  letter-spacing: 0;
+}
+
+.unit {
+  margin-inline: 0.15em;
+}
+
+.amount:lang(he) .unit {
+  margin-inline-start: -0.12em;
 }

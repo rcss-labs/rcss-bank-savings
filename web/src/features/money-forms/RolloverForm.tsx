@@ -284,6 +284,7 @@ function RolloverFormBody({
       {refusal ? <Notice tone="error">{textOf(refusal)}</Notice> : null}
       <RadioGroup
         legend={t('rollover_tax_legend')}
+        layout="row"
         value={taxChoice}
         onChange={(value) => setTaxChoice(value as TaxChoice)}
         options={[

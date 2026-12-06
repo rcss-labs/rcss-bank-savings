@@ -24,7 +24,6 @@ import {
   Notice,
   Tag,
   UserText,
-  WarningIcon,
 } from '@/ui';
 import { streakRulesMessages } from './messages';
 import { RuleDialog } from './RuleDialog';
@@ -152,12 +151,7 @@ export default function StreakRulesTab() {
       cell: (rule) => (
         <span className={styles.stack}>
           {rule.active ? <Tag tone="positive">{t('status_active')}</Tag> : <Tag>{t('status_off')}</Tag>}
-          {rule.below_minimum_kid_ids.length > 0 ? (
-            <Tag tone="warning">
-              <WarningIcon />
-              {belowMinimumText(rule)}
-            </Tag>
-          ) : null}
+          {rule.below_minimum_kid_ids.length > 0 ? <Tag tone="warning">{belowMinimumText(rule)}</Tag> : null}
         </span>
       ),
     },
@@ -192,7 +186,7 @@ export default function StreakRulesTab() {
               <Button variant="secondary" onClick={() => openEditor(rule)}>
                 {t('action_edit')}
               </Button>
-              <Button variant="danger" onClick={() => openDelete(rule)}>
+              <Button variant="secondary" onClick={() => openDelete(rule)}>
                 {t('action_delete')}
               </Button>
             </>

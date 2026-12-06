@@ -266,7 +266,7 @@ function StatusControl({ user, isSelf, onOpen }: { user: User; isSelf: boolean; 
   const label = user.active ? t('deactivate') : t('reactivate');
   if (!isSelf) {
     return (
-      <Button variant={user.active ? 'danger' : 'secondary'} onClick={onOpen}>
+      <Button variant="secondary" onClick={onOpen}>
         {label}
       </Button>
     );
@@ -274,7 +274,7 @@ function StatusControl({ user, isSelf, onOpen }: { user: User; isSelf: boolean; 
   const reasonId = `people-self-reason-${user.id}`;
   return (
     <span className={styles.selfStatus}>
-      <Button variant="danger" disabled aria-describedby={reasonId}>
+      <Button variant="secondary" disabled aria-describedby={reasonId}>
         {label}
       </Button>
       <span id={reasonId} className={styles.hint}>

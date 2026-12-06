@@ -4,14 +4,12 @@ import styles from './LoadingState.module.css';
 
 export type LoadingStateProps = Omit<ComponentProps<'div'>, 'children'> & { label: string };
 
-/** Placeholder blocks while a screen loads; the label is announced, the blocks are decoration. */
+/** A turning ring with its label beside it; the ring is decoration, the label is announced. */
 export function LoadingState({ label, className, ...rest }: LoadingStateProps) {
   return (
     <div {...rest} role="status" aria-busy="true" className={cx(styles.loading, className)}>
-      <span className="sr-only">{label}</span>
-      <div className={cx(styles.bar, styles.title)} aria-hidden="true" />
-      <div className={styles.bar} aria-hidden="true" />
-      <div className={styles.bar} aria-hidden="true" />
+      <span className={styles.ring} aria-hidden="true" />
+      <span>{label}</span>
     </div>
   );
 }

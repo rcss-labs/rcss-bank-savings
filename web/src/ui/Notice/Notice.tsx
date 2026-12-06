@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { cx } from '../cx';
-import { CheckIcon, InfoIcon, WarningIcon } from '../icons';
+import { CheckIcon, ErrorIcon, InfoIcon, WarningIcon } from '../icons';
 import styles from './Notice.module.css';
 
 export type NoticeTone = 'info' | 'success' | 'warning' | 'error';
@@ -10,7 +10,7 @@ export type NoticeProps = Omit<ComponentProps<'div'>, 'title'> & {
   title?: string;
 };
 
-const ICONS = { info: InfoIcon, success: CheckIcon, warning: WarningIcon, error: WarningIcon } as const;
+const ICONS = { info: InfoIcon, success: CheckIcon, warning: WarningIcon, error: ErrorIcon } as const;
 
 /** An icon, a border and text: colour is never the only signal. Errors interrupt (role alert). */
 export function Notice({ tone, title, className, children, ...rest }: NoticeProps) {

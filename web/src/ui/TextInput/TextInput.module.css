@@ -2,23 +2,24 @@
   display: block;
   inline-size: 100%;
   min-block-size: var(--target-min);
-  padding-inline: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   font: inherit;
   color: inherit;
-  background: var(--color-surface-raised);
+  background: var(--color-surface);
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: tabular-nums lining-nums;
+  transition: border-color var(--duration-fast) var(--ease);
 }
 
 .input:disabled {
-  background: var(--color-surface-sunken);
+  background: var(--color-raised);
   color: var(--color-disabled);
-  border-color: var(--color-border);
+  border-color: var(--color-hairline);
   cursor: not-allowed;
 }
 
 .input[aria-invalid="true"] {
   border-color: var(--color-negative);
-  border-width: 2px;
+  box-shadow: inset 0 0 0 1px var(--color-negative);
 }

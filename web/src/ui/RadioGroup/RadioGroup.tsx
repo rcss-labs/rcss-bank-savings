@@ -9,10 +9,19 @@ export type RadioGroupProps = Omit<ComponentProps<'div'>, 'onChange' | 'children
   options: RadioOption[];
   value: string;
   onChange(value: string): void;
+  layout?: 'column' | 'row';
 };
 
 /** A bordered choice per option; the label row is the hit area, the description is read after the name. */
-export function RadioGroup({ legend, options, value, onChange, className, ...rest }: RadioGroupProps) {
+export function RadioGroup({
+  legend,
+  options,
+  value,
+  onChange,
+  layout = 'column',
+  className,
+  ...rest
+}: RadioGroupProps) {
   const name = useId();
   const legendId = `${name}-legend`;
   return (
@@ -20,7 +29,7 @@ export function RadioGroup({ legend, options, value, onChange, className, ...res
       <div id={legendId} className={styles.legend}>
         {legend}
       </div>
-      <div className={styles.options}>
+      <div className={cx(styles.options, layout === 'row' && styles.row)}>
         {options.map((option) => {
           const descriptionId = `${name}-${option.value}-description`;
           return (

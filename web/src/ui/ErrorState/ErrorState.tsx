@@ -1,5 +1,6 @@
 import type { ComponentProps } from 'react';
 import { Button } from '../Button/Button';
+import { cx } from '../cx';
 import { Notice } from '../Notice/Notice';
 import styles from './ErrorState.module.css';
 
@@ -11,9 +12,9 @@ export type ErrorStateProps = Omit<ComponentProps<'div'>, 'title' | 'children'> 
   retryLabel?: string;
 };
 
-export function ErrorState({ title, detail, onRetry, retryLabel, ...rest }: ErrorStateProps) {
+export function ErrorState({ title, detail, onRetry, retryLabel, className, ...rest }: ErrorStateProps) {
   return (
-    <div {...rest}>
+    <div {...rest} className={cx(styles.state, className)}>
       <Notice tone="error" title={title}>
         {detail}
       </Notice>

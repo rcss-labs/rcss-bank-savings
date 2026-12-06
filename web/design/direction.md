@@ -1,5 +1,7 @@
 # Family Bank: design direction
 
+> Superseded by [redesign/DIRECTION.md](redesign/DIRECTION.md). Kept for history.
+
 Open `index.html` in a browser to see every screen in the four combinations (Hebrew and English, 360 px and 1280 px). Mockups are static HTML and CSS; the only script is a few lines that read `?lang=he|en` and set `lang`, `dir` and the links. Task 12 copies `tokens.css` into `web/src/styles/tokens.css` unchanged and builds the components below from it. Dark mode is out of scope.
 
 ## Character

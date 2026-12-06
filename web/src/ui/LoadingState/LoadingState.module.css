@@ -1,16 +1,28 @@
 .loading {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-6);
+  color: var(--color-secondary);
 }
 
-.bar {
-  background: var(--color-surface-sunken);
-  border-radius: var(--radius-md);
-  block-size: 5rem;
+.ring {
+  flex: none;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border-radius: 50%;
+  border: 2px solid var(--color-hairline);
+  border-block-start-color: var(--color-accent);
 }
 
-.title {
-  inline-size: 40%;
-  block-size: 1.5rem;
+@media (prefers-reduced-motion: no-preference) {
+  .ring {
+    animation: spin 900ms linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

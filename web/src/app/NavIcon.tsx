@@ -24,7 +24,7 @@ export function NavIcon({ name }: { name: IconName }) {
 
 export function MoreIcon() {
   return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" style={{ strokeWidth: 3 }}>
+    <svg className="icon icon-dots" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M5 12h.1M12 12h.1M19 12h.1" />
     </svg>
   );

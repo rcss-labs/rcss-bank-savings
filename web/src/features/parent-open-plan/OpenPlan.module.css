@@ -1,11 +1,14 @@
 .form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-6);
-  max-inline-size: 48rem;
+  min-inline-size: 0;
+  max-inline-size: 56rem;
 }
 
 .section {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-4);
   min-inline-size: 0;
 }
@@ -16,7 +19,7 @@
 
 .intro {
   margin: 0;
-  color: var(--color-muted);
+  color: var(--color-secondary);
 }
 
 .summary {

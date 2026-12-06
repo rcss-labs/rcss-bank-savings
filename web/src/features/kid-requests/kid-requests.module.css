@@ -1,7 +1,8 @@
 .requests,
 .mine {
-  display: grid;
-  gap: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   min-inline-size: 0;
 }
 
@@ -14,12 +15,12 @@
 }
 
 .askLink {
-  justify-self: start;
+  align-self: flex-start;
 }
 
 .list {
   display: grid;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -31,14 +32,15 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-4);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-lg);
 }
 
 .itemBody {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-1);
   min-inline-size: 0;
 }
@@ -47,7 +49,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
 }
 
 .note {
@@ -68,12 +70,14 @@
 
 .context {
   margin: 0;
-  color: var(--color-muted);
+  color: var(--color-secondary);
 }
 
 .form {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-5);
+  min-inline-size: 0;
   max-inline-size: 36rem;
 }
 
@@ -89,4 +93,5 @@
 .approval {
   margin: 0;
   color: var(--color-muted);
+  font-size: var(--text-sm);
 }

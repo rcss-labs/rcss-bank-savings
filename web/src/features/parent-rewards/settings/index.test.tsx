@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { KidRewardSettings } from '@/lib/api';
@@ -267,5 +268,22 @@ describe('parent rewards settings', () => {
     expect(
       within(yuval).getByText(/This account is inactive, so every reward section is off/),
     ).toBeInTheDocument();
+  });
+});
+
+describe('switch stylesheet', () => {
+  const css = readFileSync(`${import.meta.dirname}/Settings.module.css`, 'utf8');
+
+  it('draws the switch at the minimum touch size', () => {
+    const switchRule = /\.switch\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(switchRule).toMatch(/(^|[\s;{])inline-size:\s*var\(--target-min\)/);
+    expect(switchRule).toMatch(/(^|[\s;{])block-size:\s*var\(--target-min\)/);
+  });
+
+  it('keeps the switch state visible in forced-colors mode', () => {
+    const forced = /@media\s*\(forced-colors:\s*active\)\s*\{([\s\S]*)\}\s*$/.exec(css)?.[1] ?? '';
+    expect(forced).toMatch(/forced-color-adjust:\s*none/);
+    expect(forced).toMatch(/Highlight\b/);
+    expect(forced).toMatch(/HighlightText/);
   });
 });

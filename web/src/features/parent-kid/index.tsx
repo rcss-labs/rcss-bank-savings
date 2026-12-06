@@ -144,7 +144,7 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
       <Card className={styles.stats}>
         <div className={styles.stat}>
           <span className={styles.label}>{t('total_saved')}</span>
-          <Money className={styles.figure} agorot={home.total_saved} format={f.money} tone="plain" />
+          <Money figure className={styles.figure} agorot={home.total_saved} format={f.money} tone="plain" />
         </div>
         <div className={styles.stat}>
           <span className={styles.label}>{t('interest_earned')}</span>
@@ -193,7 +193,7 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
         <Card className={styles.stack}>
           <h2>{t('account_title')}</h2>
           <div className={styles.actionRow}>
-            <Button variant={kid.active ? 'danger' : 'secondary'} onClick={() => setConfirmingActive(true)}>
+            <Button variant="secondary" onClick={() => setConfirmingActive(true)}>
               {kid.active ? t('deactivate') : t('reactivate')}
             </Button>
           </div>
@@ -220,7 +220,7 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
         closeLabel={t('close')}
         footer={
           <ConfirmBar>
-            <Button variant="quiet" onClick={closeConfirm}>
+            <Button variant="secondary" onClick={closeConfirm}>
               {t('cancel')}
             </Button>
             <Button
@@ -281,7 +281,12 @@ function PlanCard({ plan, f }: { plan: HomePlan; f: Formatter }) {
       </div>
       {goal !== undefined ? (
         <>
-          <ProgressBar value={plan.balance} max={goal} label={t('plan_goal_progress')} />
+          <ProgressBar
+            value={plan.balance}
+            max={goal}
+            label={t('plan_goal_progress')}
+            tone={plan.goal_reached ? 'done' : 'goal'}
+          />
           <div className={styles.line}>
             {plan.goal_reached ? (
               <Tag tone="positive">{t('plan_goal_reached')}</Tag>
@@ -504,7 +509,7 @@ function ResetDialog({
       closeLabel={t('close')}
       footer={
         <ConfirmBar>
-          <Button variant="quiet" onClick={close}>
+          <Button variant="secondary" onClick={close}>
             {t('cancel')}
           </Button>
           <Button type="submit" form={formId} variant="danger" pending={reset.pending}>

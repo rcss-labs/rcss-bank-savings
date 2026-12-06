@@ -51,39 +51,41 @@ export function DataList<T>({
 
   if (wide) {
     return (
-      <table {...rest} className={cx(styles.table, className)}>
-        <caption className={styles.caption}>{caption}</caption>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th key={column.key} scope="col" className={column.align === 'end' ? styles.end : undefined}>
-                {column.header}
-              </th>
-            ))}
-            {rowAction ? (
-              <th scope="col">
-                <span className="sr-only">{actionsHeader}</span>
-              </th>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={rowKey(row)}>
+      <div className={styles.tableWrap}>
+        <table {...rest} className={cx(styles.table, className)}>
+          <caption className={styles.caption}>{caption}</caption>
+          <thead>
+            <tr>
               {columns.map((column) => (
-                <td key={column.key} className={column.align === 'end' ? styles.end : undefined}>
-                  {column.cell(row)}
-                </td>
+                <th key={column.key} scope="col" className={column.align === 'end' ? styles.end : undefined}>
+                  {column.header}
+                </th>
               ))}
               {rowAction ? (
-                <td>
-                  <div className={styles.actions}>{rowAction(row)}</div>
-                </td>
+                <th scope="col">
+                  <span className="sr-only">{actionsHeader}</span>
+                </th>
               ) : null}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={rowKey(row)}>
+                {columns.map((column) => (
+                  <td key={column.key} className={column.align === 'end' ? styles.end : undefined}>
+                    {column.cell(row)}
+                  </td>
+                ))}
+                {rowAction ? (
+                  <td>
+                    <div className={styles.actions}>{rowAction(row)}</div>
+                  </td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     );
   }
 

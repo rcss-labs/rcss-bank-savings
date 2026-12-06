@@ -18,7 +18,6 @@ import {
   Page,
   Tag,
   UserText,
-  WarningIcon,
 } from '@/ui';
 import { liabilityMessages } from './messages';
 import styles from './parent-liability.module.css';
@@ -112,13 +111,7 @@ function LiabilityContent({ liability }: { liability: Liability }) {
     {
       key: 'note',
       header: t('note'),
-      cell: (plan) =>
-        plan.no_monthly_cap ? (
-          <Tag tone="warning">
-            <WarningIcon />
-            {t('no_monthly_cap')}
-          </Tag>
-        ) : null,
+      cell: (plan) => (plan.no_monthly_cap ? <Tag tone="warning">{t('no_monthly_cap')}</Tag> : null),
     },
   ];
 
@@ -131,7 +124,7 @@ function LiabilityContent({ liability }: { liability: Liability }) {
           <DefinitionList
             items={[
               { term: t('before_tax'), description: money(totals.owed_now) },
-              { term: t('after_tax'), description: money(totals.owed_now_after_tax) },
+              { term: t('after_tax'), description: money(totals.owed_now_after_tax), total: true },
             ]}
           />
         </Card>
@@ -140,7 +133,11 @@ function LiabilityContent({ liability }: { liability: Liability }) {
           <DefinitionList
             items={[
               { term: t('before_tax'), description: money(totals.at_maturity_no_deposits) },
-              { term: t('after_tax'), description: money(totals.at_maturity_no_deposits_after_tax) },
+              {
+                term: t('after_tax'),
+                description: money(totals.at_maturity_no_deposits_after_tax),
+                total: true,
+              },
             ]}
           />
         </Card>
@@ -149,7 +146,11 @@ function LiabilityContent({ liability }: { liability: Liability }) {
           <DefinitionList
             items={[
               { term: t('before_tax'), description: money(totals.at_maturity_with_deposits) },
-              { term: t('after_tax'), description: money(totals.at_maturity_with_deposits_after_tax) },
+              {
+                term: t('after_tax'),
+                description: money(totals.at_maturity_with_deposits_after_tax),
+                total: true,
+              },
             ]}
           />
         </Card>

@@ -9,7 +9,7 @@ export { Dialog, type DialogProps } from './Dialog/Dialog';
 export { EmptyState, type EmptyStateProps } from './EmptyState/EmptyState';
 export { ErrorState, type ErrorStateProps } from './ErrorState/ErrorState';
 export { Field, type FieldProps } from './Field/Field';
-export { BackIcon, CheckIcon, CloseIcon, InfoIcon, WarningIcon } from './icons';
+export { BackIcon, CheckIcon, CloseIcon, ErrorIcon, InboxIcon, InfoIcon, WarningIcon } from './icons';
 export { LinkButton, type LinkButtonProps } from './LinkButton/LinkButton';
 export { type LinkComponentProps, LinkContext } from './LinkButton/LinkContext';
 export { LoadingState, type LoadingStateProps } from './LoadingState/LoadingState';

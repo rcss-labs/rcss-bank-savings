@@ -1,7 +1,7 @@
 import type { AchievementView, KidBonusStatus } from '@/lib/api/types';
 import { useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { CheckIcon, Money, ProgressBar, Tag, UserText } from '@/ui';
+import { Money, ProgressBar, Tag, UserText } from '@/ui';
 import styles from './AchievementBadge.module.css';
 import { BonusStatusTag } from './BonusStatusTag';
 import { RewardIcon } from './icons';
@@ -51,10 +51,7 @@ export function AchievementBadge({
         <div className={styles.state}>
           {earned ? (
             <>
-              <Tag tone="positive">
-                <CheckIcon />
-                {t('badge_earned')}
-              </Tag>
+              <Tag tone="positive">{t('badge_earned')}</Tag>
               {achievement.earned_on && (
                 <span className={styles.date}>{format.date(achievement.earned_on)}</span>
               )}

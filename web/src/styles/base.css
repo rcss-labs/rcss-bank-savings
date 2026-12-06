@@ -14,8 +14,8 @@ body {
   font-size: var(--text-base);
   line-height: var(--leading-normal);
   color: var(--color-text);
-  background: var(--color-surface);
-  font-feature-settings: var(--font-features-figures);
+  background: var(--color-page);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 h1,
@@ -28,23 +28,29 @@ p {
 h1 {
   font-size: var(--text-xl);
   line-height: var(--leading-tight);
-  font-weight: var(--weight-bold);
+  font-weight: var(--weight-medium);
 }
 
 h2 {
   font-size: var(--text-md);
-  line-height: var(--leading-tight);
-  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  font-weight: var(--weight-strong);
 }
 
 h3 {
   font-size: var(--text-base);
-  font-weight: var(--weight-bold);
+  line-height: var(--leading-snug);
+  font-weight: var(--weight-strong);
 }
 
 a {
   color: var(--color-accent);
   text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+strong {
+  font-weight: var(--weight-strong);
 }
 
 ul {
@@ -61,14 +67,18 @@ textarea {
 }
 
 svg.icon {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.75;
+  stroke-width: 1.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+svg.icon-dots {
+  stroke-width: 2.5;
 }
 
 /* Arrows that point along the reading direction mirror in right-to-left text. */
@@ -93,4 +103,10 @@ svg.icon {
 /* The page heading takes focus after navigation for screen readers; it needs no ring. */
 main h1[tabindex="-1"]:focus-visible {
   outline: none;
+}
+
+@media (min-width: 720px) {
+  h1 {
+    font-size: var(--text-2xl);
+  }
 }
