@@ -98,12 +98,13 @@ func Idempotent(idem IdempotencyStore, clk clock.Clock) func(http.Handler) http.
 }
 
 // runClaimed runs the handler for a key this request claimed, then stores a 2xx answer or frees
-// the key. Bookkeeping uses a context that survives the client disconnecting: the handler may
-// already have committed.
+// the key. The handler and the bookkeeping both use a context that survives the client
+// disconnecting: a cancelled handler could commit money and then report an error, which would
+// free the key and let a retry record the same money again.
 func runClaimed(w http.ResponseWriter, r *http.Request, next http.Handler, idem IdempotencyStore, userID int64, key string) {
-	capture := &captureWriter{ResponseWriter: w, status: http.StatusOK}
-	next.ServeHTTP(capture, r)
 	ctx := context.WithoutCancel(r.Context())
+	capture := &captureWriter{ResponseWriter: w, status: http.StatusOK}
+	next.ServeHTTP(capture, r.WithContext(ctx))
 	if capture.status >= 200 && capture.status < 300 {
 		if err := idem.CompleteIdempotencyKey(ctx, userID, key, capture.status, capture.body.Bytes()); err != nil {
 			log.Printf("idempotency: store response for %s %s: %v", r.Method, r.URL.Path, err)
