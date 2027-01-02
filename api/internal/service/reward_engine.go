@@ -128,7 +128,8 @@ func (e *RewardEngine) AfterRun(ctx context.Context, summary RunSummary) error {
 
 // AfterLedgerChange is the Ledger hook that runs after a money operation has committed.
 func (e *RewardEngine) AfterLedgerChange(ctx context.Context, kidID int64) {
-	if err := e.EvaluateKid(ctx, kidID); err != nil {
+	// The money has already committed, so evaluation must not die with the client's request.
+	if err := e.EvaluateKid(context.WithoutCancel(ctx), kidID); err != nil {
 		log.Printf("reward engine: evaluate kid %d: %v", kidID, err)
 	}
 }
