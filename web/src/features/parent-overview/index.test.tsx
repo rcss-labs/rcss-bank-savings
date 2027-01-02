@@ -2,8 +2,10 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
+import { planFixture } from '@/features/money-forms/fixtures';
 import type { Overview } from '@/lib/api';
 import type { Message } from '@/lib/i18n';
+import { apiError } from '@/test/mockApi';
 import { renderScreen, TEST_PARENT } from '@/test/render';
 import ParentOverview from '.';
 import { overviewMessages } from './messages';
@@ -35,17 +37,42 @@ const overview: Overview = {
   ],
 };
 
-const renderOverview = (value: Overview) =>
+const figures = {
+  owed_now: 171570,
+  owed_now_after_tax: 170000,
+  at_maturity_no_deposits: 180000,
+  at_maturity_no_deposits_after_tax: 178000,
+  at_maturity_with_deposits: 250000,
+  at_maturity_with_deposits_after_tax: 240000,
+  no_monthly_cap: false,
+};
+const liability = {
+  plans: [{ plan_id: 7, kid_id: 2, kid_name: 'Amit', name: 'Trip to Eilat', ...figures, owed_now: 65900 }],
+  totals: figures,
+  bonuses: {},
+};
+const plans = [
+  { ...planFixture, id: 7, kid_id: 2, name: 'Trip to Eilat', status: 'matured', matures_on: '2026-12-03' },
+  { ...planFixture, id: 8, kid_id: 2, name: 'Old plan', status: 'closed' },
+];
+
+const renderOverview = (value: Overview, api: Parameters<typeof renderScreen>[1] = {}) =>
   renderScreen(<ParentOverview />, {
     path: '/parent',
     me: TEST_PARENT,
     lang: 'en',
-    api: { 'GET /api/v1/overview': { body: value } },
+    api: {
+      'GET /api/v1/overview': { body: value },
+      'GET /api/v1/plans': { body: plans },
+      'GET /api/v1/liability': { body: liability },
+      'GET /api/v1/plans/7/series': { body: { history: [], projection: [] } },
+      ...api.api,
+    },
   });
 
 const kidRow = async (name: string) => {
-  const table = await screen.findByRole('table', { name: 'Kids and their savings' });
-  return within(table).getByRole('row', { name: new RegExp(name) });
+  const list = await screen.findByRole('list', { name: 'Kids and their savings' });
+  return within(list).getByRole('link', { name }).closest('li') as HTMLElement;
 };
 
 const textOf = (message: Message) => (typeof message === 'string' ? message : message.other);
@@ -105,26 +132,70 @@ describe('parent overview', () => {
 
   it('lists matured plans with balance and date and links to them', async () => {
     renderOverview(overview);
-    const planLinks = await screen.findAllByRole('link', { name: 'Trip to Eilat' });
-    expect(planLinks.length).toBeGreaterThan(0);
-    for (const link of planLinks) expect(link).toHaveAttribute('href', '/parent/plans/7');
-    const amitRow = within(await kidRow('Amit'));
-    expect(amitRow.getByText(/659\.00/)).toBeInTheDocument();
-    expect(amitRow.getByText(/03\/12\/2026/)).toBeInTheDocument();
-    const summary = screen.getByRole('table', { name: 'Plans ready to collect, by kid' });
-    expect(within(summary).getByText(/659\.00/)).toBeInTheDocument();
-    expect(within(summary).getByText(/03\/12\/2026/)).toBeInTheDocument();
+    const ready = await screen.findByRole('region', { name: 'Plans ready to collect' });
+    expect(within(ready).getByRole('link', { name: 'Trip to Eilat' })).toHaveAttribute(
+      'href',
+      '/parent/plans/7',
+    );
+    expect(within(ready).getByText(/659\.00/)).toBeInTheDocument();
+    expect(within(ready).getByText(/03\/12\/2026/)).toBeInTheDocument();
   });
 
-  it('a kid with nothing to collect shows none', async () => {
+  it('sums what is held for the kids', async () => {
     renderOverview(overview);
-    expect(within(await kidRow('Noa')).getByText('None')).toBeInTheDocument();
+    const label = await screen.findByText('Held for the kids');
+    expect(label.parentElement).toHaveTextContent('1,715.70');
+  });
+
+  it('shows how much is missing from the minimum', async () => {
+    renderOverview(overview);
+    expect(await screen.findByText(/short of the monthly minimum/)).toHaveTextContent(/Amit.*10\.00/);
+    expect(screen.getByText(/^Pocket money this month: .*10\.00.* of .*20\.00/)).toBeInTheDocument();
+    expect(screen.queryByText(/Noa.*short of/)).not.toBeInTheDocument();
+  });
+
+  it('lists each open plan with its balance from the liability report', async () => {
+    renderOverview(overview);
+    const section = await screen.findByRole('region', { name: 'Savings plans' });
+    const link = await within(section).findByRole('link', { name: 'Trip to Eilat' });
+    expect(link).toHaveAttribute('href', '/parent/plans/7');
+    expect(link.closest('li')).toHaveTextContent('659.00');
+    expect(link.closest('li')).toHaveTextContent(/ended \W*03\/12\/2026/);
+    expect(within(section).queryByRole('link', { name: 'Old plan' })).not.toBeInTheDocument();
+    const owes = screen.getByRole('region', { name: 'What the bank owes' });
+    expect(owes).toHaveTextContent('2,500.00');
+    expect(within(owes).getByRole('link', { name: 'Full breakdown in Liability' })).toHaveAttribute(
+      'href',
+      '/parent/liability',
+    );
+  });
+
+  it('keeps the kids when the plans fail to load, and retries', async () => {
+    let failing = true;
+    const { user } = renderOverview(overview, {
+      api: {
+        'GET /api/v1/plans': () => (failing ? apiError(500, 'internal') : { body: plans }),
+      },
+    });
+    expect(await screen.findByText(/The plans could not be loaded/)).toBeInTheDocument();
+    expect(await kidRow('Noa')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'What the bank owes' })).not.toBeInTheDocument();
+    failing = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('region', { name: 'What the bank owes' })).toBeInTheDocument();
+    expect(screen.queryByText(/The plans could not be loaded/)).not.toBeInTheDocument();
+  });
+
+  it('asks for no plans when there are no kids', async () => {
+    const { api } = renderOverview({ kids: [] });
+    await screen.findByRole('heading', { name: 'No kids yet' });
+    expect(api.calls.map((call) => call.path)).toEqual([expect.stringContaining('overview')]);
   });
 
   it('links each kid to their page', async () => {
     renderOverview(overview);
     expect(await screen.findByRole('link', { name: 'Noa' })).toHaveAttribute('href', '/parent/kids/1');
-    // Amit's name links from the kids table and from the ready-to-collect summary.
+    // Amit's name links from the kid rows and from the ready-to-collect list.
     const amitLinks = screen.getAllByRole('link', { name: 'Amit' });
     expect(amitLinks).toHaveLength(2);
     for (const link of amitLinks) expect(link).toHaveAttribute('href', '/parent/kids/2');

@@ -158,6 +158,15 @@ describe('parent rewards achievements tab', () => {
     expect(within(grandpaRow).getByRole('button', { name: 'Award' })).toBeEnabled();
   });
 
+  it('shows the description under the name', async () => {
+    setup(
+      {},
+      { list: [achievement({ id: 1, name: 'First interest', description: 'Kept money for a year' })] },
+    );
+    const table = await achievementsTable();
+    expect(within(rowNamed(table, /First interest/)).getByText('Kept money for a year')).toBeInTheDocument();
+  });
+
   it('the picker offers every icon from the API with a name each', async () => {
     const { user } = setup();
     const dialog = await openNewDialog(user);

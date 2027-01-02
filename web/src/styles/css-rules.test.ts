@@ -24,9 +24,30 @@ describe('stylesheets', () => {
     expect(paths).toContain('/src/styles/fonts.css');
   });
 
-  it('keeps tokens.css identical to the approved design file', () => {
-    const approved = readFileSync(`${webRoot}design/tokens.css`, 'utf8');
-    expect(readFileSync(`${webRoot}src/styles/tokens.css`, 'utf8')).toBe(approved);
+  it('tokens.css carries every token of the approved design', () => {
+    const direction = readFileSync(`${webRoot}design/bank/DIRECTION.md`, 'utf8');
+    const table = direction.split('## Tokens')[1]?.split('Plan colour families')[0] ?? '';
+    const tokens = readFileSync(`${webRoot}src/styles/tokens.css`, 'utf8').replace(/\s*\/\s*/g, '/');
+    const quoted = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '');
+    const pairs = table.split('\n').flatMap((line) => {
+      const [, name = '', value = ''] = line.split('|');
+      return quoted(name).map((token, index) => `${token}: ${quoted(value)[index]};`);
+    });
+    expect(pairs.length).toBeGreaterThan(15);
+    expect(pairs.filter((pair) => !tokens.includes(pair.replace(/\/\./g, '/0.')))).toEqual([]);
+  });
+
+  it('declares no Hebrew letters for the Latin families, so Hebrew always comes from Rubik', () => {
+    const fonts = entries.find((entry) => entry.path === '/src/styles/fonts.css')?.css ?? '';
+    const faces = [...fonts.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((match) => match[1] ?? '');
+    const withHebrew = faces.filter((face) => /U\+05[9A-F]/i.test(face));
+    expect(withHebrew).toHaveLength(1);
+    expect(withHebrew[0]).toContain('Rubik Variable');
+    const tokens = entries.find((entry) => entry.path === '/src/styles/tokens.css')?.css ?? '';
+    const hebrew = tokens.match(/:root:lang\(he\)\s*\{([^}]*)\}/)?.[1] ?? '';
+    for (const name of ['--disp', '--text']) {
+      expect(hebrew).toMatch(new RegExp(`${name}:\\s*"Rubik Variable"`));
+    }
   });
 
   it('tokens.css carries no legacy alias', () => {
@@ -35,6 +56,15 @@ describe('stylesheets', () => {
     expect(raw).not.toMatch(
       /--(color-surface-raised|color-surface-sunken|color-border|weight-bold|radius-full|elev-2|text-display|font-features-figures):/,
     );
+  });
+
+  // Rubik's tabular set also widens the brackets, so Hebrew text keeps proportional figures.
+  it('turns tabular figures off for Hebrew text and keeps them on amounts', () => {
+    const base = entries.find((entry) => entry.path === '/src/styles/base.css')?.css ?? '';
+    const hebrew = base.match(/:root:lang\(he\) body,[^{]*\{([^}]*)\}/)?.[1] ?? '';
+    expect(hebrew).toMatch(/font-variant-numeric:\s*lining-nums\s*;/);
+    const money = entries.find((entry) => entry.path === '/src/ui/Money/Money.module.css')?.css ?? '';
+    expect(money.match(/\.amount\s*\{([^}]*)\}/)?.[1]).toMatch(/font-variant-numeric:\s*tabular-nums/);
   });
 
   it('pads both inline sides of the money input so the currency sign never overlaps', () => {

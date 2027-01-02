@@ -1,34 +1,33 @@
-/* Layout: one column on phones in the design's order; from 1024 px streaks and challenges sit side by side, and achievements, the earned list and recaps each run full width under them. */
+/* One column of sections. */
 .layout {
-  display: grid;
-  gap: var(--space-6) var(--bento-gap);
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-inline-size: 0;
+}
+
+.count {
+  margin: 0;
+  font: var(--weight-medium) var(--text-lg) / var(--leading-snug) var(--disp);
+  color: var(--color-accent);
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-inline-size: 0;
 }
 
 .stack {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 
-.card {
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
-}
-
-.achievements > .card {
-  padding: 0;
-  background: none;
-  border: 0;
+.stack > * + * {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-hairline);
 }
 
 .muted {
@@ -45,10 +44,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-6);
-  background: var(--color-surface);
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-lg);
   color: var(--color-secondary);
 }
 
@@ -57,21 +52,32 @@
   color: var(--color-text);
 }
 
-.badgeList {
+.shelf {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--bento-gap);
+  grid-template-columns: repeat(auto-fill, minmax(9.25rem, 1fr));
+  gap: var(--space-8) var(--space-5);
 }
 
-.badgeList > li {
+.shelf > li {
   min-inline-size: 0;
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
+}
+
+/* The shared badge is a row; on the shelf the seal stands above its words. */
+.shelf > li > div {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.shelf > li > div > div {
+  align-self: stretch;
+}
+
+.shelf > li > div > div > div {
+  justify-content: center;
 }
 
 .cellStack {
@@ -92,6 +98,12 @@
   white-space: nowrap;
 }
 
+.recapList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
 .recapRow {
   display: flex;
   flex-wrap: wrap;
@@ -101,68 +113,4 @@
   min-block-size: var(--target-min);
   padding-block: var(--space-2);
   border-block-end: 1px solid var(--color-hairline);
-}
-
-.recapRow:last-child {
-  border-block-end: 0;
-}
-
-.recaps > ul {
-  list-style: none;
-  margin: 0;
-  padding: var(--space-2) var(--space-4);
-}
-
-@media (min-width: 720px) {
-  .card {
-    padding: var(--space-6);
-  }
-
-  .badgeList {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .badgeList > li {
-    padding: var(--space-6);
-  }
-
-  .recaps > ul {
-    padding: var(--space-2) var(--space-6);
-  }
-}
-
-@media (min-width: 1024px) {
-  .layout {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-areas:
-      "streaks challenges"
-      "achievements achievements"
-      "earned earned"
-      "recaps recaps";
-    align-items: start;
-  }
-
-  .badgeList {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .streaks {
-    grid-area: streaks;
-  }
-
-  .challenges {
-    grid-area: challenges;
-  }
-
-  .achievements {
-    grid-area: achievements;
-  }
-
-  .earned {
-    grid-area: earned;
-  }
-
-  .recaps {
-    grid-area: recaps;
-  }
 }

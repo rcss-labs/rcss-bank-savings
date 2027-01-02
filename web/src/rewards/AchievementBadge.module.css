@@ -5,43 +5,6 @@
   min-inline-size: 0;
 }
 
-.tile {
-  flex: none;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  border-radius: var(--radius-md);
-  display: grid;
-  place-items: center;
-}
-
-.tile :global(svg.icon) {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-}
-
-.earned .tile {
-  background: var(--color-accent);
-  border: 0;
-  color: var(--color-on-accent);
-}
-
-.open .tile {
-  background: none;
-  border: 1px dashed var(--color-border-strong);
-  color: var(--color-muted);
-}
-
-.small .tile {
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  border-radius: var(--radius-sm);
-}
-
-.small .tile :global(svg.icon) {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-}
-
 .body {
   flex: 1;
   min-inline-size: 0;

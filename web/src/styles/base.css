@@ -10,7 +10,7 @@ html {
 
 body {
   margin: 0;
-  font-family: var(--font-sans);
+  font-family: var(--text);
   font-size: var(--text-base);
   line-height: var(--leading-normal);
   color: var(--color-text);
@@ -25,14 +25,19 @@ p {
   margin: 0;
 }
 
+h1,
+h2 {
+  font-family: var(--disp);
+}
+
 h1 {
   font-size: var(--text-xl);
   line-height: var(--leading-tight);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-title);
 }
 
 h2 {
-  font-size: var(--text-md);
+  font-size: var(--text-h2);
   line-height: var(--leading-snug);
   font-weight: var(--weight-strong);
 }
@@ -64,6 +69,14 @@ input,
 select,
 textarea {
   font: inherit;
+}
+
+/* Rubik's tabular set widens "(" and ")", so Hebrew text keeps proportional figures; amounts (.amount) stay
+   tabular. The text fields are listed because they ask for tabular figures themselves. */
+:root:lang(he) body,
+:root:lang(he) textarea,
+:root:lang(he) input:not([inputmode]) {
+  font-variant-numeric: lining-nums;
 }
 
 svg.icon {
@@ -105,7 +118,7 @@ main h1[tabindex="-1"]:focus-visible {
   outline: none;
 }
 
-@media (min-width: 720px) {
+@media (min-width: 700px) {
   h1 {
     font-size: var(--text-2xl);
   }

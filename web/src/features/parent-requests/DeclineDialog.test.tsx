@@ -79,7 +79,7 @@ describe('DeclineDialog', () => {
   it("focus returns to the row's button after closing", async () => {
     const { user } = renderHost();
     await open(user);
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Keep the request' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Row decline' })).toHaveFocus());
   });
 });

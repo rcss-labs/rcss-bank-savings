@@ -6,5 +6,5 @@ export type ConfirmBarProps = ComponentProps<'div'>;
 
 /** Cancel then confirm. Fixed to the bottom on phones, an inline row on desktop. */
 export function ConfirmBar({ className, ...rest }: ConfirmBarProps) {
-  return <div {...rest} className={cx(styles.bar, className)} />;
+  return <div {...rest} data-surface="light" className={cx(styles.bar, className)} />;
 }

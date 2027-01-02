@@ -59,20 +59,22 @@ export default function ParentRewards() {
           {name === 'awards' && waitingCount > 0 ? (
             <span className={styles.count}>
               <span aria-hidden="true">{waitingCount}</span>
-              <span className={styles.srOnly}>{t('tab_awards_waiting', { count: waitingCount })}</span>
+              <span className="sr-only">{t('tab_awards_waiting', { count: waitingCount })}</span>
             </span>
           ) : null}
         </AppLink>
       ))}
     </nav>
   ) : (
-    <Field label={t('tabs_label')}>
-      <Select
-        value={tab}
-        options={TABS.map((name) => ({ value: name, label: labelFor(name) }))}
-        onChange={(event) => navigate(paths.parentRewards(event.target.value))}
-      />
-    </Field>
+    <div className={styles.picker}>
+      <Field label={t('tabs_label')}>
+        <Select
+          value={tab}
+          options={TABS.map((name) => ({ value: name, label: labelFor(name) }))}
+          onChange={(event) => navigate(paths.parentRewards(event.target.value))}
+        />
+      </Field>
+    </div>
   );
 
   return (

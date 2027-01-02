@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useFlash } from '@/app/flash';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
 import {
@@ -12,20 +11,37 @@ import {
 } from '@/lib/api';
 import { useFormat } from '@/lib/format';
 import { entries, sourceKey, useT } from '@/lib/i18n';
-import { useNavigate } from '@/lib/router';
-import { DateInput, Field, Money, Notice, Page, RadioGroup } from '@/ui';
-import { AmountField, type AmountState, NoteField, useAmountError } from './fields';
-import { MoneyFormLayout, PlanLoader } from './MoneyFormLayout';
+import { DateInput, Field, Money, Notice, Page, RadioGroup, UserText } from '@/ui';
+import {
+  AmountField,
+  type AmountState,
+  ChoiceError,
+  listProblems,
+  NoteField,
+  useAmountError,
+} from './fields';
+import { MoneyFlow, useEntryLine } from './MoneyFlow';
 import { moneyFormMessages } from './messages';
-import type { PreviewRow } from './PreviewPanel';
+import { PlanLoader } from './PlanLoader';
+import type { PreviewRow } from './ReviewSlip';
 import { useMoneyForm } from './useMoneyForm';
 
 export function DepositForm() {
   const planId = Number(useParams().planId);
   const tEntries = useT(entries);
+  // A new round reloads the plan and starts a fresh flow, with a fresh idempotency key.
+  const [round, setRound] = useState(0);
   return (
-    <PlanLoader planId={planId} title={tEntries('kind_deposit')}>
-      {(plan, summary, kidName) => <DepositFormBody plan={plan} summary={summary} kidName={kidName} />}
+    <PlanLoader key={round} planId={planId} title={tEntries('kind_deposit')}>
+      {(plan, summary, kidName) => (
+        <DepositFormBody
+          plan={plan}
+          summary={summary}
+          kidName={kidName}
+          restarted={round > 0}
+          again={() => setRound(round + 1)}
+        />
+      )}
     </PlanLoader>
   );
 }
@@ -39,18 +55,25 @@ function acceptedSources(plan: Plan): Source[] {
 
 type BodyProps = { plan: Plan; summary: PlanSummary; kidName: string | undefined };
 
-function DepositFormBody({ plan, summary, kidName }: BodyProps) {
+function DepositFormBody({
+  plan,
+  summary,
+  kidName,
+  restarted,
+  again,
+}: BodyProps & { restarted: boolean; again(): void }) {
   const t = useT(moneyFormMessages);
   const tEntries = useT(entries);
   const format = useFormat();
-  const { show } = useFlash();
-  const navigate = useNavigate();
 
   const sources = useMemo(() => acceptedSources(plan), [plan]);
   const [amount, setAmount] = useState<AmountState>({ value: null, raw: '' });
   const [source, setSource] = useState<string>(sources.length === 1 ? (sources[0] ?? '') : '');
   const [date, setDate] = useState(summary.today);
   const [note, setNote] = useState('');
+  /** Continue was pressed: empty required fields now say so. */
+  const [tried, setTried] = useState(false);
+  const entryLine = useEntryLine();
 
   const dateValid = date !== '' && date >= summary.earliest_deposit_date && date <= summary.today;
   const amountError = useAmountError(amount);
@@ -80,17 +103,18 @@ function DepositFormBody({ plan, summary, kidName }: BodyProps) {
     );
   }
 
-  const confirm = async () => {
-    const result = await form.confirm();
-    if (!result) return;
-    show(t('deposit_done', { amount: format.money(result.entry.amount_agorot) }));
-    navigate(paths.parentPlan(plan.id));
-  };
+  const money = (agorot: number) => <Money agorot={agorot} format={format.money} tone="plain" />;
+  const entered = (agorot: number, from: Source, on: string, text: string): PreviewRow[] => [
+    { label: t('review_amount'), value: money(agorot) },
+    { label: t('deposit_source'), value: tEntries(sourceKey(from)) },
+    { label: t('review_date'), value: format.date(on) },
+    { label: t('review_note'), value: text ? <UserText>{text}</UserText> : t('review_no_note') },
+  ];
 
   const result = form.preview.result;
-  const money = (agorot: number) => <Money agorot={agorot} format={format.money} tone="plain" />;
   const rows: PreviewRow[] = [];
-  if (result) {
+  if (input && result) {
+    rows.push(...entered(input.amount_agorot, input.source, date, note));
     if (plan.monthly_cap_agorot !== null && result.monthly_cap_remaining_agorot !== null) {
       rows.push({ label: t('deposit_monthly_cap_left'), value: money(result.monthly_cap_remaining_agorot) });
     }
@@ -100,36 +124,84 @@ function DepositFormBody({ plan, summary, kidName }: BodyProps) {
     rows.push({ label: t('deposit_new_balance'), value: money(result.balance_after_agorot), emphasis: true });
   }
 
+  const dateError = dateValid
+    ? undefined
+    : t('deposit_date_invalid', { earliest: format.date(summary.earliest_deposit_date) });
+  const amountProblem = amountError ?? (amount.raw.trim() === '' ? t('amount_invalid') : undefined);
+  const sourceProblem = sources.includes(source as Source) ? undefined : t('choose_source');
+  const problems = listProblems({
+    'flow-amount': amountProblem,
+    'flow-source': sourceProblem,
+    'flow-date': dateError,
+  });
+
   return (
-    <MoneyFormLayout
+    <MoneyFlow<DepositResult>
       title={title}
+      about="about_into"
       plan={plan}
       summary={summary}
       kidName={kidName}
-      cancelTo={paths.parentPlan(plan.id)}
-      confirmLabel={t('deposit_confirm')}
-      onConfirm={() => void confirm()}
       form={form}
-      rows={rows}
-      emptyText={t('deposit_preview_empty')}
-    >
-      <AmountField label={t('deposit_amount')} amount={amount} onChange={setAmount} error={amountError} />
-      <RadioGroup
-        legend={t('deposit_source')}
-        value={source}
-        onChange={setSource}
-        options={sources.map((option) => ({ value: option, label: tEntries(sourceKey(option)) }))}
-      />
-      <Field
-        label={t('deposit_date')}
-        hint={t('deposit_date_hint', { date: format.date(summary.earliest_deposit_date) })}
-        {...(dateValid
-          ? {}
-          : { error: t('deposit_date_invalid', { earliest: format.date(summary.earliest_deposit_date) }) })}
-      >
-        <DateInput value={date} min={summary.earliest_deposit_date} max={summary.today} onChange={setDate} />
-      </Field>
-      <NoteField value={note} onChange={setNote} />
-    </MoneyFormLayout>
+      preview={result}
+      limits
+      balanceAfter={(shown) => shown.balance_after_agorot}
+      focusOnMount={restarted}
+      problems={problems}
+      onProblems={() => setTried(true)}
+      review={{ title: t('preview_title'), rows, confirmLabel: t('deposit_confirm') }}
+      receipt={(recorded) => ({
+        title: t('deposit_recorded'),
+        rows: entered(
+          recorded.entry.amount_agorot,
+          recorded.entry.source as Source,
+          recorded.entry.effective_date,
+          recorded.entry.note,
+        ),
+        totalLabel: t('deposit_new_balance'),
+        total: money(recorded.balance_after_agorot),
+        foot: (
+          <>
+            <p>{t('deposit_done', { amount: format.money(recorded.entry.amount_agorot) })}</p>
+            <p>{entryLine([recorded.entry])}</p>
+          </>
+        ),
+      })}
+      again={{ label: t('deposit_again'), onClick: again }}
+      details={
+        <>
+          <AmountField
+            id="flow-amount"
+            label={t('deposit_amount')}
+            amount={amount}
+            onChange={setAmount}
+            error={tried ? amountProblem : amountError}
+          />
+          <RadioGroup
+            id="flow-source"
+            legend={t('deposit_source')}
+            value={source}
+            onChange={setSource}
+            options={sources.map((option) => ({ value: option, label: tEntries(sourceKey(option)) }))}
+            {...(tried && sourceProblem ? { 'aria-describedby': 'flow-source-error' } : {})}
+          />
+          {tried && sourceProblem ? <ChoiceError id="flow-source-error">{sourceProblem}</ChoiceError> : null}
+          <Field
+            label={t('deposit_date')}
+            hint={t('deposit_date_hint', { date: format.date(summary.earliest_deposit_date) })}
+            {...(dateError ? { error: dateError } : {})}
+          >
+            <DateInput
+              id="flow-date"
+              value={date}
+              min={summary.earliest_deposit_date}
+              max={summary.today}
+              onChange={setDate}
+            />
+          </Field>
+          <NoteField value={note} onChange={setNote} />
+        </>
+      }
+    />
   );
 }

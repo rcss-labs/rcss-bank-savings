@@ -9,12 +9,18 @@ const WITH_DECIMAL_COMMA = /^(\d+),(\d{1,2})$/;
 
 /** Display only: the one place an amount is divided, handed straight to Intl. */
 export function formatMoney(agorot: number, lang: Lang): string {
-  return currencyFormat(lang, 'auto').format(agorot / 100);
+  return inSentence(currencyFormat(lang, 'auto').format(agorot / 100), lang);
 }
 
-/** Like formatMoney but gains carry a plus sign; Intl places the sign correctly for right-to-left text. */
+/** Like formatMoney but gains carry a plus sign. */
 export function formatSignedMoney(agorot: number, lang: Lang): string {
-  return currencyFormat(lang, 'exceptZero').format(agorot / 100);
+  return inSentence(currencyFormat(lang, 'exceptZero').format(agorot / 100), lang);
+}
+
+// Hebrew writes "190.00 ₪", left to right. Intl's right-to-left marks would move the sign to the other side,
+// so they go, and the isolate keeps the words around the amount from reordering it. English needs neither.
+function inSentence(amount: string, lang: Lang): string {
+  return lang === 'he' ? `\u2066${amount.replace(BIDI_MARKS, '')}\u2069` : amount;
 }
 
 const currencyFormats = new Map<string, Intl.NumberFormat>();

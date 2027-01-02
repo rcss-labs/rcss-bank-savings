@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { Emblem } from '@/art';
 import type { Point } from '@/lib/api/types';
 import { useFormat } from '@/lib/format';
 import { LOCALE, useLanguage, useT } from '@/lib/i18n';
@@ -21,6 +22,11 @@ export type GrowthChartProps = {
   history: Point[];
   /** Forecast balances in agorot; the first point is today. */
   projection: Point[];
+  /**
+   * Forecast balances if deposits go on as they have; the first point is today. Drawn as the dashed main
+   * line, and the projection is then called "If nothing is added".
+   */
+  pace?: Point[] | undefined;
   /** Goal amount in agorot. */
   goal?: number | undefined;
   /** Date the plan ends (YYYY-MM-DD); the time axis runs to it. */
@@ -34,9 +40,13 @@ export type GrowthChartProps = {
   legend?: { history?: string; projection?: string } | undefined;
   /** Replaces the default description read out for the drawing. */
   description?: string | undefined;
+  /** Where it is drawn: on a white sheet (default) or on the dark top band. */
+  tone?: 'band' | 'sheet' | undefined;
+  /** The plan's emblem, for its colours. */
+  emblem?: Emblem | undefined;
 };
 
-type ChartPoint = Point & { kind: 'history' | 'projection'; day: number };
+type ChartPoint = Point & { kind: 'history' | 'projection' | 'pace'; day: number };
 
 const FALLBACK_WIDTH = 328; // a 360 px screen less its padding; used before the first measurement
 const PHONE_MAX_WIDTH = 480;
@@ -84,11 +94,14 @@ const line = (coordinates: Array<[number, number]>) =>
 export function GrowthChart({
   history,
   projection,
+  pace,
   goal,
   maturesOn,
   height,
   legend,
   description,
+  tone = 'sheet',
+  emblem,
 }: GrowthChartProps) {
   const t = useT(chartMessages);
   const { lang } = useLanguage();
@@ -102,6 +115,11 @@ export function GrowthChart({
 
   const points = useMemo(() => toChartPoints(history, projection), [history, projection]);
   const todayDate = projection[0]?.date ?? history.at(-1)?.date ?? '';
+  const pacePoints = useMemo(
+    () => (pace ?? []).map((point): ChartPoint => ({ ...point, kind: 'pace', day: dayNumber(point.date) })),
+    [pace],
+  );
+  const hasPace = pacePoints.length > 1;
   const todayIndex = Math.max(
     0,
     points.findLastIndex((point) => point.date <= todayDate),
@@ -120,7 +138,9 @@ export function GrowthChart({
   const current = points[selected ?? todayIndex] as ChartPoint;
 
   // Y axis: whole shekels, always from zero.
-  const highest = Math.max(0, goal ?? 0, ...points.map((point) => point.balance)) / 100;
+  const highest =
+    Math.max(0, goal ?? 0, ...points.map((point) => point.balance), ...pacePoints.map((p) => p.balance)) /
+    100;
   const yTicks = niceTicks(0, highest, phone ? 3 : 5);
   const yTop = yTicks.at(-1) ?? 1;
   const numberFormat = new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 2 });
@@ -133,7 +153,7 @@ export function GrowthChart({
 
   // X axis: time from the first point to the maturity date (or the last point).
   const firstDay = points[0]?.day ?? 0;
-  const lastPointDay = points[lastIndex]?.day ?? firstDay;
+  const lastPointDay = Math.max(points[lastIndex]?.day ?? firstDay, pacePoints.at(-1)?.day ?? firstDay);
   const maturityDay = maturesOn ? dayNumber(maturesOn) : Number.NaN;
   const lastDay = Number.isFinite(maturityDay) ? Math.max(maturityDay, lastPointDay) : lastPointDay;
   const xOf = linearScale([firstDay, lastDay], [plotLeft, plotRight]);
@@ -164,12 +184,14 @@ export function GrowthChart({
 
   const timeTicks = (() => {
     const count = lastDay === firstDay ? 1 : phone ? 3 : 5;
-    return Array.from({ length: count }, (_, index) => {
+    const ticks = Array.from({ length: count }, (_, index) => {
       const day =
         count === 1 ? firstDay : Math.round(firstDay + ((lastDay - firstDay) * index) / (count - 1));
       const anchor = index === 0 ? 'start' : index === count - 1 ? 'end' : 'middle';
-      return { day, anchor } as const;
+      return { day, anchor, label: format.date(isoFromDay(day), 'month') } as const;
     });
+    // A short plan would print one month several times over.
+    return ticks.filter((tick, index) => ticks.findIndex((other) => other.label === tick.label) === index);
   })();
 
   const todayX = xs[todayIndex] ?? plotLeft;
@@ -187,6 +209,9 @@ export function GrowthChart({
         : 'middle';
 
   const goalY = goal === undefined ? null : yOf(goal / 100);
+  // The label sits at the right end, so it goes under the goal line when the money ends above it.
+  const endBalance = (hasPace ? pacePoints : points).at(-1)?.balance ?? 0;
+  const goalLabelOffset = goal !== undefined && endBalance >= goal ? 16 : -6;
 
   function selectAt(clientX: number, element: SVGSVGElement) {
     const x = clientX - element.getBoundingClientRect().left;
@@ -234,30 +259,43 @@ export function GrowthChart({
     move();
   }
 
+  const historyLabel = legend ? legend.history : t('legend_history');
+  const projectionLabel = legend
+    ? legend.projection
+    : t(hasPace ? 'legend_no_deposits' : 'legend_projection');
   // Today's point carries the current balance, so it is not called a projection.
-  const describe = (point: ChartPoint) =>
-    t(
-      point.kind === 'history' ? 'kind_history' : point.date === todayDate ? 'kind_today' : 'kind_projection',
-    );
+  const describe = (point: ChartPoint) => {
+    if (point.kind === 'history') return t('kind_history');
+    if (point.kind === 'pace') return t('legend_pace');
+    if (point.date === todayDate) return t('kind_today');
+    return hasPace ? t('legend_no_deposits') : t('kind_projection');
+  };
+  // The table also lists the pace after today, by date; today itself is already there.
+  const tableRows = hasPace
+    ? [...points, ...pacePoints.filter((point) => point.date > todayDate)].sort((a, b) => a.day - b.day)
+    : points;
+  const currentAmount = format.money(current.balance);
   const readoutText =
     selected === null
       ? t('readout_today', {
           date: isolate(format.date(current.date)),
-          amount: isolate(format.money(current.balance)),
+          amount: currentAmount,
         })
       : t('readout_selected', {
           date: isolate(format.date(current.date)),
-          amount: isolate(format.money(current.balance)),
+          amount: currentAmount,
           kind: describe(current),
         });
 
   const selectedX = xs[selected ?? -1];
   const selectedY = ys[selected ?? -1];
-  const historyLabel = legend ? legend.history : t('legend_history');
-  const projectionLabel = legend ? legend.projection : t('legend_projection');
-
   return (
-    <div className={styles.chart}>
+    <div
+      className={styles.chart}
+      data-tone={tone}
+      data-emblem={emblem}
+      data-surface={tone === 'band' ? 'brand' : undefined}
+    >
       <ul className={styles.legend} data-testid="chart-legend">
         {historyLabel ? (
           <li className={styles.legendItem}>
@@ -265,9 +303,18 @@ export function GrowthChart({
             {historyLabel}
           </li>
         ) : null}
-        {projectionLabel ? (
+        {hasPace ? (
           <li className={styles.legendItem}>
             <span className={`${styles.swatch} ${styles.swatchDashed}`} aria-hidden="true" />
+            {t('legend_pace')}
+          </li>
+        ) : null}
+        {projectionLabel ? (
+          <li className={styles.legendItem}>
+            <span
+              className={`${styles.swatch} ${hasPace ? styles.swatchDotted : styles.swatchDashed}`}
+              aria-hidden="true"
+            />
             {projectionLabel}
           </li>
         ) : null}
@@ -303,24 +350,34 @@ export function GrowthChart({
           }}
         >
           <title id={titleId}>{t('title')}</title>
-          <desc id={descriptionId}>{description ?? t('description')}</desc>
+          <desc id={descriptionId}>{description ?? t(hasPace ? 'description_pace' : 'description')}</desc>
 
           {yTicks.map((tick, index) => {
             const y = yOf(tick);
             return (
               <g key={tick}>
                 <line className={styles.gridLine} x1={plotLeft} x2={plotRight} y1={y} y2={y} />
-                <text className={styles.text} x={plotLeft - 6} y={y + 4} textAnchor="end">
-                  {yLabels[index]}
-                </text>
+                {/* No axis number on the goal line: the goal has its own label. */}
+                {goalY !== null && Math.abs(y - goalY) < 12 ? null : (
+                  <text className={styles.text} x={plotLeft - 6} y={y + 4} textAnchor="end">
+                    {yLabels[index]}
+                  </text>
+                )}
               </g>
             );
           })}
           <line className={styles.axis} x1={plotLeft} x2={plotRight} y1={plotBottom} y2={plotBottom} />
 
-          {timeTicks.map(({ day, anchor }) => (
-            <text key={day} className={styles.text} x={xOf(day)} y={plotBottom + 18} textAnchor={anchor}>
-              {format.date(isoFromDay(day), 'month')}
+          {timeTicks.map(({ day, anchor, label }) => (
+            <text
+              key={label}
+              data-time-label=""
+              className={styles.text}
+              x={xOf(day)}
+              y={plotBottom + 18}
+              textAnchor={anchor}
+            >
+              {label}
             </text>
           ))}
           <text className={styles.text} x={todayLabelX} y={plotBottom + 36} textAnchor={todayAnchor}>
@@ -343,17 +400,6 @@ export function GrowthChart({
                 y2={goalY}
                 strokeDasharray="2 4"
               />
-              <text
-                data-goal-label=""
-                className={`${styles.text} ${styles.goalLabel} ${styles.isolate}`}
-                x={plotRight}
-                y={goalY - 6}
-                // In a right-to-left sentence "start" is the right edge, so the label ends at the plot edge.
-                direction={lang === 'he' ? 'rtl' : 'ltr'}
-                textAnchor={lang === 'he' ? 'start' : 'end'}
-              >
-                {`${t('goal')} ${format.money(goal ?? 0)}`}
-              </text>
             </g>
           )}
 
@@ -361,9 +407,17 @@ export function GrowthChart({
           {hasProjection ? (
             <path
               data-series="projection"
-              className={styles.projection}
+              className={hasPace ? styles.flat : styles.projection}
               d={line(projectionCoordinates)}
-              strokeDasharray="8 6"
+              strokeDasharray={hasPace ? '3 4' : '8 6'}
+            />
+          ) : null}
+          {hasPace ? (
+            <path
+              data-series="pace"
+              className={styles.pace}
+              d={line(pacePoints.map((point) => [xOf(point.day), yOf(point.balance / 100)]))}
+              strokeDasharray="7 5"
             />
           ) : null}
           {historyCoordinates.length > 0 ? (
@@ -374,6 +428,21 @@ export function GrowthChart({
                 <circle key={index} className={styles.dot} cx={xs[index]} cy={ys[index]} r={3.5} />
               ))
             : null}
+
+          {/* After the lines, with a halo, so that a line crossing the goal does not strike the words out. */}
+          {goalY === null ? null : (
+            <text
+              data-goal-label=""
+              className={`${styles.text} ${styles.goalLabel} ${styles.isolate}`}
+              x={plotRight}
+              y={goalY + goalLabelOffset}
+              // In a right-to-left sentence "start" is the right edge, so the label ends at the plot edge.
+              direction={lang === 'he' ? 'rtl' : 'ltr'}
+              textAnchor={lang === 'he' ? 'start' : 'end'}
+            >
+              {`${t('goal')} ${format.money(goal ?? 0)}`}
+            </text>
+          )}
 
           {selected === null ? null : (
             <g>
@@ -429,7 +498,7 @@ export function GrowthChart({
         <summary>{t('show_table')}</summary>
         <DataList
           caption={t('table_caption')}
-          rows={points}
+          rows={tableRows}
           rowKey={(point) => `${point.kind}-${point.date}`}
           columns={[
             {

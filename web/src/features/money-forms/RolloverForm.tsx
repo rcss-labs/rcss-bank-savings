@@ -1,5 +1,4 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { useFlash } from '@/app/flash';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
 import {
@@ -17,12 +16,30 @@ import { amountText, useFormat } from '@/lib/format';
 import { errorMessage, errors, useT } from '@/lib/i18n';
 import { common } from '@/lib/i18n/common';
 import { isolate } from '@/lib/i18n/isolate';
-import { useNavigate } from '@/lib/router';
-import { ErrorState, Field, LinkButton, LoadingState, Money, Notice, Page, RadioGroup, Select } from '@/ui';
-import { AmountField, type AmountState, NoteField, useAmountError } from './fields';
-import { MoneyFormLayout, PlanLoader } from './MoneyFormLayout';
+import {
+  ErrorState,
+  Field,
+  LinkButton,
+  LoadingState,
+  Money,
+  Notice,
+  Page,
+  RadioGroup,
+  Select,
+  UserText,
+} from '@/ui';
+import {
+  AmountField,
+  type AmountState,
+  ChoiceError,
+  listProblems,
+  NoteField,
+  useAmountError,
+} from './fields';
+import { MoneyFlow, useEntryLine } from './MoneyFlow';
 import { moneyFormMessages } from './messages';
-import type { PreviewRow } from './PreviewPanel';
+import { PlanLoader } from './PlanLoader';
+import type { PreviewRow } from './ReviewSlip';
 import styles from './RolloverForm.module.css';
 import { DEFAULT_DEBOUNCE_MS, useMoneyForm } from './useMoneyForm';
 
@@ -148,13 +165,12 @@ function RolloverFormBody({
   const t = useT(moneyFormMessages);
   const tErrors = useT(errors);
   const format = useFormat();
-  const { show } = useFlash();
-  const navigate = useNavigate();
 
   // The refusals of the target's rules say which plan they are about.
   const hasTax = plan.tax_rate_bp > 0;
   const [targetId, setTargetId] = useState('');
-  const targetName = isolate(targets.find((target) => String(target.id) === targetId)?.name ?? '');
+  const targetPlanName = targets.find((target) => String(target.id) === targetId)?.name ?? '';
+  const targetName = isolate(targetPlanName);
   const errorTexts = {
     plan_not_active: t('rollover_not_active'),
     cap_exceeded: t('rollover_cap_exceeded', { name: targetName }),
@@ -168,6 +184,8 @@ function RolloverFormBody({
   });
   const [taxChoice, setTaxChoice] = useState<TaxChoice>('');
   const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
+  const entryLine = useEntryLine();
 
   const amountError = useAmountError(amount, {
     agorot: summary.balance_agorot,
@@ -184,6 +202,7 @@ function RolloverFormBody({
   );
   // A tax-free plan has nothing to choose: the request always says "charge".
   const chosen: TaxChoice = hasTax ? taxChoice : 'charge';
+  const taxProblem = chosen === '' ? t('choose_tax') : undefined;
   const chosenInput = useMemo<RollOverInput | null>(
     () => (base && chosen ? { ...base, charge_tax: chosen === 'charge' } : null),
     [base, chosen],
@@ -212,14 +231,6 @@ function RolloverFormBody({
   const charge = outcome('charge');
   const waive = outcome('waive');
 
-  const confirm = async () => {
-    const result = await form.confirm();
-    if (!result || !chosenInput) return;
-    const target = targets.find((candidate) => candidate.id === chosenInput.target_plan_id);
-    show(t('rollover_done', { cash: format.money(result.cash_agorot), name: isolate(target?.name ?? '') }));
-    navigate(paths.parentPlan(plan.id));
-  };
-
   const money = (agorot: number) => <Money agorot={agorot} format={format.money} tone="plain" />;
   const taxWasWaived = (result: TakeOutResult) => result.entries.some((entry) => entry.tax_waived);
 
@@ -241,27 +252,33 @@ function RolloverFormBody({
       : t('rollover_outcome_loading');
   };
 
-  const result = form.preview.result;
-  const rows: PreviewRow[] = [];
-  if (result) {
-    rows.push({ label: t('rollover_leaves'), value: money(result.cash_agorot + result.tax_agorot) });
-    if (hasTax) {
-      rows.push(
-        taxWasWaived(result)
-          ? {
-              label: t('rollover_tax_waived'),
-              value: charge.result ? money(charge.result.tax_agorot) : t('rollover_outcome_loading'),
-            }
-          : {
-              label: t('withdraw_tax'),
-              hint: t('withdraw_tax_hint', { profit: format.money(result.profit_part_agorot) }),
-              value: money(result.tax_agorot),
-            },
-      );
+  /** The figures of a dry run or of the recorded result. */
+  const figures = (shown: TakeOutResult, recorded = false): PreviewRow[] => {
+    const rows: PreviewRow[] = [
+      { label: t('rollover_leaves'), value: money(shown.cash_agorot + shown.tax_agorot) },
+    ];
+    if (hasTax && !taxWasWaived(shown)) {
+      rows.push({
+        label: t('withdraw_tax'),
+        hint: t('withdraw_tax_hint', { profit: format.money(shown.profit_part_agorot) }),
+        value: money(shown.tax_agorot),
+      });
+    } else if (hasTax && (charge.result || (!recorded && !charge.error))) {
+      // The forgiven amount comes from the other dry run: a receipt, or a failed run, has no row for it.
+      rows.push({
+        label: t('rollover_tax_waived'),
+        value: charge.result ? money(charge.result.tax_agorot) : t('rollover_outcome_loading'),
+      });
     }
-    rows.push({ label: t('rollover_stays'), value: money(result.balance_after_agorot) });
-    rows.push({ label: t('rollover_arrives'), value: money(result.cash_agorot), emphasis: true });
-  }
+    rows.push({ label: t('rollover_target'), value: <UserText>{targetPlanName}</UserText> });
+    rows.push({ label: t('review_note'), value: note ? <UserText>{note}</UserText> : t('review_no_note') });
+    rows.push({ label: t('rollover_stays'), value: money(shown.balance_after_agorot) });
+    rows.push({ label: t('rollover_arrives'), value: money(shown.cash_agorot), emphasis: true });
+    return rows;
+  };
+
+  const result = form.preview.result;
+  const rows = result ? figures(result) : [];
 
   // Before a choice the panel is empty, so a refusal that applies to both outcomes is said here once.
   const refusal =
@@ -283,6 +300,8 @@ function RolloverFormBody({
     <>
       {refusal ? <Notice tone="error">{textOf(refusal)}</Notice> : null}
       <RadioGroup
+        id="flow-tax"
+        {...(tried && taxProblem ? { 'aria-describedby': 'flow-tax-error' } : {})}
         legend={t('rollover_tax_legend')}
         layout="row"
         value={taxChoice}
@@ -303,42 +322,89 @@ function RolloverFormBody({
     </>
   ) : null;
 
+  const amountProblem = amountError ?? (amount.raw.trim() === '' ? t('amount_invalid') : undefined);
+  const targetProblem = targetId === '' ? t('choose_target') : undefined;
+
   return (
-    <MoneyFormLayout
+    <MoneyFlow<TakeOutResult>
       title={t('rollover_title')}
+      about="about_from"
       plan={plan}
       summary={summary}
       kidName={kidName}
-      cancelTo={paths.parentPlan(plan.id)}
-      confirmLabel={t('rollover_confirm')}
-      onConfirm={() => void confirm()}
       form={form}
-      rows={rows}
-      emptyText={t('rollover_preview_empty')}
-      {...(hasTax && taxChoice
-        ? { previewTitle: t(taxChoice === 'charge' ? 'rollover_title_charge' : 'rollover_title_waive') }
-        : {})}
+      preview={result}
+      balanceAfter={(shown) => shown.balance_after_agorot}
+      problems={listProblems({
+        'flow-amount': amountProblem,
+        'flow-target': targetProblem,
+        'flow-tax': taxProblem,
+      })}
+      onProblems={() => setTried(true)}
       errorTexts={errorTexts}
-    >
-      <AmountField
-        label={t('rollover_amount')}
-        hint={t('rollover_amount_hint')}
-        amount={amount}
-        onChange={setAmount}
-        error={amountError}
-      />
-      <Field label={t('rollover_target')} hint={t('rollover_target_hint')}>
-        <Select value={targetId} onChange={(event) => setTargetId(event.target.value)} options={options} />
-      </Field>
-      <p className={styles.recorded}>{t('withdraw_recorded_today', { date: format.date(summary.today) })}</p>
-      {outcomes}
-      <NoteField value={note} onChange={setNote} />
-      {nothingToRollOver ? (
-        <LinkButton to={paths.parentPayOut(plan.id)} variant="secondary">
-          {t('rollover_pay_out_instead')}
-        </LinkButton>
-      ) : null}
-    </MoneyFormLayout>
+      errorActions={
+        nothingToRollOver ? (
+          <LinkButton to={paths.parentPayOut(plan.id)} variant="secondary">
+            {t('rollover_pay_out_instead')}
+          </LinkButton>
+        ) : null
+      }
+      review={{
+        title:
+          hasTax && taxChoice
+            ? t(taxChoice === 'charge' ? 'rollover_title_charge' : 'rollover_title_waive')
+            : t('preview_title'),
+        rows,
+        confirmLabel: t('rollover_confirm'),
+      }}
+      receipt={(recorded) => ({
+        title: t('rollover_recorded'),
+        rows: figures(recorded, true),
+        totalLabel: t('rollover_stays'),
+        total: money(recorded.balance_after_agorot),
+        foot: (
+          <>
+            <p>
+              {t('rollover_done', {
+                cash: format.money(recorded.cash_agorot),
+                name: isolate(targetPlanName),
+              })}
+            </p>
+            <p>{entryLine(recorded.entries)}</p>
+          </>
+        ),
+      })}
+      details={
+        <>
+          <AmountField
+            id="flow-amount"
+            label={t('rollover_amount')}
+            hint={t('rollover_amount_hint')}
+            amount={amount}
+            onChange={setAmount}
+            error={tried ? amountProblem : amountError}
+          />
+          <Field
+            label={t('rollover_target')}
+            hint={t('rollover_target_hint')}
+            {...(tried && targetProblem ? { error: targetProblem } : {})}
+          >
+            <Select
+              id="flow-target"
+              value={targetId}
+              onChange={(event) => setTargetId(event.target.value)}
+              options={options}
+            />
+          </Field>
+          <p className={styles.recorded}>
+            {t('withdraw_recorded_today', { date: format.date(summary.today) })}
+          </p>
+          {outcomes}
+          {tried && hasTax && taxProblem ? <ChoiceError id="flow-tax-error">{taxProblem}</ChoiceError> : null}
+          <NoteField value={note} onChange={setNote} />
+        </>
+      }
+    />
   );
 }
 

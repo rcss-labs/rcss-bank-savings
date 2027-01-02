@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalize } from '@/test/normalize';
-import { amountText, formatMoney, parseMoney } from './money';
+import { amountText, formatMoney, formatSignedMoney, parseMoney } from './money';
 
 describe('formatMoney', () => {
   it('formats Hebrew with the shekel sign and two decimals', () => {
@@ -27,6 +27,22 @@ describe('formatMoney', () => {
   it('groups thousands', () => {
     expect(normalize(formatMoney(1000000000, 'en'))).toBe('₪10,000,000.00');
     expect(normalize(formatMoney(1000000000, 'he'))).toContain('10,000,000.00');
+  });
+});
+
+describe('order of the shekel sign', () => {
+  // A left-to-right isolate with no inner marks: "250.00 ₪" stays in that order inside a Hebrew sentence.
+  it.each([
+    ['a positive amount', formatMoney(25000, 'he'), '250.00\u00a0₪'],
+    ['a negative amount', formatMoney(-25000, 'he'), '-250.00\u00a0₪'],
+    ['a signed gain', formatSignedMoney(25000, 'he'), '+250.00\u00a0₪'],
+    ['a signed loss', formatSignedMoney(-25000, 'he'), '-250.00\u00a0₪'],
+  ])('writes %s left to right', (_, text, inside) => {
+    expect(text).toBe(`\u2066${inside}\u2069`);
+  });
+
+  it('adds nothing to an English amount', () => {
+    expect(formatMoney(25000, 'en')).toBe('₪250.00');
   });
 });
 

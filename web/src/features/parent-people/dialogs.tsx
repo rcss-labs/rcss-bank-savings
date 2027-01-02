@@ -13,7 +13,7 @@ import {
 import { useAction } from '@/lib/async';
 import { common, errorMessage, errors, policyRuleMessage, type Translator, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
-import { Button, Dialog, Field, Notice, Select, TextInput } from '@/ui';
+import { Button, CloseIcon, Dialog, Field, Notice, Select, TextInput } from '@/ui';
 import { peopleMessages } from './messages';
 import styles from './People.module.css';
 
@@ -50,12 +50,18 @@ function RulesList({ policy, failed }: { policy: Policy; failed: PolicyRule[] })
     <div className={styles.rules}>
       <p className={styles.rulesTitle}>{t('rules_title')}</p>
       <ul>
-        {applicableRules(policy).map((rule) => (
-          <li key={rule}>
-            <span>{policyRuleMessage(tErrors, rule, policy)}</span>
-            {failed.includes(rule) ? <span className={styles.unmet}> {t('rule_not_met')}</span> : null}
-          </li>
-        ))}
+        {applicableRules(policy).map((rule) => {
+          const unmet = failed.includes(rule);
+          return (
+            <li key={rule} className={unmet ? styles.unmet : undefined}>
+              {unmet ? <CloseIcon /> : <span className={styles.dot} aria-hidden="true" />}
+              <span>
+                {policyRuleMessage(tErrors, rule, policy)}
+                {unmet ? <span className="sr-only"> {t('rule_not_met')}</span> : null}
+              </span>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
@@ -80,6 +86,8 @@ export function AddPersonDialog({ open, closeLabel, onClose, policies, onAdded }
   const [username, setUsername] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  // A typed password does not outlive the dialog, however it was closed.
+  if (!open && password !== '') setPassword('');
   const [clientErrors, setClientErrors] = useState({ username: '', displayName: '' });
   const create = useAction(async (person: NewPerson) => {
     await createUser(person);
@@ -154,6 +162,8 @@ export function AddPersonDialog({ open, closeLabel, onClose, policies, onAdded }
           <TextInput
             value={password}
             autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
             dir="ltr"
             onChange={(event) => setPassword(event.target.value)}
           />
@@ -254,6 +264,9 @@ export function ResetPasswordDialog({
   const tCommon = useT(common);
   const tErrors = useT(errors);
   const [password, setPassword] = useState('');
+  if (!open && password !== '') setPassword('');
+  const [submitted, setSubmitted] = useState(false);
+  const missing = submitted && password === '';
   const reset = useAction(async (temporary: string) => {
     await resetPassword(user.id, temporary);
     return true;
@@ -261,6 +274,8 @@ export function ResetPasswordDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    setSubmitted(true);
+    if (password === '') return;
     if (await reset.run(password)) onReset();
   };
 
@@ -275,23 +290,33 @@ export function ResetPasswordDialog({
           <Button variant="secondary" onClick={onClose}>
             {tCommon('cancel')}
           </Button>
-          <Button type="submit" form="people-reset-form" pending={reset.pending}>
+          <Button type="submit" form="people-reset-form" variant="danger" pending={reset.pending}>
             {t('reset_submit')}
           </Button>
         </>
       }
     >
-      <form id="people-reset-form" className={styles.form} onSubmit={submit}>
+      <form id="people-reset-form" className={styles.form} onSubmit={submit} noValidate>
         {reset.error ? <Notice tone="error">{errorMessage(tErrors, reset.error)}</Notice> : null}
-        <Field label={t('temporary_password')} hint={t('reset_note')}>
+        <Field
+          label={t('reset_field')}
+          hint={t('reset_note')}
+          {...(missing ? { error: t('reset_required') } : {})}
+        >
           <TextInput
             value={password}
             autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
             dir="ltr"
-            onChange={(event) => setPassword(event.target.value)}
+            onChange={(event) => {
+              reset.reset();
+              setPassword(event.target.value);
+            }}
           />
         </Field>
         <RulesList policy={policy} failed={failedRulesOf(reset.error)} />
+        {policy.require_lower ? <p className={styles.note}>{t('reset_keyboard_note')}</p> : null}
       </form>
     </Dialog>
   );
@@ -299,20 +324,19 @@ export function ResetPasswordDialog({
 
 type StatusDialogProps = DialogBaseProps & {
   user: User;
-  onChanged(): void;
+  /** Gets the account as the server saved it. */
+  onChanged(saved: User): void;
 };
 
 export function StatusDialog({ open, closeLabel, onClose, user, onChanged }: StatusDialogProps) {
   const t = useT(peopleMessages);
   const tCommon = useT(common);
   const tErrors = useT(errors);
-  const change = useAction(async () => {
-    await updateUser(user.id, { active: !user.active });
-    return true;
-  });
+  const change = useAction(() => updateUser(user.id, { active: !user.active }));
 
   const confirm = async () => {
-    if (await change.run()) onChanged();
+    const saved = await change.run();
+    if (saved) onChanged(saved);
   };
 
   return (
@@ -340,7 +364,13 @@ export function StatusDialog({ open, closeLabel, onClose, user, onChanged }: Sta
         </>
       }
     >
-      <p>{user.active ? t('deactivate_body') : t('reactivate_body')}</p>
+      <p>
+        {user.active
+          ? t(user.role === 'kid' ? 'deactivate_body_kid' : 'deactivate_body', {
+              name: isolate(user.display_name),
+            })
+          : t('reactivate_body')}
+      </p>
       {change.error ? <Notice tone="error">{errorMessage(tErrors, change.error)}</Notice> : null}
     </Dialog>
   );

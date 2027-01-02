@@ -18,6 +18,7 @@ export function Notice({ tone, title, className, children, ...rest }: NoticeProp
   return (
     <div
       {...rest}
+      data-surface="light"
       role={tone === 'error' ? 'alert' : 'status'}
       className={cx(styles.notice, styles[tone], className)}
     >

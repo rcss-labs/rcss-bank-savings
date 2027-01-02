@@ -2,7 +2,7 @@ import type { Earnings, Plan, PlanSummary } from '@/lib/api';
 import type { LoadState } from '@/lib/async/useLoad';
 import { useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { Card, DefinitionList, Money } from '@/ui';
+import { DefinitionList, Money } from '@/ui';
 import { planExtrasMessages } from './messages';
 import styles from './PlanExtras.module.css';
 
@@ -34,29 +34,32 @@ export function EarningsCard({
     return null;
   }
 
-  const items = row
-    ? [
-        { term: t('earnings_month'), description: money(row.interest_this_month) },
-        { term: t('earnings_total'), description: money(row.interest_total) },
-        { term: t('earnings_on_interest'), description: money(row.interest_on_interest_total) },
-        ...(row.bonuses_total > 0
-          ? [{ term: t('earnings_bonuses'), description: money(row.bonuses_total) }]
-          : []),
-      ]
-    : [
-        { term: t('earnings_interest_only'), description: money(summary.interest_earned_agorot) },
-        ...(summary.bonuses_earned_agorot > 0
-          ? [{ term: t('earnings_bonuses'), description: money(summary.bonuses_earned_agorot) }]
-          : []),
-      ];
+  // The total is the large figure; the rest is listed under it, so no figure is shown twice.
+  const total = row
+    ? { term: t('earnings_total'), agorot: row.interest_total }
+    : { term: t('earnings_interest_only'), agorot: summary.interest_earned_agorot };
+  const bonuses = row ? row.bonuses_total : summary.bonuses_earned_agorot;
+  const items = [
+    ...(row
+      ? [
+          { term: t('earnings_month'), description: money(row.interest_this_month) },
+          { term: t('earnings_on_interest'), description: money(row.interest_on_interest_total) },
+        ]
+      : []),
+    ...(bonuses > 0 ? [{ term: t('earnings_bonuses'), description: money(bonuses) }] : []),
+  ];
 
   return (
-    <Card className={styles.card} role="region" aria-labelledby={`earnings-${plan.id}`}>
+    <section className={styles.part} aria-labelledby={`earnings-${plan.id}`}>
       <h2 id={`earnings-${plan.id}`} className={styles.heading}>
         {t('earnings_title')}
       </h2>
       <p className={styles.sub}>{t('earnings_intro')}</p>
-      <DefinitionList items={items} />
-    </Card>
+      <div>
+        <p className={styles.sub}>{total.term}</p>
+        <p className={styles.total}>{money(total.agorot)}</p>
+      </div>
+      {items.length > 0 ? <DefinitionList items={items} /> : null}
+    </section>
   );
 }

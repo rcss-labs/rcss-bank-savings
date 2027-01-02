@@ -358,8 +358,10 @@ test('@smoke the simulator redraws when a slider moves and saves nothing', async
   await expect(card.getByRole('textbox', { name: t('sim_deposit_exact'), exact: true })).toBeVisible();
   await expect(card.getByRole('spinbutton', { name: t('sim_months_exact'), exact: true })).toBeVisible();
   // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
-  const resultOf = async () => normalize(await card.locator('[aria-busy]').innerText());
-  await expect(card.locator('[aria-busy="false"]'), 'the first answer is drawn').toBeVisible();
+  const resultOf = async () => normalize(await card.locator('p[aria-busy]').innerText());
+  // The line under the sliders and the totals below it are drawn from the same answer.
+  await expect(card.locator('p[aria-busy="false"]'), 'the first answer is drawn').toBeVisible();
+  await expect(card.locator('[aria-busy="true"]')).toHaveCount(0);
   const before = await resultOf();
 
   const moveToTheEnds = async () => {

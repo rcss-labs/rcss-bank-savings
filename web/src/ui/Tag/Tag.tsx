@@ -17,7 +17,7 @@ const ICONS: Partial<Record<TagTone, () => ReactElement>> = {
 export function Tag({ tone = 'neutral', className, children, ...rest }: TagProps) {
   const Icon = ICONS[tone];
   return (
-    <span {...rest} className={cx(styles.tag, styles[tone], className)}>
+    <span {...rest} data-surface="light" className={cx(styles.tag, styles[tone], className)}>
       {Icon ? <Icon /> : null}
       {children}
     </span>

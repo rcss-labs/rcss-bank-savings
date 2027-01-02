@@ -21,60 +21,130 @@
   transform: none;
 }
 
-.body {
-  flex: 1;
-  min-inline-size: 0;
-  display: flex;
-  flex-direction: column;
+/* The header and a page's green band read as one counter. */
+.top {
+  background: var(--brand);
 }
 
-.topbar {
+.topIn {
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
+  align-items: stretch;
+  gap: var(--space-4);
+  inline-size: 100%;
+  max-inline-size: var(--content-max);
   min-block-size: var(--topbar-height);
+  margin-inline: auto;
   padding-inline: var(--space-4);
-  background: var(--color-surface);
-  border-block-end: 1px solid var(--color-hairline);
-}
-
-.who {
-  margin-inline-start: auto;
-  font-size: var(--text-sm);
-  color: var(--color-muted);
 }
 
 .brand {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--space-2);
+  white-space: nowrap;
+  font-family: var(--disp);
+  font-size: var(--text-md);
   font-weight: var(--weight-strong);
-  font-size: var(--text-base);
 }
 
-.brandMark {
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  display: inline-grid;
-  place-items: center;
-  font-size: var(--text-base);
+.end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* The switch aligns itself to the start; in the header it stands in the middle, in the header's small type. */
+.end fieldset {
+  align-self: center;
+  font-size: var(--text-sm);
+}
+
+.end fieldset button {
+  font-size: inherit;
+}
+
+.end .signOut {
+  padding-inline: var(--space-2);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* Read out always; shown only where there is room for it. */
+.who {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 1280px) {
+  .who {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+}
+
+/* Desktop navigation, inside the header */
+.nav {
+  display: flex;
+  min-inline-size: 0;
+}
+
+.list {
+  display: flex;
+}
+
+.list > li {
+  display: flex;
+}
+
+.nav .link {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--target-min);
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+  font-size: var(--text-label);
+  color: var(--color-secondary);
+  text-decoration: none;
+  border-block: 3px solid transparent;
+  transition: color var(--duration-fast) var(--ease);
+}
+
+.nav .link :global(svg.icon) {
+  display: none;
+}
+
+.nav .link[aria-current="page"] {
+  color: var(--color-text);
   font-weight: var(--weight-medium);
+  border-block-end-color: var(--color-text);
 }
 
 .main {
   flex: 1;
   inline-size: 100%;
-  max-inline-size: var(--content-max);
-  margin-inline: auto;
-  padding: var(--space-4);
+  min-inline-size: 0;
   padding-block-end: calc(var(--bar-height) + var(--space-8));
 }
 
 .main:focus {
   outline: none;
+}
+
+/* A Page lays itself out edge to edge; whatever else stands in the page area keeps the page column. */
+.main > :not([data-page]) {
+  inline-size: calc(100% - 2 * var(--page-gutter));
+  max-inline-size: var(--content-max);
+  margin-block-start: var(--space-4);
+  margin-inline: auto;
 }
 
 /* A fixed confirm bar sits where the bottom bar would be, so the content needs room above it. */
@@ -83,38 +153,20 @@
 }
 
 .mainBare {
+  --page-gutter: 0px;
   max-inline-size: 28rem;
+  margin-inline: auto;
+  padding-inline: var(--space-4);
   padding-block-end: var(--space-8);
 }
 
-.flash {
-  margin-block-end: var(--space-4);
-}
-
-@media (min-width: 720px) {
+@media (min-width: 1024px) {
   .main {
-    padding: var(--space-6);
-    padding-block-end: calc(var(--bar-height) + var(--space-8));
-  }
-
-  .mainForm {
-    padding-block-end: calc(var(--space-16) + var(--space-10) + env(safe-area-inset-bottom, 0px));
+    padding-block-end: var(--space-16);
   }
 
   .mainBare {
     padding-block-end: var(--space-8);
-  }
-}
-
-@media (min-width: 1024px) {
-  .shell {
-    flex-direction: row;
-  }
-
-  .main,
-  .mainForm,
-  .mainBare {
-    padding: var(--space-8);
   }
 }
 
@@ -130,17 +182,15 @@
 }
 
 .bottomBar .list {
-  display: flex;
   block-size: 100%;
 }
 
 .bottomBar .list > li {
   flex: 1;
   min-inline-size: 0;
-  display: flex;
 }
 
-.link,
+.bottomBar .link,
 .moreButton {
   flex: 1;
   min-inline-size: 0;
@@ -152,24 +202,19 @@
   gap: var(--space-1);
   padding: var(--space-1);
   font-size: var(--text-xs);
-  color: var(--color-muted);
+  color: var(--color-secondary);
   text-decoration: none;
   cursor: pointer;
   background: none;
   border: 0;
-  border-block-start: 0;
+  border-block-start: 3px solid transparent;
 }
 
-.link[aria-current="page"],
+.bottomBar .link[aria-current="page"],
 .moreButton[aria-current="true"] {
-  color: var(--color-text);
-  font-weight: var(--weight-medium);
-  box-shadow: inset 0 2px 0 var(--color-accent);
-}
-
-.link[aria-current="page"] :global(svg.icon),
-.moreButton[aria-current="true"] :global(svg.icon) {
   color: var(--color-accent);
+  font-weight: var(--weight-strong);
+  border-block-start-color: var(--color-accent);
 }
 
 .sheet {
@@ -181,9 +226,8 @@
   gap: var(--space-1);
   padding: var(--space-2);
   background: var(--color-surface);
-  border: 1px solid var(--color-hairline);
   border-radius: var(--radius-lg);
-  box-shadow: var(--elev-float);
+  box-shadow: var(--lift);
   animation: rise var(--duration-enter) var(--ease);
 }
 
@@ -200,103 +244,46 @@
   }
 }
 
-.sheet .link {
+.bottomBar .sheet .link {
   flex-direction: row;
   justify-content: flex-start;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--radius-md);
-  color: var(--color-secondary);
   font-size: var(--text-base);
-  box-shadow: none;
 }
 
-.sheet .link[aria-current="page"] {
+.bottomBar .sheet .link[aria-current="page"] {
   background: var(--color-raised);
-  color: var(--color-text);
-  font-weight: var(--weight-medium);
-  box-shadow: none;
-}
-
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  inline-size: var(--sidebar-width);
-  flex: none;
-  padding: var(--space-5) var(--space-3);
-  background: var(--color-page);
-  border-inline-end: 1px solid var(--color-hairline);
-  overflow-y: auto;
-  position: sticky;
-  inset-block-start: 0;
-  block-size: 100vh;
-}
-
-.sidebar .list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.sidebar .brand {
-  padding-inline: var(--space-3);
-  min-block-size: var(--space-8);
-}
-
-.sidebar .link {
-  flex-direction: row;
-  justify-content: flex-start;
-  gap: var(--space-3);
-  min-block-size: var(--target-min);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  color: var(--color-secondary);
-  font-size: var(--text-base);
-  transition:
-    background-color var(--duration-fast) var(--ease),
-    color var(--duration-fast) var(--ease);
-}
-
-.sidebar .link :global(svg.icon) {
-  color: var(--color-muted);
-}
-
-.sidebar .link[aria-current="page"] {
-  background: var(--color-surface);
-  border-color: var(--color-hairline);
-  color: var(--color-text);
-  font-weight: var(--weight-medium);
-  box-shadow: none;
-}
-
-.sidebar .link[aria-current="page"] :global(svg.icon) {
-  color: var(--color-accent);
-}
-
-.whoBlock {
-  margin-block-start: auto;
-  padding: var(--space-3);
-  font-size: var(--text-sm);
-  color: var(--color-muted);
-  border-block-start: 1px solid var(--color-hairline);
 }
 
 @media (hover: hover) {
-  .link:hover,
+  .nav .link:hover,
+  .bottomBar .link:hover,
   .moreButton:hover {
     color: var(--color-text);
   }
 
-  .sidebar .link:hover,
-  .sheet .link:hover {
+  .bottomBar .sheet .link:hover {
     background: var(--color-raised);
-    color: var(--color-text);
+  }
+}
+
+/* Forced colours paint transparent borders too, which would underline every link. */
+@media (forced-colors: active) {
+  .nav .link,
+  .bottomBar .link,
+  .moreButton {
+    border-block-color: Canvas;
   }
 
-  .sidebar .link[aria-current="page"]:hover {
-    background: var(--color-surface);
+  .nav .link[aria-current="page"] {
+    border-block-end-color: Highlight;
+  }
+
+  .bottomBar .link[aria-current="page"],
+  .moreButton[aria-current="true"] {
+    border-block-start-color: Highlight;
   }
 }

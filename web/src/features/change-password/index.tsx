@@ -7,17 +7,7 @@ import { changeOwnPassword, getOwnPolicy, type Policy, type PolicyRule } from '@
 import { useAction, useLoad } from '@/lib/async';
 import { common, errorMessage, errors, policyRuleMessage, useT } from '@/lib/i18n';
 import { useNavigate } from '@/lib/router';
-import {
-  Button,
-  CheckIcon,
-  CloseIcon,
-  ErrorState,
-  Field,
-  LoadingState,
-  Notice,
-  Page,
-  PasswordInput,
-} from '@/ui';
+import { Button, ErrorState, Field, LoadingState, Notice, Page, PasswordInput } from '@/ui';
 import styles from './change-password.module.css';
 import { changePasswordMessages } from './messages';
 import { applicableRules, ruleIsMet } from './rules';
@@ -43,7 +33,6 @@ function RuleList({
         const met = ruleIsMet(rule, password, policy, username) && !failedRules.includes(rule);
         return (
           <li key={rule} className={met ? styles.met : styles.unmet}>
-            {met ? <CheckIcon /> : <CloseIcon />}
             <span>
               {policyRuleMessage(tErrors, rule, policy)}{' '}
               <span className="sr-only">{met ? t('rule_met') : t('rule_not_met')}</span>
@@ -136,7 +125,6 @@ export default function ChangePassword() {
       ) : null}
       {policy.status === 'ready' && policy.data ? (
         <form className={styles.form} onSubmit={submit} noValidate>
-          {bannerFailure ? <Notice tone="error">{errorMessage(tErrors, bannerFailure)}</Notice> : null}
           <Field label={t('current')} {...(currentError ? { error: currentError } : {})}>
             <PasswordInput
               value={values.current}
@@ -147,16 +135,27 @@ export default function ChangePassword() {
               hideLabel={tCommon('hide_password')}
             />
           </Field>
-          <Field label={t('new_password')} {...(newError ? { error: newError } : {})}>
-            <PasswordInput
-              value={values.next}
-              onChange={(event) => edit('next')(event.target.value)}
-              autoComplete="new-password"
-              autoCapitalize="none"
-              showLabel={tCommon('show_password')}
-              hideLabel={tCommon('hide_password')}
-            />
-          </Field>
+          <div className={styles.newPassword}>
+            <Field label={t('new_password')} {...(newError ? { error: newError } : {})}>
+              <PasswordInput
+                value={values.next}
+                onChange={(event) => edit('next')(event.target.value)}
+                autoComplete="new-password"
+                autoCapitalize="none"
+                showLabel={tCommon('show_password')}
+                hideLabel={tCommon('hide_password')}
+              />
+            </Field>
+            <div>
+              <h2 className={styles.rulesTitle}>{t('rules_title')}</h2>
+              <RuleList
+                policy={policy.data}
+                password={values.next}
+                username={me.username}
+                failedRules={failedRules}
+              />
+            </div>
+          </div>
           <Field label={t('repeat')} {...(repeatError ? { error: repeatError } : {})}>
             <PasswordInput
               value={values.repeat}
@@ -167,18 +166,10 @@ export default function ChangePassword() {
               hideLabel={tCommon('hide_password')}
             />
           </Field>
-          <div>
-            <h2 className={styles.rulesTitle}>{t('rules_title')}</h2>
-            <RuleList
-              policy={policy.data}
-              password={values.next}
-              username={me.username}
-              failedRules={failedRules}
-            />
-            {me.role === 'kid' && policy.data.require_lower ? (
-              <p className={styles.hint}>{t('kid_keyboard_note')}</p>
-            ) : null}
-          </div>
+          {me.role === 'kid' && policy.data.require_lower ? (
+            <p className={styles.hint}>{t('kid_keyboard_note')}</p>
+          ) : null}
+          {bannerFailure ? <Notice tone="error">{errorMessage(tErrors, bannerFailure)}</Notice> : null}
           <Button type="submit" pending={save.pending}>
             {save.pending ? t('submitting') : t('submit')}
           </Button>

@@ -1,16 +1,48 @@
 .hint {
-  margin-block: 0 var(--space-4);
+  margin-block: 0 var(--space-6);
   color: var(--color-secondary);
 }
 
-.name {
-  display: inline-block;
-  min-inline-size: 13ch;
+/* A rate sheet: ruled rows, four columns once there is room. */
+.type {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4) var(--space-8);
+  align-items: start;
+  padding-block: var(--space-6);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.type:first-child {
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+
+.figure {
+  margin-block-end: var(--space-2);
+  font-family: var(--disp);
+  font-size: 3rem;
+  font-weight: var(--weight-medium);
+  line-height: 1;
+  color: var(--color-accent);
 }
 
 .secondary {
-  color: var(--color-muted);
-  font-size: var(--text-xs);
+  color: var(--color-secondary);
+  font-size: var(--text-sm);
+}
+
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.off .figure,
+.off h2 {
+  color: var(--ink3);
 }
 
 .tags {
@@ -23,12 +55,35 @@
   white-space: nowrap;
 }
 
-/* The page heading already names the table; the caption stays as its accessible name. */
-.list caption {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.facts dt {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+@media (min-width: 1000px) {
+  .type {
+    grid-template-columns: minmax(0, 14rem) minmax(0, 5fr) minmax(0, 4fr) 11rem;
+  }
+
+  .actions {
+    flex-direction: column;
+  }
 }

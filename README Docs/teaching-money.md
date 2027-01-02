@@ -24,7 +24,7 @@ routines. None of it is required: use what fits your family.
 ## Routines that work
 
 **The first-of-the-month sit-down (10 minutes).** Open the app together on the day pocket money is paid. The kid
-decides the amount and watches the preview change the new balance while the parent records the deposit. Then open
+decides the amount and reads the new balance on the review step while the parent records the deposit. Then open
 last month's recap and read it aloud.
 
 **The weekly peek (2 minutes).** The kid opens "My savings" on their own phone and tells you one number: how much
@@ -34,11 +34,11 @@ the money earned by itself.
 the amount and the name, then look at the forecast together. If the date is too far away, use the what-if to find a
 monthly amount that is realistic, and agree on it.
 
-**The early-withdrawal dry run.** Before an impulse withdrawal, open "Withdraw early" and type the amount. The
-preview shows the penalty and the tax without saving anything. Close the screen without confirming, wait a day and
+**The early-withdrawal dry run.** Before an impulse withdrawal, open "Withdraw early", type the amount and continue
+to the review. It shows the penalty and the tax without saving anything. Close the screen without confirming, wait a day and
 decide again.
 
-**The tax discussion when a plan ends.** Before paying out, read the "If the plan ended today" card with the kid.
+**The tax discussion when a plan ends.** Before paying out, read the "If the plan ended today" section with the kid.
 When moving matured money into a new plan you may waive the tax; talk about what that would mean if it were
 real, and why tax is charged on profit.
 
@@ -50,7 +50,7 @@ compare how two different types would grow the same monthly deposit, using the w
 
 ## Notes on tone
 
-- Let the kid read the numbers aloud. The parent records money in the bank, but the kid sees every preview.
+- Let the kid read the numbers aloud. The parent records money in the bank, but the kid sees every review step.
 - Do not use rewards as punishment. Earned rewards stay earned: a month below the amount resets a streak but takes
   nothing away.
 - The arithmetic is real, but you choose the rates. A rate far above anything a real bank pays makes interest visible

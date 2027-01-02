@@ -2,7 +2,15 @@ import { useMemo, useState } from 'react';
 import { useFlash } from '@/app/flash';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
-import { MoneyFormLayout, PlanLoader, type PreviewRow, useMoneyForm } from '@/features/money-forms';
+import { emblemFor, Stamp } from '@/art';
+import {
+  moneyFormMessages,
+  PlanFacts,
+  PlanLoader,
+  type PreviewRow,
+  StepFlow,
+  useMoneyForm,
+} from '@/features/money-forms';
 import {
   approveDepositRequest,
   type DepositRequest,
@@ -20,7 +28,6 @@ import { Button, ErrorState, LinkButton, LoadingState, Money, Notice, Page, User
 import NotFound from '../not-found';
 import { DeclineDialog } from './DeclineDialog';
 import { parentRequestsMessages } from './messages';
-import styles from './parent-requests.module.css';
 
 /** Only a path inside the parent area is a safe place to return to. */
 function safeBack(raw: string | null): string {
@@ -104,6 +111,7 @@ function ApproveBody({
 }) {
   const t = useT(parentRequestsMessages);
   const tEntries = useT(entries);
+  const tMoney = useT(moneyFormMessages);
   const format = useFormat();
   const { show } = useFlash();
   const navigate = useNavigate();
@@ -118,99 +126,102 @@ function ApproveBody({
     commit: (_input, idempotencyKey) => approveDepositRequest(request.id, { idempotencyKey }),
   });
 
-  const confirm = async () => {
-    const result = await form.confirm();
-    if (!result) return;
-    show(t('approve_done', { amount: isolate(format.money(result.entry.amount_agorot)) }));
-    navigate(back);
-  };
-
   const result = form.preview.result;
   const money = (agorot: number) => <Money agorot={agorot} format={format.money} tone="plain" />;
-  const rows: PreviewRow[] = [];
+  const facts: PreviewRow[] = [
+    { label: t('request_kid'), value: <UserText>{request.kid_name}</UserText> },
+    { label: t('request_plan'), value: <UserText>{request.plan_name}</UserText> },
+    { label: t('request_amount'), value: money(request.amount_agorot) },
+    { label: t('request_source'), value: tEntries(sourceKey(request.source)) },
+    {
+      label: t('request_note'),
+      value: request.note ? <UserText>{request.note}</UserText> : t('request_none'),
+    },
+    { label: t('request_date'), value: format.date(request.created_on) },
+  ];
+  const outcome: PreviewRow[] = [];
   if (result) {
     if (plan.monthly_cap_agorot !== null && result.monthly_cap_remaining_agorot !== null) {
-      rows.push({ label: t('approve_monthly_cap_left'), value: money(result.monthly_cap_remaining_agorot) });
+      outcome.push({
+        label: t('approve_monthly_cap_left'),
+        value: money(result.monthly_cap_remaining_agorot),
+      });
     }
     if (plan.total_cap_agorot !== null && result.total_cap_remaining_agorot !== null) {
-      rows.push({ label: t('approve_total_cap_left'), value: money(result.total_cap_remaining_agorot) });
+      outcome.push({ label: t('approve_total_cap_left'), value: money(result.total_cap_remaining_agorot) });
     }
-    rows.push({ label: t('approve_new_balance'), value: money(result.balance_after_agorot), emphasis: true });
+    outcome.push({
+      label: t('approve_new_balance'),
+      value: money(result.balance_after_agorot),
+      emphasis: true,
+    });
   }
 
   const failure = form.confirmError?.code ?? form.preview.error?.code;
   const keepsRequest = failure === 'cap_exceeded' || failure === 'source_not_accepted';
+  const backLabel = backLabelOf(t, back);
+  const stamp = (
+    <Stamp
+      emblem={emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: plan.is_goal })}
+      size={56}
+    />
+  );
 
   return (
     <>
-      <MoneyFormLayout
+      <StepFlow<DepositResult>
         title={t('approve_title')}
-        plan={plan}
-        summary={summary}
-        kidName={kidName}
+        back={{ to: back, label: backLabel }}
+        stamp={stamp}
+        subtitle={`${tMoney('about_into', { plan: isolate(plan.name) })}, ${isolate(request.kid_name)}`}
         cancelTo={back}
-        backLabel={backLabelOf(t, back)}
-        confirmLabel={t('approve_confirm')}
-        onConfirm={() => void confirm()}
+        done={{ to: back, label: backLabel }}
         form={form}
-        rows={rows}
-        emptyText={t('approve_preview_empty')}
+        review={{
+          title: t('request_heading'),
+          rows: [...facts, ...outcome],
+          note: t('approve_fixed'),
+          confirmLabel: t('approve_confirm'),
+        }}
+        receipt={(recorded) => ({
+          title: t('approved_title'),
+          rows: facts,
+          totalLabel: t('approve_new_balance'),
+          total: money(recorded.balance_after_agorot),
+          foot: t('approved_foot'),
+          stamp,
+        })}
+        aside={(_step, recorded) => (
+          <PlanFacts
+            plan={plan}
+            summary={summary}
+            kidName={kidName}
+            after={(recorded ?? result)?.balance_after_agorot}
+          />
+        )}
         errorTexts={{
           request_not_pending: t('approve_already_handled'),
           cap_exceeded: t('approve_cap_exceeded'),
           source_not_accepted: t('approve_source_not_accepted'),
           plan_not_active: t('approve_plan_not_active'),
         }}
-      >
-        <section aria-label={t('request_heading')}>
-          <dl className={styles.card}>
+        errorActions={
+          failure === 'request_not_pending' ? (
+            <BackLink back={back} />
+          ) : keepsRequest ? (
             <div>
-              <dt>{t('request_kid')}</dt>
-              <dd>
-                <UserText>{request.kid_name}</UserText>
-              </dd>
+              <Button variant="secondary" onClick={() => setDeclining(request)}>
+                {t('decline')}
+              </Button>
             </div>
-            <div>
-              <dt>{t('request_plan')}</dt>
-              <dd>
-                <UserText>{request.plan_name}</UserText>
-              </dd>
-            </div>
-            <div>
-              <dt>{t('request_amount')}</dt>
-              <dd>
-                <Money agorot={request.amount_agorot} format={format.money} />
-              </dd>
-            </div>
-            <div>
-              <dt>{t('request_source')}</dt>
-              <dd>{tEntries(sourceKey(request.source))}</dd>
-            </div>
-            <div>
-              <dt>{t('request_note')}</dt>
-              <dd>{request.note ? <UserText>{request.note}</UserText> : t('request_none')}</dd>
-            </div>
-            <div>
-              <dt>{t('request_date')}</dt>
-              <dd>{format.date(request.created_on)}</dd>
-            </div>
-          </dl>
-          <p className={styles.fixed}>{t('approve_fixed')}</p>
-        </section>
-        {failure === 'request_not_pending' ? <BackLink back={back} /> : null}
-        {keepsRequest ? (
-          <div className={styles.extra}>
-            <Button variant="secondary" onClick={() => setDeclining(request)}>
-              {t('decline')}
-            </Button>
-          </div>
-        ) : null}
-      </MoneyFormLayout>
+          ) : null
+        }
+      />
       <DeclineDialog
         request={declining}
         onClose={() => setDeclining(null)}
-        onChanged={(outcome) => {
-          show(t(outcome === 'declined' ? 'declined_done' : 'approve_already_handled'));
+        onChanged={(declined) => {
+          show(t(declined === 'declined' ? 'declined_done' : 'approve_already_handled'));
           navigate(back);
         }}
       />

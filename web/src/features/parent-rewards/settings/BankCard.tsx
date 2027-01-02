@@ -59,51 +59,55 @@ export function BankCard({ bank, onSaved }: BankCardProps) {
   };
 
   return (
-    <section className={styles.card} aria-labelledby="settings-bank-heading">
+    <section className={styles.section} aria-labelledby="settings-bank-heading">
       <form className={styles.form} onSubmit={submit} noValidate>
         <h2 id="settings-bank-heading" className={styles.heading}>
           {t('bank_heading')}
         </h2>
         <p className={styles.note}>{t('bank_note')}</p>
-        <FeatureSwitches
-          idPrefix="bank"
-          features={draft.features}
-          onChange={(feature, value) => change({ features: { ...draft.features, [feature]: value } })}
-        />
-        <Field
-          label={t('default_limit_label')}
-          hint={draft.limit === 0 ? t('zero_limit') : t('default_limit_hint')}
-          error={limitError}
-        >
-          <MoneyInput
-            value={draft.limit}
-            parse={parseMoney}
-            toText={amountText}
-            onChange={(value) => change({ limit: value })}
+        <div className={styles.bankColumns}>
+          <FeatureSwitches
+            idPrefix="bank"
+            features={draft.features}
+            onChange={(feature, value) => change({ features: { ...draft.features, [feature]: value } })}
           />
-        </Field>
-        <Field label={t('window_label')} hint={t('window_hint')} error={windowError}>
-          <TextInput
-            inputMode="numeric"
-            value={draft.window}
-            onChange={(event) => change({ window: event.target.value })}
-          />
-        </Field>
-        <Field label={t('extra_label')} hint={t('extra_hint')} error={extraError}>
-          <MoneyInput
-            value={draft.extra}
-            parse={parseMoney}
-            toText={amountText}
-            onChange={(value) => change({ extra: value })}
-          />
-        </Field>
-        <Field label={t('start_day_label')} hint={t('start_day_hint')} error={startDayError}>
-          <TextInput
-            inputMode="numeric"
-            value={draft.startDay}
-            onChange={(event) => change({ startDay: event.target.value })}
-          />
-        </Field>
+          <div className={styles.fields}>
+            <Field
+              label={t('default_limit_label')}
+              hint={draft.limit === 0 ? t('zero_limit') : t('default_limit_hint')}
+              error={limitError}
+            >
+              <MoneyInput
+                value={draft.limit}
+                parse={parseMoney}
+                toText={amountText}
+                onChange={(value) => change({ limit: value })}
+              />
+            </Field>
+            <Field label={t('window_label')} hint={t('window_hint')} error={windowError}>
+              <TextInput
+                inputMode="numeric"
+                value={draft.window}
+                onChange={(event) => change({ window: event.target.value })}
+              />
+            </Field>
+            <Field label={t('extra_label')} hint={t('extra_hint')} error={extraError}>
+              <MoneyInput
+                value={draft.extra}
+                parse={parseMoney}
+                toText={amountText}
+                onChange={(value) => change({ extra: value })}
+              />
+            </Field>
+            <Field label={t('start_day_label')} hint={t('start_day_hint')} error={startDayError}>
+              <TextInput
+                inputMode="numeric"
+                value={draft.startDay}
+                onChange={(event) => change({ startDay: event.target.value })}
+              />
+            </Field>
+          </div>
+        </div>
         <div className={styles.footer}>
           <p className={styles.status}>{dirty ? t('unsaved_change') : t('nothing_to_save')}</p>
           <Button type="submit" pending={save.pending} disabled={!dirty}>

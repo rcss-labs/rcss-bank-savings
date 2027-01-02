@@ -107,30 +107,34 @@ export function PolicyForm({ role, title, policy }: PolicyFormProps) {
   );
 
   return (
-    <section className={styles.card} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.cardTitle}>
-        {title}
-      </h2>
+    <section className={styles.section} aria-labelledby={headingId}>
+      <h2 id={headingId}>{title}</h2>
       <form className={styles.form} onSubmit={submit} noValidate>
-        {numberField('min_length', t('min_length'))}
-        <fieldset className={styles.types}>
-          <legend>{t('types_legend')}</legend>
-          {typeBox('require_lower', t('lower'))}
-          {typeBox('require_upper', t('upper'))}
-          {typeBox('require_digit', t('digit'))}
-          {typeBox('require_symbol', t('symbol'))}
-        </fieldset>
-        <Checkbox
-          checked={draft.allow_username}
-          disabled={save.pending}
-          label={t('allow_username')}
-          onChange={(event) => edit({ allow_username: event.target.checked })}
-        />
-        {numberField('expiry_days', t('expiry_days'), t('expiry_hint'))}
-        {numberField('max_failed_attempts', t('max_failed_attempts'))}
-        {numberField('lock_minutes', t('lock_minutes'))}
+        <div className={styles.group}>
+          {numberField('min_length', t('min_length'))}
+          <fieldset className={styles.types}>
+            <legend>{t('types_legend')}</legend>
+            {typeBox('require_lower', t('lower'))}
+            {typeBox('require_upper', t('upper'))}
+            {typeBox('require_digit', t('digit'))}
+            {typeBox('require_symbol', t('symbol'))}
+          </fieldset>
+        </div>
+        <div className={styles.group}>
+          <Checkbox
+            checked={draft.allow_username}
+            disabled={save.pending}
+            label={t('allow_username')}
+            onChange={(event) => edit({ allow_username: event.target.checked })}
+          />
+        </div>
+        <div className={styles.group}>{numberField('expiry_days', t('expiry_days'), t('expiry_hint'))}</div>
+        <div className={styles.group}>
+          {numberField('max_failed_attempts', t('max_failed_attempts'))}
+          {numberField('lock_minutes', t('lock_minutes'))}
+        </div>
 
-        <div>
+        <div className={styles.preview}>
           <p className={styles.rulesTitle}>{t('rules_title')}</p>
           <ul className={styles.rules} aria-label={t('rules_title')}>
             {applicableRules(rulePolicy).map((rule) => (

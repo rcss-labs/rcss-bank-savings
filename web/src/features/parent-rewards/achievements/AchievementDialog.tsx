@@ -11,7 +11,8 @@ import {
 import { useAction, useAttemptKey } from '@/lib/async';
 import { amountText, parseMoney } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
-import { AchievementBadge, type AchievementBadgeProps, RewardIcon } from '@/rewards';
+import { AchievementBadge, type AchievementBadgeProps } from '@/rewards';
+import { Badge } from '@/rewards/icons';
 import {
   Button,
   Checkbox,
@@ -283,18 +284,20 @@ export function AchievementDialog({
         {locked || conflict ? <Notice tone="warning">{t('conflict_locked')}</Notice> : null}
         {save.error && !conflict ? <Notice tone="error">{errorMessage(tErrors, save.error)}</Notice> : null}
 
-        <Field label={t('name_label')} error={problemText('name', 'name_error')}>
-          <TextInput value={draft.name} onChange={(event) => change({ name: event.target.value })} />
-        </Field>
-        <Field label={t('description_label')}>
-          <TextArea
-            value={draft.description}
-            maxLength={1000}
-            onChange={(event) => change({ description: event.target.value })}
-          />
-        </Field>
+        <div className={styles.group}>
+          <Field label={t('name_label')} error={problemText('name', 'name_error')}>
+            <TextInput value={draft.name} onChange={(event) => change({ name: event.target.value })} />
+          </Field>
+          <Field label={t('description_label')}>
+            <TextArea
+              value={draft.description}
+              maxLength={1000}
+              onChange={(event) => change({ description: event.target.value })}
+            />
+          </Field>
+        </div>
 
-        <div className={styles.field}>
+        <div className={`${styles.group} ${styles.field}`}>
           <div className={styles.legend} id={`${idPrefix}-icon-legend`}>
             {t('icon_legend')}
           </div>
@@ -311,7 +314,7 @@ export function AchievementDialog({
                     onChange={() => change({ icon: id })}
                     className={styles.radioInput}
                   />
-                  <RewardIcon id={id} />
+                  <Badge icon={id} earned size={48} />
                   <span>{t(ICON_TEXT[id])}</span>
                   {checked ? (
                     <span className={styles.tick}>
@@ -324,45 +327,53 @@ export function AchievementDialog({
           </div>
         </div>
 
-        <fieldset disabled={locked} className={styles.plainFieldset}>
-          <RadioGroup
-            legend={t('kind_legend')}
-            options={kindOptions}
-            value={draft.kind}
-            onChange={(value) => change({ kind: value as AchievementKind })}
-          />
-          {parameterField}
-        </fieldset>
-
-        <Field label={t('bonus_label')} hint={t('bonus_hint')} error={problemText('bonus', 'bonus_error')}>
-          <MoneyInput
-            value={draft.bonus}
-            parse={parseMoney}
-            toText={amountText}
-            onChange={(value) => change({ bonus: value })}
-          />
-        </Field>
-
-        <div>
-          <Checkbox
-            label={t('hidden_label')}
-            checked={draft.hidden}
-            aria-describedby={hiddenHintId}
-            onChange={(event) => change({ hidden: event.target.checked })}
-          />
-          <p id={hiddenHintId} className={styles.hint}>
-            {t('hidden_hint')}
-          </p>
+        <div className={styles.group}>
+          <fieldset disabled={locked} className={styles.plainFieldset}>
+            <RadioGroup
+              legend={t('kind_legend')}
+              options={kindOptions}
+              value={draft.kind}
+              onChange={(value) => change({ kind: value as AchievementKind })}
+            />
+            {parameterField}
+          </fieldset>
         </div>
-        <Checkbox
-          label={t('active_label')}
-          checked={draft.active}
-          onChange={(event) => change({ active: event.target.checked })}
-        />
 
-        <div className={styles.field}>
+        <div className={styles.group}>
+          <Field label={t('bonus_label')} hint={t('bonus_hint')} error={problemText('bonus', 'bonus_error')}>
+            <MoneyInput
+              value={draft.bonus}
+              parse={parseMoney}
+              toText={amountText}
+              onChange={(value) => change({ bonus: value })}
+            />
+          </Field>
+        </div>
+
+        <div className={styles.group}>
+          <div>
+            <Checkbox
+              label={t('hidden_label')}
+              checked={draft.hidden}
+              aria-describedby={hiddenHintId}
+              onChange={(event) => change({ hidden: event.target.checked })}
+            />
+            <p id={hiddenHintId} className={styles.hint}>
+              {t('hidden_hint')}
+            </p>
+          </div>
+          <Checkbox
+            label={t('active_label')}
+            checked={draft.active}
+            onChange={(event) => change({ active: event.target.checked })}
+          />
+        </div>
+
+        <div className={`${styles.group} ${styles.field}`}>
           <span className={styles.legend}>{t('preview_title')}</span>
-          <AchievementBadge achievement={preview} />
+          <div className={styles.preview}>
+            <AchievementBadge achievement={preview} />
+          </div>
         </div>
       </form>
     </Dialog>

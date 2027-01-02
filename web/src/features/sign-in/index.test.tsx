@@ -35,6 +35,30 @@ describe('sign-in', () => {
     expect(password).toHaveAttribute('type', 'password');
   });
 
+  it.each([
+    [
+      'he',
+      'בנק החיסכון שהמשפחה מנהלת בבית',
+      'ההורים פותחים תוכניות, רושמים הפקדות ומאשרים בקשות. הילדים רואים את היתרה, כמה היא הרוויחה וכמה נשאר עד היעד.',
+    ],
+    [
+      'en',
+      'The savings bank our family runs at home',
+      'Parents open plans, record deposits and approve requests. Kids see their balance, what it earned and how close their goal is.',
+    ],
+  ] as const)(
+    'shows the art text in both languages and hides the stamps from assistive tech (%s)',
+    async (lang, line, text) => {
+      renderApp({ path: '/sign-in', lang, api: unauthenticated });
+      expect(await screen.findByText(line)).toBeInTheDocument();
+      expect(screen.getByText(text)).toBeInTheDocument();
+      // The four savings stamps, 60 by 72 units each.
+      const stamps = document.querySelectorAll('main svg[viewBox="0 0 60 72"]');
+      expect(stamps).toHaveLength(4);
+      for (const stamp of stamps) expect(stamp.closest('[aria-hidden="true"]')).not.toBeNull();
+    },
+  );
+
   it('shows and hides the password', async () => {
     const { user } = renderApp({ path: '/sign-in', lang: 'en', api: unauthenticated });
     await user.click(await screen.findByRole('button', { name: 'Show password' }));

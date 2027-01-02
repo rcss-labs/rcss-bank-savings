@@ -153,12 +153,14 @@ function PlanTypeForm({ planTypeId, existing }: { planTypeId: number | null; exi
           }}
           errors={termsErrors}
         />
-        <Checkbox
-          label={t('offered_label')}
-          checked={offered}
-          onChange={(event) => setOffered(event.target.checked)}
-        />
-        <div>
+        <div className={styles.group}>
+          <Checkbox
+            label={t('offered_label')}
+            checked={offered}
+            onChange={(event) => setOffered(event.target.checked)}
+          />
+        </div>
+        <div className={styles.group}>
           <Button type="submit" pending={save.pending}>
             {save.pending ? t('saving') : t('save')}
           </Button>

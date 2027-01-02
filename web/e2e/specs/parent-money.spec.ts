@@ -9,8 +9,13 @@ import { expect, test } from '../helpers/fixtures';
 import {
   type ApiEntry,
   type ApiPlan,
+  COLUMN,
+  continueToReview,
+  entryRows,
+  expectEntryAmount,
   GOAL_PLAN_NAME,
   LONG_PLAN_NAME,
+  leaveReceipt,
   MATURED_PLAN_NAME,
   planEntries,
   planNamed,
@@ -45,7 +50,7 @@ test.beforeEach(async ({ page, accounts }) => {
 
 const escapeForPattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The preview panel of a money form. */
+/** The review slip of a money form, named by its heading. */
 const previewOf = (page: Page, title: string): Locator =>
   page.getByRole('region', { name: title, exact: true });
 
@@ -56,12 +61,6 @@ async function expectPreviewLine(panel: Locator, label: string, figure: string):
     // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
     .poll(async () => normalize(await panel.innerText()), { message: `the preview shows ${label} ${figure}` })
     .toMatch(pattern);
-}
-
-/** The entries of the plan screen, newest first: cards on a phone, table rows on a desktop. */
-function entryRows(page: Page, title: string, phone: boolean): Locator {
-  const section = page.getByRole('region', { name: title, exact: true });
-  return phone ? section.getByRole('listitem') : section.locator('tbody tr');
 }
 
 /** What the API says the money form's dry run returns, to compare with what the screen previews. */
@@ -101,10 +100,13 @@ test("@smoke records a deposit: the preview shows the new balance and cap left, 
   await expect(page).toHaveURL(new RegExp(`${planPage(goal.id)}/deposit$`));
   await page.getByRole('textbox', { name: t('deposit_amount'), exact: true }).fill(shekels(amount));
 
+  await expectPageBasics(page, lang, phone);
+  await continueToReview(page, lang);
   const preview = previewOf(page, t('preview_title'));
   await expectPreviewLine(preview, t('deposit_new_balance'), money(before.balance_agorot + amount, lang));
   await expectPreviewLine(preview, t('deposit_monthly_cap_left'), money(capBefore - amount, lang));
   await expectPageBasics(page, lang, phone);
+  expect(await planEntries(parentApi, goal.id), 'reviewing records nothing').toHaveLength(entriesBefore);
 
   // Operated the way the device is: a tap on a phone, the keyboard on a desktop.
   const confirm = page.getByRole('button', { name: t('deposit_confirm'), exact: true });
@@ -115,16 +117,19 @@ test("@smoke records a deposit: the preview shows the new balance and cap left, 
     await confirm.focus();
     await page.keyboard.press('Enter');
   }
+  await expect(page.getByRole('heading', { name: t('deposit_recorded'), exact: true })).toBeVisible();
+  await expectPageBasics(page, lang, phone);
+  await leaveReceipt(page, t('deposit_recorded'), t('back_to_plan'));
   await expect(page).toHaveURL(new RegExp(`${planPage(goal.id)}$`));
 
   // The balance that was previewed is the balance the plan now has.
   const after = await planSummary(parentApi, goal.id);
   expect(after.balance_agorot).toBe(before.balance_agorot + amount);
   await expectNormalizedText(page.locator('main'), money(after.balance_agorot, lang));
-  const rows = entryRows(page, plan('entries_title'), phone);
+  const rows = entryRows(page, plan('entries_title'));
   await expect(rows).toHaveCount(entriesBefore + 1);
   await expect(rows.first()).toContainText(kindName('kind_deposit'));
-  await expectNormalizedText(rows.first(), money(amount, lang, true));
+  await expectEntryAmount(rows.first(), amount, lang);
   await expectPageBasics(page, lang, phone);
 
   // And the kid sees it.
@@ -133,7 +138,7 @@ test("@smoke records a deposit: the preview shows the new balance and cap left, 
   await page.goto('/');
   await expectNormalizedText(page.locator(`a[href="/plans/${goal.id}"]`), money(after.balance_agorot, lang));
   await page.goto(`/plans/${goal.id}`);
-  await expectNormalizedText(page.locator('main'), money(amount, lang, true));
+  await expectNormalizedText(page.locator('main'), money(amount, lang));
 });
 
 test('a deposit above the monthly cap is refused in words and nothing is recorded', async ({
@@ -154,10 +159,14 @@ test('a deposit above the monthly cap is refused in words and nothing is recorde
 
   await page.goto(`${planPage(goal.id)}/deposit`);
   await page.getByRole('textbox', { name: t('deposit_amount'), exact: true }).fill(shekels(tooMuch));
-  const preview = previewOf(page, t('preview_title'));
-  await expect(preview).toContainText(t('preview_refused'));
-  await expect(preview).toContainText(refusal('cap_exceeded'));
-  await expect(page.getByRole('button', { name: t('deposit_confirm'), exact: true })).toBeDisabled();
+  const alert = page.getByRole('alert');
+  await expect(alert).toContainText(t('preview_refused'));
+  await expect(alert).toContainText(refusal('cap_exceeded'));
+  // Continue does not get past a refusal: there is no Review and nothing to confirm.
+  await page.getByRole('button', { name: t('continue'), exact: true }).click();
+  await expect(alert).toBeVisible();
+  await expect(previewOf(page, t('preview_title'))).toHaveCount(0);
+  await expect(page.getByRole('button', { name: t('deposit_confirm'), exact: true })).toHaveCount(0);
   await expectPageBasics(page, lang, phone);
 
   expect(await planEntries(parentApi, goal.id)).toHaveLength(entriesBefore.length);
@@ -190,6 +199,7 @@ test('withdraws early: the preview shows penalty, tax and cash, and three entrie
   await page.goto(planPage(goal.id));
   await page.getByRole('link', { name: plan('action_withdraw'), exact: true }).click();
   await page.getByRole('textbox', { name: t('withdraw_amount'), exact: true }).fill(shekels(amount));
+  await continueToReview(page, lang);
   const preview = previewOf(page, t('preview_title'));
   await expectPreviewLine(preview, t('withdraw_penalty'), money(expected.penalty_agorot, lang));
   await expectPreviewLine(preview, t('withdraw_tax'), money(expected.tax_agorot, lang));
@@ -199,6 +209,7 @@ test('withdraws early: the preview shows penalty, tax and cash, and three entrie
   await expectPageBasics(page, lang, phone);
 
   await page.getByRole('button', { name: t('withdraw_confirm'), exact: true }).click();
+  await leaveReceipt(page, t('withdraw_recorded'), t('back_to_plan'));
   await expect(page).toHaveURL(new RegExp(`${planPage(goal.id)}$`));
 
   const all = await planEntries(parentApi, goal.id);
@@ -208,14 +219,14 @@ test('withdraws early: the preview shows penalty, tax and cash, and three entrie
   expect(created.reduce((sum, entry) => sum + entry.amount_agorot, 0)).toBe(-amount);
   withdrawal = { entries: created, balanceBefore };
 
-  const rows = entryRows(page, plan('entries_title'), phone);
+  const rows = entryRows(page, plan('entries_title'));
   await expect(rows).toHaveCount(entriesBefore.length + 3);
   for (const kind of ['kind_withdrawal', 'kind_penalty', 'kind_tax'] as const) {
     const entry = created.find((candidate) => candidate.kind === kind.replace('kind_', ''));
     if (!entry) throw new Error(`the withdrawal wrote no ${kind}`);
     const row = rows.filter({ hasText: kindName(kind) });
     await expect(row).toHaveCount(1);
-    await expectNormalizedText(row, money(entry.amount_agorot, lang, true));
+    await expectEntryAmount(row, entry.amount_agorot, lang);
   }
   await expectNormalizedText(page.locator('main'), money(expected.balance_after_agorot, lang));
   await expectPageBasics(page, lang, phone);
@@ -237,6 +248,7 @@ test('reverses that withdrawal: the preview lists three reversals and the balanc
 
   await page.goto(planPage(goal.id));
   await page.locator(`a[href="${planPage(goal.id)}/entries/${original.id}/reverse"]`).click();
+  await continueToReview(page, lang);
   const preview = previewOf(page, t('preview_title'));
   for (const kind of ['kind_withdrawal', 'kind_penalty', 'kind_tax'] as const) {
     const line = t('reverse_row', { kind: kindName(kind) });
@@ -247,6 +259,7 @@ test('reverses that withdrawal: the preview lists three reversals and the balanc
   await expectPageBasics(page, lang, phone);
 
   await page.getByRole('button', { name: t('reverse_confirm'), exact: true }).click();
+  await leaveReceipt(page, t('reverse_recorded'), t('back_to_plan'));
   await expect(page).toHaveURL(new RegExp(`${planPage(goal.id)}$`));
   expect((await planSummary(parentApi, goal.id)).balance_agorot).toBe(withdrawal.balanceBefore);
   await expectNormalizedText(page.locator('main'), money(withdrawal.balanceBefore, lang));
@@ -307,7 +320,14 @@ test('moves a matured plan into another plan: both tax outcomes are shown, the w
   await expectPageBasics(page, lang, phone);
 
   await page.getByRole('radio', { name: t('rollover_waive'), exact: true }).check();
+  await continueToReview(page, lang);
+  const preview = previewOf(page, t('rollover_title_waive'));
+  await expectPreviewLine(preview, t('rollover_tax_waived'), money(charged.tax_agorot, lang));
+  await expectPreviewLine(preview, t('rollover_stays'), money(balanceBefore - ROLLED_OVER, lang));
+  await expectPreviewLine(preview, t('rollover_arrives'), money(waived.cash_agorot, lang));
+  await expectPageBasics(page, lang, phone);
   await page.getByRole('button', { name: t('rollover_confirm'), exact: true }).click();
+  await leaveReceipt(page, t('rollover_recorded'), t('back_to_plan'));
   await expect(page).toHaveURL(new RegExp(`${planPage(matured.id)}$`));
 
   const afterEntries = await planEntries(parentApi, matured.id);
@@ -342,6 +362,7 @@ test('pays out the rest in cash and the plan closes', async ({ page, accounts, p
   await expect(page.getByRole('textbox', { name: t('payout_amount'), exact: true })).toHaveValue(
     shekels(rest),
   );
+  await continueToReview(page, lang);
   const preview = previewOf(page, t('preview_title'));
   await expectPreviewLine(preview, t('payout_paid_out'), money(rest, lang));
   await expectPreviewLine(preview, t('withdraw_cash'), money(expected.cash_agorot, lang));
@@ -349,6 +370,7 @@ test('pays out the rest in cash and the plan closes', async ({ page, accounts, p
   await expectPageBasics(page, lang, phone);
 
   await page.getByRole('button', { name: t('payout_confirm'), exact: true }).click();
+  await leaveReceipt(page, t('payout_recorded'), t('back_to_plan'));
   await expect(page).toHaveURL(new RegExp(`${planPage(matured.id)}$`));
   expect((await planSummary(parentApi, matured.id)).status).toBe('closed');
   await expect(page.locator('main')).toContainText(plan('status_closed'));
@@ -363,6 +385,7 @@ test('double-tapping confirm records one entry', async ({ page, accounts, parent
 
   await page.goto(`${planPage(goal.id)}/deposit`);
   await page.getByRole('textbox', { name: t('deposit_amount'), exact: true }).fill('2.00');
+  await continueToReview(page, lang);
   const confirm = page.getByRole('button', { name: t('deposit_confirm'), exact: true });
   await expect(confirm).toBeEnabled();
   // Real deposits only: the previews are dry runs.
@@ -378,7 +401,7 @@ test('double-tapping confirm records one entry', async ({ page, accounts, parent
     }
   });
   await confirm.dblclick();
-  await expect(page).toHaveURL(new RegExp(`${planPage(goal.id)}$`));
+  await expect(page.getByRole('heading', { name: t('deposit_recorded'), exact: true })).toBeVisible();
 
   // Give a second, wrongly recorded entry the time it would need to show up.
   await page.waitForLoadState('networkidle');
@@ -409,17 +432,42 @@ test('a backdated deposit can be dated to the earliest allowed day and no earlie
   await expect(
     page.getByText(t('deposit_date_invalid', { earliest: shortDate(earliest, lang) }), { exact: true }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: t('deposit_confirm'), exact: true })).toBeDisabled();
+  // Continue does not get past the field: there is no Review and nothing to confirm.
+  await page.getByRole('button', { name: t('continue'), exact: true }).click();
+  await expect(page.getByRole('button', { name: t('back_to_details'), exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: t('deposit_confirm'), exact: true })).toHaveCount(0);
 
   await date.fill(earliest);
+  await continueToReview(page, lang);
   const preview = previewOf(page, t('preview_title'));
   await expectPreviewLine(preview, t('deposit_new_balance'), money(summary.balance_agorot + 100, lang));
   await expectPageBasics(page, lang, phone);
   await page.getByRole('button', { name: t('deposit_confirm'), exact: true }).click();
+  await leaveReceipt(page, t('deposit_recorded'), t('back_to_plan'));
   await expect(page).toHaveURL(new RegExp(`${planPage(goal.id)}$`));
 
   const recorded = (await planEntries(parentApi, goal.id)).filter(
     (entry) => entry.kind === 'deposit' && entry.amount_agorot === 100 && entry.effective_date === earliest,
   );
   expect(recorded, 'one deposit dated the earliest allowed day').toHaveLength(1);
+});
+
+test("the statement's newest balance equals the balance in the header", async ({
+  page,
+  accounts,
+  parentApi,
+  phone,
+}) => {
+  const lang = accounts.parent.lang;
+  const plan = translator(parentPlanMessages, lang);
+  const { goal } = await plansOfProjectKid(parentApi, accounts.kid.username, lang);
+  const balance = money((await planSummary(parentApi, goal.id)).balance_agorot, lang);
+
+  await page.goto(planPage(goal.id));
+  // The header's figure is the one paragraph that names itself "Balance" for a screen reader.
+  const header = page.locator('p').filter({ has: page.getByText(plan('balance'), { exact: true }) });
+  await expectNormalizedText(header, balance);
+  const newest = entryRows(page, plan('entries_title')).first();
+  await expectNormalizedText(newest.locator('td').nth(COLUMN.balance), balance);
+  await expectPageBasics(page, lang, phone);
 });

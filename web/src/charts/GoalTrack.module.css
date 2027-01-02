@@ -1,0 +1,37 @@
+/* Without a data-emblem here, the plan colours are inherited. :where() lets that attribute win. */
+:where(.track) {
+  --plan-deep: inherit;
+  --plan-pale: inherit;
+}
+
+.track {
+  display: flex;
+  gap: var(--space-1);
+  inline-size: 100%;
+  max-inline-size: 26rem;
+}
+
+.step {
+  flex: 1;
+  block-size: 0.75rem;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--plan-deep, var(--color-accent)) 22%, transparent);
+}
+
+.fill {
+  display: block;
+  block-size: 100%;
+  background: var(--plan-deep, var(--color-accent));
+}
+
+/* The steps keep their edges when the background colours are replaced. */
+@media (forced-colors: active) {
+  .step {
+    border: 1px solid CanvasText;
+  }
+
+  .fill {
+    background: Highlight;
+  }
+}

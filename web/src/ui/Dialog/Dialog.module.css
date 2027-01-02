@@ -1,7 +1,7 @@
 /* A centred panel at every width. The footer confirm bar stays inside it. */
 .dialog {
   inline-size: calc(100vw - 2rem);
-  max-inline-size: 30rem;
+  max-inline-size: 35rem;
   block-size: fit-content;
   max-block-size: calc(100vh - 2rem);
   /* biome-ignore lint/suspicious/noDuplicateProperties: dvh with a vh fallback */
@@ -14,6 +14,12 @@
   color: var(--color-text);
   background: var(--color-surface);
   box-shadow: var(--elev-dialog);
+}
+
+/* A dialog opened from a table's row actions would inherit their one-line text. */
+dialog.dialog {
+  white-space: normal;
+  text-align: start;
 }
 
 .dialog[open] {
@@ -34,7 +40,7 @@
 }
 
 .dialog::backdrop {
-  background: rgb(26 29 35 / 0.45);
+  background: rgb(20 32 27 / 0.55);
 }
 
 .panel {
@@ -72,7 +78,7 @@
   justify-content: center;
   min-block-size: var(--target-min);
   min-inline-size: var(--target-min);
-  color: var(--color-accent);
+  color: var(--color-text);
   background: none;
   border: 0;
   border-radius: var(--radius-md);

@@ -9,23 +9,26 @@ import { expect, test } from '../helpers/fixtures';
 import {
   createKid,
   depositVia,
+  kidRow,
   makeMaturedPlanReady,
   openPlanOf,
   shekels,
   translator,
 } from '../helpers/parent';
+import type { Lang } from '../seed/seed';
 
 test.beforeEach(async ({ page, accounts }) => {
   await signInQuietly(page, accounts.parent.username, accounts.parent.password);
 });
 
-/** The row (table row or card) of one kid in the overview's kid list. */
-const kidRow = (page: Page, kidId: number): Locator =>
-  page
-    .getByRole('region', { name: /./ })
-    .locator('tr, li')
-    .filter({ has: page.locator(`a[href="/parent/kids/${kidId}"]`) })
-    .first();
+/**
+ * One kid's month line in the overview's kid list. The row also holds the kid's plans and their balances, so
+ * the figures are looked for in the line that states the month and not in the whole row.
+ */
+const kidMonth = (page: Page, kidId: number, lang: Lang): Locator =>
+  kidRow(page, kidId, lang)
+    .locator('p')
+    .filter({ hasText: translator(overviewMessages, lang)('col_month') });
 
 test('the overview flags a kid below the minimum, and stops flagging after a pocket-money deposit', async ({
   page,
@@ -44,7 +47,7 @@ test('the overview flags a kid below the minimum, and stops flagging after a poc
   const minimum = 2000;
 
   await page.goto('/parent');
-  const row = kidRow(page, kidId);
+  const row = kidMonth(page, kidId, lang);
   await expect(row).toContainText(t('status_below'));
   await expectNormalizedText(row, money(0, lang));
   await expectNormalizedText(row, money(minimum, lang));
@@ -52,9 +55,9 @@ test('the overview flags a kid below the minimum, and stops flagging after a poc
 
   await depositVia(parentApi, plan.id, minimum, 'pocket_money');
   await page.goto('/parent');
-  await expect(kidRow(page, kidId)).toContainText(t('status_met'));
-  await expect(kidRow(page, kidId)).not.toContainText(t('status_below'));
-  await expectNormalizedText(kidRow(page, kidId), money(minimum, lang));
+  await expect(kidMonth(page, kidId, lang)).toContainText(t('status_met'));
+  await expect(kidMonth(page, kidId, lang)).not.toContainText(t('status_below'));
+  await expectNormalizedText(kidMonth(page, kidId, lang), money(minimum, lang));
   await expectPageBasics(page, lang, phone);
 });
 
@@ -81,7 +84,7 @@ test('the overview lists the matured plan as ready to collect and links to it', 
   const link = ready.locator(`a[href="/parent/plans/${matured.id}"]`);
   await expect(link).toBeVisible();
   const entry = ready
-    .locator('tr, li')
+    .getByRole('listitem')
     .filter({ has: page.locator(`a[href="/parent/plans/${matured.id}"]`) })
     .first();
   await expectNormalizedText(entry, money(balance, lang));

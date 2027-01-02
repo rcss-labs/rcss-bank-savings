@@ -184,9 +184,12 @@ export function ApproveDialog({
     >
       <form id="approve-award-form" onSubmit={submit} className={styles.dialogForm}>
         <DefinitionList items={facts} />
-        <Notice tone="info">{payNotice}</Notice>
         {planField}
         {decision.error ? <Notice tone="error">{errorMessage(tErrors, decision.error)}</Notice> : null}
+        {/* Last, so that what the button does is read right above it. */}
+        <Notice tone="info" className={styles.payNotice}>
+          {payNotice}
+        </Notice>
       </form>
     </Dialog>
   );

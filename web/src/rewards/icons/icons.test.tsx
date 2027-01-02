@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ICON_IDS, RewardIcon } from './index';
+import { Badge, ICON_IDS, RewardIcon } from './index';
 
 // The ids the backend accepts (api/internal/rewards/icons.go), in the same order.
 const API_ICON_IDS = [
@@ -51,5 +51,18 @@ describe('RewardIcon', () => {
     expect(decorative?.getAttribute('aria-hidden')).toBe('true');
     const { getByRole } = render(<RewardIcon id="gem" title="Gem" />);
     expect(getByRole('img', { name: 'Gem' }).getAttribute('aria-hidden')).toBeNull();
+  });
+});
+
+describe('Badge', () => {
+  it('draws its own seal for every id, grey until earned, and the star for an unknown id', () => {
+    const seal = (id: string, earned: boolean) => render(<Badge icon={id} earned={earned} />).container;
+    const drawings = new Set(ICON_IDS.map((id) => drawing(seal(id, true))));
+    expect(drawings.size).toBe(ICON_IDS.length);
+    for (const id of ICON_IDS) {
+      expect(drawing(seal(id, false)), id).not.toBe(drawing(seal(id, true)));
+      expect(seal(id, false).querySelector('svg')?.getAttribute('aria-hidden'), id).toBe('true');
+    }
+    expect(drawing(seal('not-an-icon', true))).toBe(drawing(seal('star', true)));
   });
 });

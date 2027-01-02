@@ -60,6 +60,8 @@ function renderList(types: PlanType[] = [goalSaver, longTerm], viewport: 'phone'
 const squash = (text: string | null | undefined) => (text ?? '').replace(/[\s⁨⁩‎‏]+/g, ' ');
 const pageText = () => squash(document.body.textContent);
 const loaded = () => screen.findByText('Goal saver');
+const typeItems = () =>
+  within(screen.getByRole('list', { name: 'Plan types' })).getAllByRole('listitem') as HTMLElement[];
 
 describe('plan types list messages', () => {
   it('has the same keys in both languages, Hebrew only in Hebrew', () => {
@@ -114,6 +116,21 @@ describe.each(['phone', 'desktop'] as const)('plan types list (%s)', (viewport) 
 });
 
 describe('plan types list', () => {
+  it('shows the bonus rate as the main figure while a type has bonus months', async () => {
+    renderList();
+    await loaded();
+    const figures = typeItems().map((item) => item.querySelector('[data-figure]')?.textContent);
+    expect(figures).toEqual(['79.59%', '4.5%']);
+  });
+
+  it('shows the description', async () => {
+    renderList([{ ...goalSaver, description: 'For the big things' }, longTerm]);
+    await loaded();
+    const [first, second] = typeItems();
+    expect(within(first as HTMLElement).getByText('For the big things')).toBeInTheDocument();
+    expect(second?.querySelector('p')).toBeNull();
+  });
+
   it('marks types that are not offered', async () => {
     renderList();
     await loaded();

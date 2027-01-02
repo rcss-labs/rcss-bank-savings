@@ -4,73 +4,99 @@
   gap: var(--space-2);
 }
 
-/* Inside another card (the Home strip): no frame of its own. */
-.compact {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-
 .name {
   margin: 0;
 }
 
-/* An ordered list in a wrapping row: it runs in the reading direction, so it needs no mirrored rules. */
+/* A punch card. An ordered list in a wrapping row, so it runs in the reading direction. */
 .marks {
   list-style: none;
   padding: 0;
-  margin: 0;
+  margin-block: var(--space-2);
+  margin-inline: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-block: 0;
+  gap: var(--space-3);
+  counter-reset: month;
 }
 
-/* Three marks that differ by fill, outline style and tick, not by colour alone. */
-.mark {
+.marks > li {
+  counter-increment: month;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--color-secondary);
+}
+
+/* The month's number; the words for screen readers already carry it. */
+.marks > li::after {
+  content: counter(month);
+  /* biome-ignore lint/suspicious/noDuplicateProperties: empty alternative text where the browser knows it */
+  content: counter(month) / "";
+}
+
+/* Four states that differ by fill, ring, outline and tick, not by colour alone. */
+.dot {
+  --share: 0;
   position: relative;
-  overflow: hidden;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border-radius: var(--radius-sm);
+  box-sizing: border-box;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  border-radius: 50%;
   display: grid;
   place-items: center;
 }
 
-.mark :global(svg.icon) {
-  inline-size: 1rem;
-  block-size: 1rem;
-  stroke-width: 2;
-  position: relative;
+.dot :global(svg.icon) {
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  stroke-width: 2.5;
 }
 
-.counted {
+.counted .dot,
+.nowCounts .dot {
   background: var(--color-accent);
-  border: 0;
   color: var(--color-on-accent);
 }
 
-.now {
-  background: var(--color-surface);
-  border: 1px solid var(--color-accent);
-  color: var(--color-accent);
+.counted .dot {
+  transform: rotate(-8deg);
 }
 
-.full {
-  background: var(--color-accent-soft);
-  border: 2px solid var(--color-accent);
-  color: var(--color-accent);
+.nowCounts .dot {
+  box-shadow: 0 0 0 5px var(--mint);
 }
 
-.fill {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  background: var(--color-accent-soft);
+/* The month in progress: a ring filled to its share. */
+.now .dot {
+  background: conic-gradient(var(--color-accent) calc(var(--share) * 1%), var(--color-hairline) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  forced-color-adjust: none;
 }
 
-.todo {
-  border: 1px dashed var(--color-border-strong);
+.todo .dot {
+  border: 2px solid var(--color-hairline);
+}
+
+.compact .marks {
+  gap: var(--space-2);
+}
+
+.compact .marks > li::after {
+  content: none;
+}
+
+.compact .dot,
+.key .dot {
+  inline-size: 1.875rem;
+  block-size: 1.875rem;
+}
+
+.compact .dot :global(svg.icon),
+.key .dot :global(svg.icon) {
+  inline-size: 1rem;
+  block-size: 1rem;
 }
 
 .sentence {
@@ -101,15 +127,4 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.keyMark {
-  inline-size: 1rem;
-  block-size: 1rem;
-  border-radius: 4px;
-}
-
-.keyMark :global(svg.icon) {
-  inline-size: 0.625rem;
-  block-size: 0.625rem;
 }

@@ -1,9 +1,11 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
+import { chartMessages } from '@/charts/messages';
 import type { Entry, Lang, Plan, PlanSummary, Series } from '@/lib/api';
 import { formatDate, formatMoney, formatPercentBP, formatSignedMoney } from '@/lib/format';
 import { DIR, entries as entriesCatalog, terms as termsCatalog, translate } from '@/lib/i18n';
+import { statementMessages } from '@/statement/messages';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_KID } from '@/test/render';
 import { kidPlanMessages } from './messages';
@@ -111,6 +113,7 @@ type Options = {
   summary?: Partial<PlanSummary>;
   entries?: Entry[];
   series?: Series;
+  api?: Record<string, { body: unknown } | ReturnType<typeof apiError>>;
 };
 
 function renderPlan(options: Options = {}) {
@@ -125,6 +128,8 @@ function renderPlan(options: Options = {}) {
       'GET /api/v1/plans/7/summary': { body: { ...summary, ...options.summary } },
       'GET /api/v1/plans/7/entries': { body: options.entries ?? baseEntries },
       'GET /api/v1/plans/7/series': { body: options.series ?? series },
+      'GET /api/v1/plans/7/forecast': apiError(403, 'feature_disabled'),
+      ...options.api,
     },
   });
 }
@@ -139,11 +144,16 @@ async function loaded(name = 'Bike') {
 const t = (lang: Lang, key: Parameters<typeof translate<keyof typeof kidPlanMessages.en>>[2], params = {}) =>
   translate(kidPlanMessages, lang, key, params);
 
+// The statement is a table at every width; its month and total rows have headers, the entry rows none.
 function entryRows(lang: Lang = 'en'): HTMLElement[] {
-  const caption = t(lang, 'entries_caption');
-  const table = screen.queryByRole('table', { name: caption });
-  if (table) return within(table).getAllByRole('row').slice(1);
-  return within(screen.getByRole('list', { name: caption })).getAllByRole('listitem');
+  const table = screen.getByRole('table', { name: translate(statementMessages, lang, 'caption') });
+  return within(table)
+    .getAllByRole('row')
+    .filter(
+      (row) =>
+        within(row).queryAllByRole('rowheader').length === 0 &&
+        within(row).queryAllByRole('columnheader').length === 0,
+    );
 }
 
 describe.each([
@@ -187,7 +197,9 @@ describe.each([
     }
     // The earnings figures belong to the plan extras slot, so the screen itself shows no earnings card.
     expect(screen.queryByRole('heading', { name: /worked for|עבד בשבילי|עבד בשבילך/ })).toBeNull();
-    expect(screen.getByRole('progressbar', { name: t(lang, 'goal_progress_bar') })).toBeInTheDocument();
+    expect(
+      screen.getByRole('progressbar', { name: translate(chartMessages, lang, 'goal_progress') }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('slider')).toBeInTheDocument();
     expect(entryRows(lang)).toHaveLength(3);
     expect(screen.getByRole('link', { name: t(lang, 'back_home') })).toHaveAttribute('href', '/');
@@ -294,7 +306,7 @@ describe('kid plan', () => {
       const first = squash(rows[0]?.textContent);
       expect(first).toContain(formatDate('2026-12-02', 'en'));
       expect(first).toContain('Deposit');
-      expect(first).toContain(formatSignedMoney(4000, 'en'));
+      expect(first).toContain(formatMoney(4000, 'en'));
       expect(first).toContain('Weekly');
       expect(squash(rows[1]?.textContent)).toContain('November interest');
     });
@@ -303,7 +315,7 @@ describe('kid plan', () => {
       renderPlan({ viewport });
       await loaded();
       expect(squash(entryRows()[0]?.textContent)).toContain(
-        translate(entriesCatalog, 'en', 'source_pocket_money'),
+        translate(entriesCatalog, 'en', 'source_pocket_money').toLowerCase(),
       );
     });
 
@@ -330,10 +342,9 @@ describe('kid plan', () => {
       await loaded();
       const rows = entryRows();
       expect(rows).toHaveLength(2);
-      for (const row of rows) {
-        expect(within(row).getByText('Reversed')).toBeInTheDocument();
-        expect(row.querySelector('s')).not.toBeNull();
-      }
+      const [reversal, reversed] = rows as [HTMLElement, HTMLElement];
+      expect(squash(reversal.textContent)).toContain(translate(entriesCatalog, 'en', 'kind_reversal'));
+      expect(within(reversed).getByText('Reversed')).toBeInTheDocument();
     });
 
     it('a withdrawal is followed by its penalty and tax lines', async () => {
@@ -420,6 +431,56 @@ describe('kid plan', () => {
     expect(await screen.findByRole('heading', { level: 1, name: "We can't find that" })).toBeInTheDocument();
   });
 
+  it('says how far the goal is', async () => {
+    renderPlan();
+    await loaded();
+    expect(pageText()).toContain(
+      squash(`34% of the ${formatMoney(90000, 'en')} goal, ${formatMoney(58740, 'en')} to go`),
+    );
+  });
+
+  describe("the line at the kid's own pace", () => {
+    const forecast = { body: { average_monthly_deposit: 5000 } };
+    const simulation = {
+      body: {
+        points: [
+          { date: '2026-12-04', balance: 31260 },
+          { date: '2027-12-04', balance: 95000 },
+        ],
+      },
+    };
+    const pace = () => document.querySelector('path[data-series="pace"]');
+
+    it('is drawn from the simulation of the average deposit', async () => {
+      const { api } = renderPlan({
+        api: { 'GET /api/v1/plans/7/forecast': forecast, 'GET /api/v1/plans/7/simulation': simulation },
+      });
+      await loaded();
+      await waitFor(() => expect(pace()).not.toBeNull());
+      const call = api.calls.find((made) => made.path.startsWith('/api/v1/plans/7/simulation'));
+      expect(JSON.stringify(call)).toContain('5000');
+    });
+
+    it('is left out, without an error, when the simulator is switched off', async () => {
+      const { api } = renderPlan({
+        api: {
+          'GET /api/v1/plans/7/forecast': forecast,
+          'GET /api/v1/plans/7/simulation': apiError(403, 'feature_disabled'),
+        },
+      });
+      await loaded();
+      await waitFor(() => expect(api.calls.some((made) => made.path.includes('/simulation'))).toBe(true));
+      expect(pace()).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
+  it('draws no chart sheet when there is nothing to draw', async () => {
+    renderPlan({ series: { history: [], projection: [] } });
+    await loaded();
+    expect(screen.queryByRole('heading', { name: t('en', 'chart_title') })).toBeNull();
+  });
+
   it('renders no button that changes money', async () => {
     renderPlan();
     await loaded();
@@ -479,6 +540,7 @@ describe('kid plan focus', () => {
         'GET /api/v1/plans/7/summary': { body: summary },
         'GET /api/v1/plans/7/entries': { body: baseEntries },
         'GET /api/v1/plans/7/series': { body: series },
+        'GET /api/v1/plans/7/forecast': apiError(403, 'feature_disabled'),
       },
     });
     await user.click(await screen.findByRole('link', { name: /Bike/ }));

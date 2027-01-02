@@ -1,7 +1,9 @@
-.totals {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+/* The band: the key figure, and beside it from 1000 px the monthly reminder. */
+.band {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
 }
 
 .stat {
@@ -11,116 +13,109 @@
   min-inline-size: 0;
 }
 
-.totals > .stat + .stat {
-  padding-block-start: var(--space-4);
-  border-block-start: 1px solid var(--color-hairline);
-}
-
-.label {
-  font-size: var(--text-sm);
+.label,
+.earned {
   color: var(--color-secondary);
 }
 
-.figure {
-  font-size: var(--text-figure);
-  line-height: 1;
-  font-weight: var(--weight-medium);
-  letter-spacing: -0.02em;
+.earned {
+  margin: 0;
 }
 
-.totals > .stat + .stat .figure {
-  font-size: var(--text-lg);
-  line-height: var(--leading-tight);
-  font-weight: var(--weight-medium);
-  letter-spacing: 0;
+.figure {
+  align-self: flex-start;
+  font-size: var(--text-figure);
+  line-height: var(--leading-figure);
+  letter-spacing: -0.02em;
 }
 
 .plansSection {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-inline-size: 0;
-  margin-block-start: var(--space-6);
 }
 
+/* The album: every plan a page in its own colour, together filling the width. */
 .plans {
   display: grid;
-  gap: var(--bento-gap);
-  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+  grid-template-columns: repeat(auto-fit, minmax(min(15.625rem, 100%), 1fr));
 }
 
-.planCard {
+.tile {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  align-items: flex-start;
+  gap: var(--space-2);
   min-block-size: var(--target-min);
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
   min-inline-size: 0;
+  padding: var(--space-5);
+  border-radius: var(--radius-kid);
+  background: var(--plan-pale, var(--mint));
   color: var(--color-text);
   text-decoration: none;
-  transition: border-color var(--duration-fast) var(--ease);
+  transition:
+    box-shadow var(--duration-fast) var(--ease),
+    transform var(--duration-enter) var(--ease);
 }
 
-.planCard h3 {
-  font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+.stamp {
+  display: block;
+  margin-block-end: var(--space-2);
+  transform: rotate(-5deg);
+}
+
+.stamp:dir(rtl) {
+  transform: rotate(5deg);
+}
+
+.tile h3,
+.tile p {
+  margin: 0;
   overflow-wrap: anywhere;
 }
 
 .balance {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
+  font: var(--weight-medium) var(--text-xl) / var(--leading-tight) var(--disp);
+  color: var(--plan-deep, var(--color-accent));
+}
+
+.goal {
+  font: var(--weight-regular) var(--text-sm) var(--text);
+  color: var(--color-secondary);
 }
 
 .muted {
-  color: var(--color-muted);
+  color: var(--color-secondary);
   font-size: var(--text-sm);
 }
 
+.ready {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.tile .readyTag {
+  background: #fff;
+}
+
 @media (hover: hover) {
-  .planCard:hover {
-    border-color: var(--color-border-strong);
+  .tile:hover {
+    box-shadow: inset 0 0 0 2px var(--plan-deep, var(--color-accent));
+    transform: translateY(-2px);
   }
 }
 
-@media (min-width: 720px) {
-  .plans {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .totals {
-    flex-direction: row;
-    align-items: flex-end;
-    gap: var(--space-8);
-  }
-
-  .totals > .stat + .stat {
-    padding-block-start: 0;
-    border-block-start: 0;
-    padding-inline-start: var(--space-8);
-    border-inline-start: 1px solid var(--color-hairline);
+@media (min-width: 1000px) {
+  .band {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
   }
 
   .figure {
     font-size: var(--text-figure-lg);
-  }
-
-  .totals > .stat + .stat .figure {
-    font-size: var(--text-lg);
-  }
-
-  .planCard {
-    padding: var(--space-6);
-    gap: var(--space-4);
-  }
-}
-
-@media (min-width: 1024px) {
-  .plans {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

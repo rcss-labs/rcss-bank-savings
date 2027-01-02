@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, type DepositRequest, declineDepositRequest } from '@/lib/api';
 import { unexpected } from '@/lib/async/unexpected';
 import { useFormat } from '@/lib/format';
-import { common, errorMessage, errors, useT } from '@/lib/i18n';
+import { errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
 import { Button, Dialog, Field, Notice, TextArea } from '@/ui';
 import { parentRequestsMessages } from './messages';
@@ -20,7 +20,6 @@ type Props = {
 /** Declines a waiting request with an optional reason the kid will see. */
 export function DeclineDialog({ request, onClose, onChanged }: Props) {
   const t = useT(parentRequestsMessages);
-  const tCommon = useT(common);
   const tErrors = useT(errors);
   const format = useFormat();
   const [reason, setReason] = useState('');
@@ -66,7 +65,7 @@ export function DeclineDialog({ request, onClose, onChanged }: Props) {
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={sending}>
-            {tCommon('cancel')}
+            {t('decline_keep')}
           </Button>
           <Button variant="danger" onClick={() => void decline()} pending={sending}>
             {sending ? t('decline_sending') : t('decline_confirm')}

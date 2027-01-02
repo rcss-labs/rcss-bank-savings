@@ -1,44 +1,28 @@
 .subtitle {
-  margin-block-end: var(--space-4);
   color: var(--color-secondary);
 }
 
 .notice {
-  margin-block-end: var(--space-5);
+  margin-block-end: var(--space-8);
 }
 
 .forms {
   display: grid;
-  gap: var(--bento-gap);
+  gap: var(--space-12);
 }
 
-@media (min-width: 720px) {
+@media (min-width: 1000px) {
   .forms {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
   }
 }
 
-.card {
+.section {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  gap: var(--space-4);
   min-inline-size: 0;
-}
-
-@media (min-width: 720px) {
-  .card {
-    padding: var(--space-6);
-    gap: var(--space-4);
-  }
-}
-
-.cardTitle {
-  margin: 0;
 }
 
 .form {
@@ -46,6 +30,17 @@
   flex-direction: column;
   gap: var(--space-5);
   min-inline-size: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.group + .group {
+  padding-block-start: var(--space-5);
+  border-block-start: 1px solid var(--color-hairline);
 }
 
 .number {
@@ -66,6 +61,12 @@
   font-weight: var(--weight-medium);
 }
 
+.preview {
+  padding: var(--space-4);
+  border-radius: 10px;
+  background: var(--wash);
+}
+
 .rulesTitle {
   margin-block-end: var(--space-2);
   font-weight: var(--weight-medium);
@@ -73,7 +74,6 @@
 
 .rules {
   margin: 0;
-  padding-inline-start: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-1);

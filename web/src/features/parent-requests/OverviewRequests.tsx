@@ -22,7 +22,7 @@ export function OverviewRequests({ overview, onChanged }: { overview: Overview; 
       />
       {silent.length > 0 ? (
         <section className={styles.section} aria-labelledby={silentId}>
-          <h2 id={silentId}>{t('hasnt_asked_heading')}</h2>
+          <h3 id={silentId}>{t('hasnt_asked_heading')}</h3>
           <ul className={styles.names} aria-label={t('hasnt_asked_caption')}>
             {silent.map((kid) => (
               <li key={kid.kid_id}>

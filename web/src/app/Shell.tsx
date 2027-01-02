@@ -1,14 +1,17 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { useT } from '@/lib/i18n';
+import { setOwnLanguage } from '@/lib/api';
+import { useAction } from '@/lib/async';
+import { common, errorMessage, errors, type Lang, useLanguage, useT } from '@/lib/i18n';
 import { useLocation } from '@/lib/router';
-import { Notice, UserText, useMediaQuery } from '@/ui';
+import { Button, Notice, UserText, useMediaQuery } from '@/ui';
 import { AppLink } from './AppLink';
 import { useFlash } from './flash';
+import { LanguageSwitch } from './LanguageSwitch';
 import { app } from './messages';
 import { MoreIcon, NavIcon } from './NavIcon';
 import { isNavCurrent, type NavItem, navItems } from './nav';
 import styles from './Shell.module.css';
-import { useMe } from './session';
+import { useMe, useSession } from './session';
 
 /** The bottom bar holds up to four items; with more, the first three stay and the rest go behind More. */
 const BAR_CAPACITY = 4;
@@ -16,14 +19,7 @@ const BAR_ITEMS_WITH_MORE = 3;
 
 function Brand() {
   const t = useT(app);
-  return (
-    <span className={styles.brand}>
-      <span className={styles.brandMark} aria-hidden="true">
-        ₪
-      </span>
-      <span>{t('app_name')}</span>
-    </span>
-  );
+  return <span className={styles.brand}>{t('app_name')}</span>;
 }
 
 function NavLinks({ items, pathname }: { items: NavItem[]; pathname: string }) {
@@ -102,14 +98,32 @@ function BottomBar({ items, pathname }: { items: NavItem[]; pathname: string }) 
   );
 }
 
-/** The signed-in layout: navigation for the role, the page area (`main`), and a skip link. */
+/** The signed-in layout: the green header, the page area (`main`), the phone bar and a skip link. */
 export function Shell({ children, formPage = false }: { children: ReactNode; formPage?: boolean }) {
   const me = useMe();
   const t = useT(app);
+  const tCommon = useT(common);
+  const tErrors = useT(errors);
   const { pathname } = useLocation();
   const wide = useMediaQuery('(min-width: 1024px)');
   const { flash, settle } = useFlash();
+  const { signOut } = useSession();
+  const { lang, setLang } = useLanguage();
   const items = navItems(me.role);
+
+  // The screen flips at once; if the server cannot save it, flip back and say so.
+  const saveLanguage = useAction(async (next: Lang) => {
+    const previous = lang;
+    setLang(next);
+    try {
+      await setOwnLanguage(next);
+    } catch (error) {
+      setLang(previous);
+      throw error;
+    }
+  });
+  const leave = useAction(signOut);
+  const failure = saveLanguage.error ?? leave.error;
 
   // `flash` is a dependency on purpose: a notice shown without navigating must be marked as seen on this page, not the next.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the flash changes
@@ -120,41 +134,37 @@ export function Shell({ children, formPage = false }: { children: ReactNode; for
       <a href="#main" className={styles.skip}>
         {t('skip_to_content')}
       </a>
-      {wide ? (
-        <aside className={styles.sidebar}>
+      <header className={styles.top} data-surface="brand">
+        <div className={styles.topIn}>
           <Brand />
-          <nav aria-label={t('main_navigation')}>
-            <ul className={styles.list}>
-              <NavLinks items={items} pathname={pathname} />
-            </ul>
-          </nav>
-          <div className={styles.whoBlock}>
-            {t('signed_in_as')} <UserText>{me.display_name}</UserText>
-          </div>
-        </aside>
-      ) : null}
-      <div className={styles.body}>
-        {wide ? null : (
-          <header className={styles.topbar}>
-            <Brand />
-            <span className={styles.who}>
-              <UserText>{me.display_name}</UserText>
-            </span>
-          </header>
-        )}
-        <main
-          id="main"
-          tabIndex={-1}
-          className={formPage ? `${styles.main} ${styles.mainForm}` : styles.main}
-        >
-          {flash ? (
-            <Notice tone="success" className={styles.flash}>
-              {flash.message}
-            </Notice>
+          {wide ? (
+            <nav className={styles.nav} aria-label={t('main_navigation')}>
+              <ul className={styles.list}>
+                <NavLinks items={items} pathname={pathname} />
+              </ul>
+            </nav>
           ) : null}
-          {children}
-        </main>
-      </div>
+          <div className={styles.end}>
+            <span className={styles.who}>
+              {t('signed_in_as')} <UserText>{me.display_name}</UserText>
+            </span>
+            <LanguageSwitch value={lang} onChange={(next) => void saveLanguage.run(next)} />
+            <Button
+              variant="quiet"
+              className={styles.signOut}
+              pending={leave.pending}
+              onClick={() => void leave.run()}
+            >
+              {tCommon('sign_out')}
+            </Button>
+          </div>
+        </div>
+      </header>
+      <main id="main" tabIndex={-1} className={formPage ? `${styles.main} ${styles.mainForm}` : styles.main}>
+        {failure ? <Notice tone="error">{errorMessage(tErrors, failure)}</Notice> : null}
+        {flash ? <Notice tone="success">{flash.message}</Notice> : null}
+        {children}
+      </main>
       {wide || formPage ? null : <BottomBar items={items} pathname={pathname} />}
     </div>
   );
@@ -164,12 +174,12 @@ export function Shell({ children, formPage = false }: { children: ReactNode; for
 export function BareShell({ children }: { children: ReactNode }) {
   return (
     <div className={styles.shell}>
-      <div className={styles.body}>
-        <header className={styles.topbar}>
+      <header className={styles.top} data-surface="brand">
+        <div className={styles.topIn}>
           <Brand />
-        </header>
-        <main className={`${styles.main} ${styles.mainBare}`}>{children}</main>
-      </div>
+        </div>
+      </header>
+      <main className={`${styles.main} ${styles.mainBare}`}>{children}</main>
     </div>
   );
 }

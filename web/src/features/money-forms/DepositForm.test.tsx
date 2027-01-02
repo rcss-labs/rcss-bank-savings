@@ -4,7 +4,7 @@ import { apiError } from '@/test/mockApi';
 import { renderApp } from '@/test/render';
 import { DepositForm } from './DepositForm';
 import { depositResultFixture, planFixture, summaryFixture, usersFixture } from './fixtures';
-import { renderMoneyForm } from './testHelpers';
+import { renderMoneyForm, toReview } from './testHelpers';
 
 const PATH = '/parent/plans/7/deposit';
 const SLOW = { timeout: 3000 };
@@ -37,8 +37,11 @@ describe('DepositForm', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(2);
     expect(document.querySelector('input[type="date"]')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: lang === 'en' ? 'Confirm deposit' : 'אישור הפקדה' }),
-    ).toBeDisabled();
+      screen.getByRole('button', { name: lang === 'en' ? 'Continue to review' : 'המשך לבדיקה' }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: lang === 'en' ? 'Confirm deposit' : 'אישור הפקדה' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: lang === 'en' ? 'Cancel' : 'ביטול' })).toHaveAttribute(
       'href',
       '/parent/plans/7',
@@ -46,6 +49,16 @@ describe('DepositForm', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: lang === 'en' ? 'Deposit' : 'הפקדה' }),
     ).toBeInTheDocument();
+  });
+
+  it('shows the plan stamp and, for a goal, its goal track in the plan colour', async () => {
+    renderForm({ plan: { is_goal: true, goal_name: 'Ride to the sea', goal_amount_agorot: 200000 } });
+    await screen.findByRole('radiogroup');
+    // Once in the band, not again beside the plan.
+    const stamp = 'svg[viewBox="0 0 60 72"]';
+    expect(document.querySelector(`[data-surface="brand"] ${stamp}`)).toBeInTheDocument();
+    expect(document.querySelector(`aside ${stamp}`)).not.toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('data-emblem', 'bike');
   });
 
   it('shows the not-found page, without a retry, when the plan does not exist', async () => {
@@ -79,6 +92,7 @@ describe('DepositForm', () => {
     const { user, api } = renderForm();
     await user.click(await screen.findByRole('radio', { name: /Pocket money/ }));
     await user.type(screen.getByLabelText('Amount (₪)'), '40');
+    await toReview(user);
     const panel = (await screen.findByText('New balance', undefined, SLOW)).closest('section') as HTMLElement;
     await waitFor(() => expect(within(panel).getByText(/1,040\.00/)).toBeInTheDocument(), SLOW);
     expect(within(panel).getByText('Monthly cap remaining')).toBeInTheDocument();
@@ -105,18 +119,20 @@ describe('DepositForm', () => {
     });
     await user.click(await screen.findByRole('radio', { name: /Pocket money/ }));
     await user.type(screen.getByLabelText('Amount (₪)'), '40');
-    await screen.findByText(/1,040\.00/, undefined, SLOW);
+    await toReview(user);
+    await screen.findByRole('region', { name: 'What will happen' });
     expect(screen.queryByText('Monthly cap remaining')).not.toBeInTheDocument();
     expect(screen.queryByText('Total cap remaining')).not.toBeInTheDocument();
   });
 
-  it('shows cap_exceeded from the preview in words and keeps confirm disabled', async () => {
+  it('shows cap_exceeded from the preview in words and does not go on to review', async () => {
     const { user } = renderForm({ api: { 'POST /api/v1/plans/7/deposits': apiError(409, 'cap_exceeded') } });
     await user.click(await screen.findByRole('radio', { name: /Pocket money/ }));
     await user.type(screen.getByLabelText('Amount (₪)'), '900');
     const alert = await screen.findByRole('alert', undefined, SLOW);
     expect(alert).toHaveTextContent('The deposit is more than this plan allows.');
-    expect(screen.getByRole('button', { name: 'Confirm deposit' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    expect(screen.queryByRole('button', { name: 'Confirm deposit' })).not.toBeInTheDocument();
   });
 
   it('refuses zero and unparseable amounts at the field', async () => {
@@ -130,7 +146,8 @@ describe('DepositForm', () => {
     expect(await screen.findByText('Enter an amount, for example 12.50')).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 450));
     expect(api.calls.some((call) => call.method === 'POST')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Confirm deposit' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    expect(screen.queryByRole('button', { name: 'Confirm deposit' })).not.toBeInTheDocument();
   });
 
   it('shows the translated reason when the request is still in progress', async () => {
@@ -142,6 +159,7 @@ describe('DepositForm', () => {
     });
     await user.click(await screen.findByRole('radio', { name: /Pocket money/ }));
     await user.type(screen.getByLabelText('Amount (₪)'), '40');
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm deposit' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
@@ -153,6 +171,7 @@ describe('DepositForm', () => {
     await user.click(await screen.findByRole('radio', { name: /Other/ }));
     await user.type(screen.getByLabelText('Amount (₪)'), '40.50');
     await user.type(screen.getByLabelText('Note (optional)'), 'Saturday');
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm deposit' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
@@ -169,7 +188,7 @@ describe('DepositForm', () => {
     expect(real?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('returns to the plan with a notice after success', async () => {
+  it('shows a receipt with the recorded sentence and leads back to the plan', async () => {
     const { user } = renderApp({
       path: PATH,
       me: {
@@ -185,20 +204,21 @@ describe('DepositForm', () => {
     });
     await user.click(await screen.findByRole('radio', { name: /Pocket money/ }));
     await user.type(screen.getByLabelText('Amount (₪)'), '40');
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm deposit' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
     expect(await screen.findByText('Recorded a deposit of ₪40.00.', undefined, SLOW)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Back to the plan' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Amount (₪)')).not.toBeInTheDocument();
   });
 
-  it('has the preview and the confirm bar in the document at phone width, the bar last in the form', async () => {
+  it('has the confirm bar in the document at phone width, the bar last in the form', async () => {
     renderForm({ viewport: 'phone' });
     await screen.findByRole('radiogroup');
-    const confirm = screen.getByRole('button', { name: 'Confirm deposit' });
+    const confirm = screen.getByRole('button', { name: 'Continue to review' });
     const form = confirm.closest('form') as HTMLFormElement;
-    expect(screen.getByText('What will happen')).toBeInTheDocument();
     expect(form.lastElementChild).toBe(confirm.parentElement);
     expect(form.lastElementChild).toContainElement(screen.getByRole('link', { name: 'Cancel' }));
   });
@@ -206,7 +226,10 @@ describe('DepositForm', () => {
   it('names the plan, the kid and the balance under the title', async () => {
     renderForm();
     await screen.findByRole('radiogroup');
-    expect(screen.getByText('Bike').closest('p')).toHaveTextContent('Bike · Noa · balance');
+    const facts = screen.getByRole('complementary');
+    expect(facts).toHaveTextContent('Bike');
+    expect(facts).toHaveTextContent('Noa');
+    expect(within(facts).getByText('Balance').closest('p')).toHaveTextContent('1,000.00');
   });
 
   it('a preview that could not arrive gets a neutral title and a Retry that asks again', async () => {
@@ -224,6 +247,7 @@ describe('DepositForm', () => {
     expect(alert).not.toHaveTextContent('cannot be recorded');
     expect(screen.getByRole('alert')).toBeInTheDocument(); // one announcement only
     await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await toReview(user);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Confirm deposit' })).toBeEnabled(), SLOW);
   });
 
@@ -236,6 +260,7 @@ describe('DepositForm', () => {
     });
     await user.click(await screen.findByRole('radio', { name: /Pocket money/ }));
     await user.type(screen.getByLabelText('Amount (₪)'), '40');
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm deposit' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);

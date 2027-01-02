@@ -24,6 +24,8 @@ const kid = (fields: Partial<OverviewKid>): OverviewKid => ({
 const textOf = (message: Message) =>
   typeof message === 'string' ? message : Object.values(message).join(' ');
 
+const LIST = { name: 'Deposit requests waiting for approval, oldest first' };
+
 const renderList = (
   requests: unknown[],
   overview: Overview = { kids: [kid({})] },
@@ -69,7 +71,7 @@ describe('OverviewRequests', () => {
     await user.click(await screen.findByRole('button', { name: /Decline the request of/ }));
     await user.click(await screen.findByRole('button', { name: 'Decline' }));
     const notice = await screen.findByText('The request is declined.');
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', LIST)).not.toBeInTheDocument();
     await waitFor(() => expect(notice.closest('[tabindex]')).toHaveFocus());
   });
 
@@ -89,8 +91,7 @@ describe('OverviewRequests', () => {
   it('lists waiting requests oldest first with kid, plan, amount, note and age', async () => {
     // The server lists newest first; the screen sorts oldest first.
     const { api } = renderList([todayRequest, pendingRequest, olderRequest]);
-    const table = await screen.findByRole('table');
-    const rows = within(table).getAllByRole('row').slice(1);
+    const rows = within(await screen.findByRole('list', LIST)).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent('Amit');
     expect(rows[0]).toHaveTextContent('Trip');
@@ -134,7 +135,7 @@ describe('OverviewRequests', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(api.calls).toHaveLength(1);
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 
   it('lists the kids who have not asked', async () => {
@@ -153,7 +154,7 @@ describe('OverviewRequests', () => {
 
   it("shows no hasn't-asked section when no kid has it", async () => {
     renderList([pendingRequest], { kids: [kid({})] });
-    await screen.findByRole('table');
+    await screen.findByRole('list', LIST);
     expect(screen.queryByRole('heading', { name: "Hasn't asked yet this month" })).not.toBeInTheDocument();
   });
 

@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { Monogram } from '@/art';
 import { type Award, getRewardSettings, listAwards, listUsers } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
@@ -104,6 +105,12 @@ export default function AwardsTab({ onChanged }: { onChanged(): void }) {
     </span>
   );
 
+  const bonus = (award: Award) => (
+    <span className={styles.figure}>
+      <Money agorot={award.bonus_agorot} format={format.money} />
+    </span>
+  );
+
   const waitingReason = (award: Award) =>
     award.waiting_reason === 'no_plan'
       ? t('why_no_plan')
@@ -114,13 +121,18 @@ export default function AwardsTab({ onChanged }: { onChanged(): void }) {
       key: 'kid',
       header: t('col_kid'),
       primary: true,
-      cell: (award) => <UserText>{nameOf(award.kid_id)}</UserText>,
+      cell: (award) => (
+        <span className={styles.kid}>
+          <Monogram name={nameOf(award.kid_id)} size={36} />
+          <UserText>{nameOf(award.kid_id)}</UserText>
+        </span>
+      ),
     },
     { key: 'what', header: t('col_what'), cell: whatFor },
     {
       key: 'bonus',
       header: t('col_bonus'),
-      cell: (award) => <Money agorot={award.bonus_agorot} format={format.money} />,
+      cell: bonus,
     },
     { key: 'why', header: t('col_why'), cell: waitingReason },
   ];
@@ -159,7 +171,7 @@ export default function AwardsTab({ onChanged }: { onChanged(): void }) {
     {
       key: 'bonus',
       header: t('col_bonus'),
-      cell: (award) => <Money agorot={award.bonus_agorot} format={format.money} />,
+      cell: bonus,
     },
     { key: 'status', header: t('col_status'), cell: statusTag },
   ];
@@ -168,7 +180,7 @@ export default function AwardsTab({ onChanged }: { onChanged(): void }) {
 
   return (
     <div className={styles.sections}>
-      <section className={styles.section} aria-labelledby="awards-waiting-heading">
+      <section className={`${styles.section} ${styles.queue}`} aria-labelledby="awards-waiting-heading">
         <h2 id="awards-waiting-heading">{t('waiting_title')}</h2>
         <p className={styles.muted}>{t('waiting_intro')}</p>
         {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}

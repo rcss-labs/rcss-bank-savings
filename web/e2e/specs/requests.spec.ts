@@ -1,6 +1,8 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { kidReminderMessages } from '@/features/kid-reminder/messages';
 import { kidRequestsMessages } from '@/features/kid-requests/messages';
+import { moneyFormMessages } from '@/features/money-forms/messages';
+import { overviewMessages } from '@/features/parent-overview/messages';
 import { parentRequestsMessages } from '@/features/parent-requests/messages';
 import { achievementsMessages } from '@/features/parent-rewards/achievements/messages';
 import { challengesMessages } from '@/features/parent-rewards/challenges/messages';
@@ -10,7 +12,10 @@ import { apiAs, expectNormalizedText, expectPageBasics, signInQuietly } from '..
 import { money, normalize } from '../helpers/checks';
 import { expect, test } from '../helpers/fixtures';
 import {
+  continueToReview,
   createSettledKid,
+  kidRow,
+  leaveReceipt,
   openPlanOf,
   planSummary,
   SETTLED_PASSWORD,
@@ -25,6 +30,7 @@ import {
   reminderOf,
   requestOptionsOf,
   requestsOf,
+  sendRequest,
   wholeText,
 } from '../helpers/requests';
 import {
@@ -33,7 +39,6 @@ import {
   ignoringIsolates,
   kidSettingsBody,
   press,
-  rowWith,
   saveKidSettingsVia,
 } from '../helpers/rewards';
 import type { Lang } from '../seed/seed';
@@ -91,9 +96,9 @@ const signInAs = async (page: Page, username: string, password: string): Promise
 const waitingRegion = (page: Page, heading: string): Locator =>
   page.getByRole('region', { name: ignoringIsolates(heading) });
 
-/** The request's row (table row or card) inside a region, found by its unique plan name. */
-const requestRow = (region: Locator, phone: boolean, planName: string): Locator =>
-  rowWith(region, phone, planName);
+/** The request's row inside a region, found by its unique plan name. */
+const requestRow = (region: Locator, planName: string): Locator =>
+  region.getByRole('listitem').filter({ hasText: planName });
 
 const approveLink = (row: Locator): Locator => row.locator('a[href*="/approve"]');
 
@@ -113,7 +118,7 @@ async function approveFromOverview(
   const t = translator(parentRequestsMessages, lang);
   await page.goto('/parent');
   const region = waitingRegion(page, t('waiting_heading', { count: await waitingCount(parentApi) }));
-  const row = requestRow(region, phone, asker.planName);
+  const row = requestRow(region, asker.planName);
   await expect(row).toBeVisible();
   await press(approveLink(row), phone, page);
   await expect(page).toHaveURL(new RegExp(`/parent/requests/${request.id}/approve`));
@@ -122,6 +127,8 @@ async function approveFromOverview(
   await expectNormalizedText(page.locator('main'), money(preview.balance_after_agorot, lang));
   await expectPageBasics(page, lang, phone);
   await press(page.getByRole('button', { name: t('approve_confirm'), exact: true }), phone, page);
+  await expectPageBasics(page, lang, phone);
+  await leaveReceipt(page, t('approved_title'), t('approve_back_overview'));
   await expect(page).toHaveURL(/\/parent$/);
 }
 
@@ -149,7 +156,7 @@ test('@smoke a kid asks from the reminder card', async ({ page, accounts, parent
   await expect(amount).toHaveValue(shekels(reminder.amount_agorot));
   await expectNormalizedText(page.locator('main'), asker.planName);
   await expectPageBasics(page, lang, phone);
-  await press(page.getByRole('button', { name: t('send'), exact: true }), phone, page);
+  await sendRequest(page, lang, phone);
 
   // The plan shows the request as waiting; nothing moved in the balance.
   await expect(page).toHaveURL(new RegExp(`/plans/${asker.planId}$`));
@@ -182,7 +189,7 @@ test('@smoke a parent approves the request as asked', async ({ page, accounts, p
   await signInQuietly(page, accounts.parent.username, accounts.parent.password);
   await page.goto('/parent');
   const region = waitingRegion(page, t('waiting_heading', { count: await waitingCount(parentApi) }));
-  const row = requestRow(region, phone, asker.planName);
+  const row = requestRow(region, asker.planName);
   await expect(row).toBeVisible();
   await expectNormalizedText(row, asker.displayName);
   await expectNormalizedText(row, money(request.amount_agorot, lang));
@@ -207,19 +214,19 @@ test('@smoke a parent approves the request as asked', async ({ page, accounts, p
   const balance = (await planSummary(parentApi, asker.planId)).balance_agorot;
   expect(balance).toBe(balanceBefore + request.amount_agorot);
   await page.waitForLoadState('networkidle');
-  await expect(page.locator('main')).not.toContainText(asker.planName);
+  await expect(
+    page.getByRole('list', { name: t('waiting_caption') }).filter({ hasText: asker.planName }),
+  ).toHaveCount(0);
   const overview = (await (await parentApi.get('/api/v1/overview')).json()) as {
     kids: { kid_id: number; pocket_money_deposited: number; min_saving: number }[];
   };
   const facts = overview.kids.find((kid) => kid.kid_id === asker.kidId);
   expect(facts?.pocket_money_deposited).toBe(request.amount_agorot);
-  const kidRow = page
-    .getByRole('region', { name: /./ })
-    .locator('tr, li')
-    .filter({ has: page.locator(`a[href="/parent/kids/${asker.kidId}"]`) })
-    .first();
-  await expectNormalizedText(kidRow, money(facts?.pocket_money_deposited ?? -1, lang));
-  await expectNormalizedText(kidRow, money(facts?.min_saving ?? -1, lang));
+  const month = kidRow(page, asker.kidId, lang)
+    .locator('p')
+    .filter({ hasText: translator(overviewMessages, lang)('col_month') });
+  await expectNormalizedText(month, money(facts?.pocket_money_deposited ?? -1, lang));
+  await expectNormalizedText(month, money(facts?.min_saving ?? -1, lang));
 
   // The kid sees it deposited, and the reminder is gone.
   await signInAs(page, asker.username, SETTLED_PASSWORD);
@@ -253,7 +260,6 @@ test('a wrong amount is declined with a reason and asked again', async ({
   await page.goto('/parent');
   const row = requestRow(
     waitingRegion(page, t('waiting_heading', { count: await waitingCount(parentApi) })),
-    phone,
     asker.planName,
   );
   await expect(row).toBeVisible();
@@ -283,7 +289,7 @@ test('a wrong amount is declined with a reason and asked again', async ({
   await page.goto(`/plans/${asker.planId}/ask`);
   await page.getByRole('textbox', { name: kidWords('amount_label'), exact: true }).fill(shekels(right));
   await expectPageBasics(page, accounts.kid.lang, phone);
-  await press(page.getByRole('button', { name: kidWords('send'), exact: true }), phone, page);
+  await sendRequest(page, accounts.kid.lang, phone);
   await expect(page).toHaveURL(new RegExp(`/plans/${asker.planId}$`));
   const again = (await requestsOf(asker.kidApi, asker.kidId)).find((request) => request.status === 'pending');
   expect(again?.amount_agorot).toBe(right);
@@ -327,7 +333,13 @@ test('a kid cancels a waiting request and the parent no longer sees it', async (
   await page.goto('/parent');
   await expect(page.locator('h1')).toBeVisible();
   await page.waitForLoadState('networkidle');
-  await expect(page.locator('main')).not.toContainText(asker.planName);
+  await expect(
+    page
+      .getByRole('list', {
+        name: translator(parentRequestsMessages, accounts.parent.lang)('waiting_caption'),
+      })
+      .filter({ hasText: asker.planName }),
+  ).toHaveCount(0);
   await expect(page.locator('main a[href*="/approve"]')).toHaveCount(
     (await pendingRequests(parentApi)).length,
   );
@@ -359,12 +371,19 @@ test('the form says how much can still be asked and refuses more', async ({
   const send = page.getByRole('button', { name: t('send'), exact: true });
   await amount.fill(shekels(max + 100));
   await expect(overText).toBeVisible();
-  await expect(send).toBeDisabled();
+  // Continue is never disabled; over the cap it lists the problem and there is nothing to send.
+  await page
+    .getByRole('button', { name: translator(moneyFormMessages, lang)('continue'), exact: true })
+    .click();
+  await expect(overText.filter({ visible: true })).toHaveCount(2);
+  await expect(send).toHaveCount(0);
   await expectPageBasics(page, lang, phone);
   await amount.fill(shekels(max));
-  await expect(send).toBeEnabled();
   await expect(overText).toHaveCount(0);
+  await continueToReview(page, lang);
+  await expect(send).toBeEnabled();
   await expectPageBasics(page, lang, phone);
+  expect(await requestsOf(asker.kidApi, asker.kidId), 'nothing was sent').toHaveLength(1);
 });
 
 test('a parent sees who has not asked yet, and the name goes once the kid asks', async ({
@@ -553,7 +572,7 @@ test("the parent plan screen lists that plan's waiting request with both actions
   await page.goto(`/parent/plans/${asker.planId}`);
   const region = waitingRegion(page, t('plan_waiting_heading', { count: 1 }));
   await expect(region).toBeVisible();
-  const rows = region.getByRole(phone ? 'listitem' : 'row').filter({ hasText: 'plan note' });
+  const rows = region.getByRole('listitem').filter({ hasText: 'plan note' });
   await expect(rows).toHaveCount(1);
   await expectNormalizedText(rows, money(request.amount_agorot, lang));
   await expect(approveLink(rows)).toBeVisible();
@@ -567,6 +586,7 @@ test("the parent plan screen lists that plan's waiting request with both actions
   await expect(confirm).toBeVisible();
   await expectPageBasics(page, lang, phone);
   await press(confirm, phone, page);
+  await leaveReceipt(page, t('approved_title'), t('approve_back_plan'));
   await expect(page).toHaveURL(new RegExp(`/parent/plans/${asker.planId}$`));
   await expect(page.locator('h1')).toBeVisible();
   await page.waitForLoadState('networkidle');

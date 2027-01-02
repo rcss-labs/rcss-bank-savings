@@ -3,7 +3,7 @@ import type { LoadState } from '@/lib/async/useLoad';
 import { useFormat } from '@/lib/format';
 import { translate, useLanguage, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
-import { Card, Tag } from '@/ui';
+import { Tag } from '@/ui';
 import { CardError } from './CardError';
 import { planExtrasMessages } from './messages';
 import styles from './PlanExtras.module.css';
@@ -28,7 +28,7 @@ export function ForecastCard({ plan, state }: { plan: Plan; state: LoadState<For
   const headingId = `forecast-${plan.id}`;
 
   return (
-    <Card className={styles.card} role="region" aria-labelledby={headingId}>
+    <section className={styles.part} aria-labelledby={headingId}>
       <div className={styles.cardHead}>
         <h2 id={headingId} className={styles.heading}>
           {t('forecast_title')}
@@ -72,6 +72,6 @@ export function ForecastCard({ plan, state }: { plan: Plan; state: LoadState<For
       ) : (
         <p className={styles.lead}>{t('forecast_capped')}</p>
       )}
-    </Card>
+    </section>
   );
 }

@@ -1,18 +1,24 @@
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bento-gap);
-  min-inline-size: 0;
-}
-
-.layout {
+/* The band in the plan's own colour: the plan, then the ask button. */
+.band {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--bento-gap);
+  gap: var(--space-6);
+  /* Room for the chart sheet that overlaps the band. */
+  padding-block-end: var(--space-8);
 }
 
-.layout > * {
+.lead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
   min-inline-size: 0;
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
 }
 
 .tags {
@@ -20,144 +26,95 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
-  margin-block: calc(var(--space-2) * -1) var(--space-4);
 }
 
-.stat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-inline-size: 0;
-}
-
-.label {
-  font-size: var(--text-sm);
-  color: var(--color-secondary);
-}
-
-.figure {
-  font-size: var(--text-lg);
-  line-height: var(--leading-tight);
-  font-weight: var(--weight-medium);
-}
-
-.figureLarge {
-  composes: figure;
+.balance {
+  margin: 0;
+  color: var(--plan-deep, var(--color-text));
+  font-family: var(--disp);
   font-size: var(--text-figure);
-  line-height: 1;
   font-weight: var(--weight-medium);
-  letter-spacing: -0.02em;
+  line-height: var(--leading-figure);
 }
 
 .goal {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding-block-start: var(--space-4);
-  border-block-start: 1px solid var(--color-hairline);
+  inline-size: 100%;
+  max-inline-size: 26rem;
 }
 
-.goalLine {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-  font-size: var(--text-sm);
-}
-
-.putIn {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-  font-size: var(--text-sm);
-}
-
-.heading {
-  margin: 0;
-}
-
+.goal p,
 .hint {
-  margin: 0 0 var(--space-3);
+  margin: 0;
   color: var(--color-secondary);
 }
 
-.kind {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-.sub {
-  color: var(--color-muted);
-  font-size: var(--text-xs);
-}
-
-.tagRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.struck {
-  color: var(--color-muted);
-}
-
-.end {
-  text-align: end;
-}
-
-.entries {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+.requests {
   min-inline-size: 0;
 }
 
-@media (min-width: 720px) {
-  .tags {
-    margin-block: calc(var(--space-4) * -1) var(--space-6);
+.requests:empty {
+  display: none;
+}
+
+.sheet {
+  position: relative;
+  min-inline-size: 0;
+  margin-block-start: calc(var(--space-16) * -1);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--lift);
+}
+
+.extras {
+  margin-block-start: var(--space-8);
+}
+
+.extras:empty {
+  display: none;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-12);
+  margin-block-start: var(--space-12);
+}
+
+.column,
+.side {
+  min-inline-size: 0;
+}
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.heading {
+  margin: 0 0 var(--space-3);
+}
+
+@media (min-width: 1000px) {
+  .band {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+    align-items: start;
   }
 
-  .layout {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-
-  .layout > * {
-    grid-column: 1 / -1;
-  }
-
-  .figureLarge {
+  .balance {
     font-size: var(--text-figure-lg);
   }
-}
 
-@media (min-width: 1024px) {
-  .layout {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+  .sheet {
+    padding: var(--space-6);
   }
 
-  .layout > .stack {
-    grid-column: span 4;
-  }
-
-  .layout > :nth-child(2) {
-    grid-column: span 8;
-  }
-
-  .layout > .stack ~ .stack {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  .columns {
+    grid-template-columns: minmax(0, 1fr) 20rem;
     align-items: start;
-    gap: var(--bento-gap);
   }
-
-  .layout > .stack ~ .stack > :only-child {
-    grid-column: 1 / -1;
-  }
-}
-
-.wide:empty {
-  display: none;
 }

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import type { Emblem } from '@/art';
 import { GrowthChart } from '@/charts';
 import { ApiError, getSimulation, type Plan, type PlanSummary, type Simulation } from '@/lib/api';
 import { unexpected } from '@/lib/async/unexpected';
 import { amountText, formatPercentBP, parseMoney, useFormat } from '@/lib/format';
 import { errorMessage, errors, useLanguage, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
-import { Card, LoadingState, MoneyInput, Notice } from '@/ui';
+import { LoadingState, MoneyInput, Notice } from '@/ui';
 import { planExtrasMessages } from './messages';
 import { addMonthsClamped, wholeMonthsLeft } from './monthsLeft';
 import styles from './PlanExtras.module.css';
@@ -28,12 +29,13 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 type Props = {
   plan: Plan;
   summary: PlanSummary;
+  emblem: Emblem;
   /** The forecast's average monthly deposit in agorot, or 0 when there is none. */
   averageAgorot: number;
 };
 
 /** The what-if: nothing is saved; every request is a GET. */
-export function Simulator({ plan, summary, averageAgorot }: Props) {
+export function Simulator({ plan, summary, emblem, averageAgorot }: Props) {
   const t = useT(planExtrasMessages);
   const tErrors = useT(errors);
   const f = useFormat();
@@ -97,11 +99,19 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
   });
 
   return (
-    <Card className={styles.card} role="region" aria-labelledby={`${ids.deposit}-heading`}>
+    <section className={styles.whatIf} aria-labelledby={`${ids.deposit}-heading`}>
       <h2 id={`${ids.deposit}-heading`} className={styles.heading}>
         {t('sim_title')}
       </h2>
       <p className={styles.sub}>{t('sim_intro')}</p>
+
+      {result ? (
+        <p className={`${styles.resultMain} ${loading ? styles.stale : ''}`} aria-busy={loading}>
+          {t('sim_result_final', { amount: isolate(f.money(result.final_balance)) })}
+        </p>
+      ) : error ? null : (
+        <LoadingState label={t('loading')} />
+      )}
 
       <div className={styles.controls}>
         <div className={styles.control}>
@@ -214,6 +224,8 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
       {result ? (
         <>
           <GrowthChart
+            tone="sheet"
+            emblem={emblem}
             history={[]}
             projection={result.points}
             goal={plan.goal_amount_agorot ?? undefined}
@@ -222,9 +234,6 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
             description={t('sim_chart_description')}
           />
           <div className={`${styles.result} ${loading ? styles.stale : ''}`} aria-busy={loading}>
-            <p className={styles.resultMain}>
-              {t('sim_result_final', { amount: isolate(f.money(result.final_balance)) })}
-            </p>
             <p className={styles.text}>
               {t('sim_result_parts', {
                 deposits: isolate(f.money(result.deposits_added)),
@@ -242,9 +251,7 @@ export function Simulator({ plan, summary, averageAgorot }: Props) {
           </div>
           {result.limited_by_cap ? <Notice tone="info">{t('sim_capped')}</Notice> : null}
         </>
-      ) : error ? null : (
-        <LoadingState label={t('loading')} />
-      )}
-    </Card>
+      ) : null}
+    </section>
   );
 }

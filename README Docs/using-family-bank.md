@@ -7,8 +7,9 @@ Hebrew screens have the same layout, mirrored.
 
 ### The first sign-in
 
-Create the first parent from the command line ([Self-hosting](self-hosting.md)), then sign in. The side menu (a bar
-at the bottom on a phone) has Overview, Plan types, Liability, People, Security, Rewards and Account.
+Create the first parent from the command line ([Self-hosting](self-hosting.md)), then sign in. The header has Overview,
+Plan types, Liability, People, Security, Rewards and Account, with the language buttons and Sign out beside them. On a
+narrow screen the menu is a bar at the bottom, with the rest of the screens behind More.
 
 ### Add people (People)
 
@@ -55,24 +56,29 @@ Overview, "Open a plan": choose the kid and the type. You can adjust the terms f
 and, for a goal plan, a goal name and amount. After it is opened, only the name and the goal can change. The plan
 starts today and ends after its term.
 
+### Recording money
+
+Every action that records money goes in three steps: **Details**, where you type; **Review** ("Continue to review"),
+which shows what will happen and saves nothing; and, after you confirm, a **receipt** with a link back to the plan.
+
 ### Record a deposit
 
 On the plan, "Record a deposit". Enter the amount, the source (pocket money or gift money; only those the plan
 accepts) and the date, which can be as far back as the start of the plan's current open month and no later than
-today. A preview shows the new balance and the caps remaining, and Confirm is only available when the preview matches
-what you typed. A deposit above a cap is refused with a message.
+today. The review step shows the new balance and the caps remaining, and "Confirm deposit" records it. A deposit above
+a cap is refused with a message and does not get to the review.
 
 ### Deposit requests
 
-Kids can ask to deposit. Requests show on the Overview ("Requests waiting") and on the plan, oldest first, with the
+Kids can ask to deposit. Requests show on the Overview ("Requests waiting", under "Needs your attention") and on the plan, oldest first, with the
 amount, the source and the note, and a hint such as "approve by the 31 so it counts for December". **Approve**
 records exactly the deposit that was asked for (there is nothing to edit; if something is wrong, decline and say
-why). **Decline** can carry a reason the kid sees. The Overview also lists kids who have not asked yet this month.
+why). Approving shows the request on a review step and ends on a receipt. **Decline** can carry a reason the kid sees. The Overview also lists kids who have not asked yet this month.
 Approving records the deposit in the bank; handing over the cash is still up to you.
 
 ### Taking money out
 
-- **Withdraw early**: on an active plan, unless it is Locked. The preview splits the amount into the penalty, the
+- **Withdraw early**: on an active plan, unless it is Locked. The review step splits the amount into the penalty, the
   tax and the cash to hand over.
 - **Pay out**: once the plan has matured. You can pay out the whole balance (which closes the plan) or part of it.
 - **Move to another plan**: once matured, into another active plan that accepts moved money. You choose whether to
@@ -82,8 +88,9 @@ Approving records the deposit in the bank; handing over the cash is still up to 
 
 ### Overview and Liability
 
-The Overview lists plans ready to collect, waiting requests, each kid's total, pocket money this month against their
-minimum, and bonuses waiting for you. **Liability** shows what the bank owes today and what it will owe when every
+The Overview starts with what the bank holds for the kids. "Needs your attention" lists plans ready to collect, waiting
+requests, bonuses waiting for you and kids short of their monthly minimum. Below it are each kid's total, pocket money
+this month against their minimum and their open plans, and "What the bank owes". **Liability** shows what the bank owes today and what it will owe when every
 plan ends, with and without further deposits, before and after tax.
 
 ### Rewards
@@ -114,11 +121,12 @@ saved to your account and the screen direction follows it. A kid's language is s
 ## For kids
 
 - **Sign in** with the username and the password you chose. If you forget it, ask a parent to reset it.
-- **My savings** shows the total you saved, how much your money earned by itself, and your plans. A coloured bar shows
-  progress to a goal. "Ready to collect" means the plan has ended and a parent can pay you.
+- **My savings** shows the total you saved, how much your money earned by itself, and your plans. A track of ten steps
+  shows progress to a goal. "Ready to collect" means the plan has ended and a parent can pay you.
 - **A plan** shows your balance, a chart of how your money grows (and where it is heading), the terms in plain
-  words, what you would receive if the plan ended today (after tax), and every entry.
-- **Ask to deposit**: choose how much, pocket money or gift money, and an optional note. A parent has to approve it,
+  words, what you would receive if the plan ended today (after tax), and a statement of every entry, month by month.
+- **Ask to deposit**: choose how much, pocket money or gift money, and an optional note, check it on the review step,
+  then send it. A parent has to approve it,
   and it counts once it is deposited. You can cancel a request that is still waiting. A declined request shows its
   reason.
 - **Goal forecast and What if?** estimate when you will reach your goal and let you try other monthly amounts. They

@@ -162,75 +162,87 @@ export function RuleDialog({ open, rule, kids: initialKids, onClose, onSaved }: 
       }
     >
       <form id={formId} className={styles.form} onSubmit={submit} noValidate>
-        <Field label={t('field_name')} error={nameError}>
-          <TextInput
-            value={name}
-            maxLength={MAX_NAME_LENGTH}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <RadioGroup
-          legend={t('who_legend')}
-          value={everyone ? 'all' : 'chosen'}
-          onChange={(value) => setEveryone(value === 'all')}
-          options={[
-            { value: 'all', label: t('who_all_option') },
-            { value: 'chosen', label: t('who_chosen_option'), description: t('kids_hint') },
-          ]}
-        />
-        {everyone ? null : (
-          <fieldset className={styles.kidList}>
-            <legend>{t('kids_legend')}</legend>
-            {shownKids.map((kid) => (
-              <Checkbox
-                key={kid.id}
-                label={kid.active ? kid.display_name : t('kid_inactive', { name: kid.display_name })}
-                checked={chosen.includes(kid.id)}
-                onChange={(event) => toggleKid(kid.id, event.target.checked)}
-              />
-            ))}
-            {kidsError ? <Notice tone="error">{kidsError}</Notice> : null}
-          </fieldset>
-        )}
-        <Field
-          label={t('field_amount')}
-          hint={highestMinimum > 0 ? minimumSentence('amount_hint') : t('amount_hint_zero')}
-          error={amountError}
-        >
-          <MoneyInput
-            value={amount}
-            parse={parseMoney}
-            toText={amountText}
-            onChange={(value) => {
-              setAmount(value);
-              save.reset();
-            }}
-          />
-        </Field>
-        <Field label={t('field_months')} hint={t('months_hint')} error={monthsError}>
-          <TextInput
-            inputMode="numeric"
-            value={monthsText}
-            onChange={(event) => setMonthsText(event.target.value)}
-          />
-        </Field>
-        {restarts ? <Notice tone="warning">{t('restart_warning')}</Notice> : null}
-        <Field label={t('field_bonus')} hint={t('bonus_hint')} error={bonusError}>
-          <MoneyInput value={bonus} parse={parseMoney} toText={amountText} onChange={setBonus} />
-        </Field>
-        <div>
-          <Checkbox
-            label={t('field_repeats')}
-            checked={repeats}
-            onChange={(event) => setRepeats(event.target.checked)}
-          />
-          <p className={styles.muted}>{t('repeats_hint')}</p>
+        <div className={styles.group}>
+          <Field label={t('field_name')} error={nameError}>
+            <TextInput
+              value={name}
+              maxLength={MAX_NAME_LENGTH}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Field>
         </div>
-        <Checkbox
-          label={t('field_active')}
-          checked={active}
-          onChange={(event) => setActive(event.target.checked)}
-        />
+        <div className={styles.group}>
+          <RadioGroup
+            legend={t('who_legend')}
+            value={everyone ? 'all' : 'chosen'}
+            onChange={(value) => setEveryone(value === 'all')}
+            options={[
+              { value: 'all', label: t('who_all_option') },
+              { value: 'chosen', label: t('who_chosen_option'), description: t('kids_hint') },
+            ]}
+          />
+          {everyone ? null : (
+            <fieldset className={styles.kidList}>
+              <legend>{t('kids_legend')}</legend>
+              {shownKids.map((kid) => (
+                <Checkbox
+                  key={kid.id}
+                  label={kid.active ? kid.display_name : t('kid_inactive', { name: kid.display_name })}
+                  checked={chosen.includes(kid.id)}
+                  onChange={(event) => toggleKid(kid.id, event.target.checked)}
+                />
+              ))}
+              {kidsError ? <Notice tone="error">{kidsError}</Notice> : null}
+            </fieldset>
+          )}
+        </div>
+        <div className={styles.group}>
+          <div className={styles.pair}>
+            <Field
+              label={t('field_amount')}
+              hint={highestMinimum > 0 ? minimumSentence('amount_hint') : t('amount_hint_zero')}
+              error={amountError}
+            >
+              <MoneyInput
+                value={amount}
+                parse={parseMoney}
+                toText={amountText}
+                onChange={(value) => {
+                  setAmount(value);
+                  save.reset();
+                }}
+              />
+            </Field>
+            <Field label={t('field_months')} hint={t('months_hint')} error={monthsError}>
+              <TextInput
+                inputMode="numeric"
+                value={monthsText}
+                onChange={(event) => setMonthsText(event.target.value)}
+              />
+            </Field>
+          </div>
+          {restarts ? <Notice tone="warning">{t('restart_warning')}</Notice> : null}
+        </div>
+        <div className={styles.group}>
+          <Field label={t('field_bonus')} hint={t('bonus_hint')} error={bonusError}>
+            <MoneyInput value={bonus} parse={parseMoney} toText={amountText} onChange={setBonus} />
+          </Field>
+          <div>
+            <Checkbox
+              label={t('field_repeats')}
+              checked={repeats}
+              onChange={(event) => setRepeats(event.target.checked)}
+            />
+            <p className={styles.muted}>{t('repeats_hint')}</p>
+          </div>
+        </div>
+        <div className={styles.group}>
+          <Checkbox
+            label={t('field_active')}
+            checked={active}
+            onChange={(event) => setActive(event.target.checked)}
+          />
+        </div>
         {save.error && !refusedAmount ? (
           <Notice tone="error">{errorMessage(tErrors, save.error)}</Notice>
         ) : null}

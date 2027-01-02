@@ -12,8 +12,39 @@
   min-inline-size: 0;
 }
 
+/* The work queue is the one real object on this tab: a lifted sheet. */
+.queue {
+  padding: var(--space-4) var(--space-4) var(--space-2);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--lift);
+}
+
 .filter {
-  max-inline-size: 18rem;
+  max-inline-size: 17.5rem;
+}
+
+.kid {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* A fixed box with the amount at its physical right, so decimals line up in both languages, table or cards. */
+.figure {
+  display: inline-block;
+  min-inline-size: 5.5rem;
+  text-align: start;
+}
+
+.figure:lang(en) {
+  text-align: end;
+}
+
+@media (min-width: 720px) {
+  .queue {
+    padding: var(--space-5) var(--space-6) var(--space-2);
+  }
 }
 
 .stack {
@@ -21,6 +52,11 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-1);
+}
+
+/* In the phone cards the values sit at the end side, so what is stacked there does too. */
+dd .stack {
+  align-items: flex-end;
 }
 
 .strong {
@@ -34,10 +70,16 @@
 }
 
 .dialogForm {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
   min-inline-size: 0;
+}
+
+/* On a phone the dialog is a full-height sheet: this keeps the notice down by the buttons. */
+.payNotice {
+  margin-block-start: auto;
 }
 
 .inlineLink {

@@ -18,23 +18,26 @@ const renderPending = (
 describe('PlanPending', () => {
   it("lists only this plan's pending requests with both actions", async () => {
     const { api } = renderPending([pendingRequest, todayRequest]);
-    const table = await screen.findByRole('table');
+    const list = await screen.findByRole('list', {
+      name: "This plan's deposit requests waiting for approval",
+    });
     expect(api.calls[0]?.query).toBe('status=pending&plan_id=7');
-    expect(within(table).getAllByRole('row')).toHaveLength(3);
-    expect(within(table).queryByRole('columnheader', { name: 'Kid' })).not.toBeInTheDocument();
-    expect(within(table).queryByRole('columnheader', { name: 'Plan' })).not.toBeInTheDocument();
-    expect(within(table).getAllByRole('link', { name: /Approve/ })[0]).toHaveAttribute(
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(list).queryByText('Noa')).not.toBeInTheDocument();
+    expect(within(list).queryByRole('link', { name: 'Bike' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2 })).toBeInTheDocument();
+    expect(within(list).getAllByRole('link', { name: /Approve/ })[0]).toHaveAttribute(
       'href',
       '/parent/requests/11/approve?back=%2Fparent%2Fplans%2F7',
     );
-    expect(within(table).getAllByRole('button', { name: /Decline/ })).toHaveLength(2);
+    expect(within(list).getAllByRole('button', { name: /Decline/ })).toHaveLength(2);
   });
 
   it('is absent with none', async () => {
     const { api } = renderPending([]);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(api.calls).toHaveLength(1);
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading')).not.toBeInTheDocument();
   });
 });

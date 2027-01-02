@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
 import type { Entry, EntryKind, Lang, Plan, PlanSummary, Series, Source, User } from '@/lib/api';
-import { formatDate, formatDateTime, formatMoney, formatSignedMoney } from '@/lib/format';
+import { formatDate, formatDateTime, formatMoney } from '@/lib/format';
 import { entries as entriesCatalog, translate } from '@/lib/i18n';
+import { statementMessages } from '@/statement/messages';
 import { renderApp, TEST_PARENT } from '@/test/render';
 import { parentPlanMessages } from './messages';
 
@@ -160,14 +161,16 @@ function renderPlan(options: Options = {}) {
 const squash = (text: string | null | undefined) => (text ?? '').replace(/[\s⁨⁩‎‏]+/g, ' ');
 const pageText = () => squash(document.body.textContent);
 const loaded = (name = 'Bike') => screen.findByRole('heading', { level: 1, name });
-const t = (lang: Lang, key: keyof typeof parentPlanMessages.en, params = {}) =>
-  translate(parentPlanMessages, lang, key, params);
-
+// The statement is a table at every width; its month and total rows have headers, the entry rows none.
 function entryRows(lang: Lang = 'en'): HTMLElement[] {
-  const caption = t(lang, 'entries_caption');
-  const table = screen.queryByRole('table', { name: caption });
-  if (table) return within(table).getAllByRole('row').slice(1);
-  return within(screen.getByRole('list', { name: caption })).getAllByRole('listitem');
+  const table = screen.getByRole('table', { name: translate(statementMessages, lang, 'caption') });
+  return within(table)
+    .getAllByRole('row')
+    .filter(
+      (row) =>
+        within(row).queryAllByRole('rowheader').length === 0 &&
+        within(row).queryAllByRole('columnheader').length === 0,
+    );
 }
 
 const actionNames = ['Record a deposit', 'Withdraw early', 'Pay out', 'Move to another plan'] as const;
@@ -238,37 +241,45 @@ describe('parent plan', () => {
   });
 
   describe.each(['phone', 'desktop'] as const)('entries at %s width', (viewport) => {
-    it('lists entries with all six columns at both viewports', async () => {
-      renderPlan({ viewport });
+    it('shows the statement with a running balance at both viewports', async () => {
+      renderPlan({
+        viewport,
+        entries: [
+          entry({ id: 10, kind: 'interest', amount_agorot: 1350, effective_date: '2026-12-01' }),
+          baseEntries[1] as Entry,
+        ],
+      });
       await loaded();
+      expect(screen.getByRole('heading', { level: 2, name: 'Statement' })).toBeInTheDocument();
       const rows = entryRows();
       expect(rows).toHaveLength(2);
       const first = squash(rows[0]?.textContent);
-      expect(first).toContain(formatDate('2026-12-02', 'en'));
-      expect(first).toContain('Deposit');
-      expect(first).toContain(translate(entriesCatalog, 'en', 'source_pocket_money'));
-      expect(first).toContain(formatSignedMoney(4000, 'en'));
-      expect(first).toContain('Weekly');
-      expect(first).toContain('Dana');
-      expect(first).toContain(squash(formatDateTime('2026-12-02T08:30:00Z', 'en')));
-      if (viewport === 'desktop') {
-        const headers = screen.getAllByRole('columnheader').map((header) => header.textContent);
-        for (const key of ['col_date', 'col_kind', 'col_amount', 'col_note', 'col_recorded'] as const) {
-          expect(headers).toContain(t('en', key));
-        }
+      for (const expected of [
+        formatDate('2026-12-02', 'en'),
+        'Deposit',
+        `Deposit, ${translate(entriesCatalog, 'en', 'source_pocket_money').toLowerCase()}`,
+        formatMoney(4000, 'en'),
+        'Weekly',
+        'Dana',
+        formatDateTime('2026-12-02T08:30:00Z', 'en'),
+        formatMoney(5350, 'en'),
+      ]) {
+        expect(first, expected).toContain(squash(expected));
       }
+      const statement = screen.getByRole('table', { name: 'Plan entries, newest first' });
+      expect(within(statement).getByRole('columnheader', { name: 'Balance' })).toBeInTheDocument();
     });
 
     it('names the parent who recorded an entry and "the bank" for interest', async () => {
       renderPlan({ viewport });
       await loaded();
       const [deposit, interest] = entryRows();
-      expect(within(deposit as HTMLElement).getByText('Dana')).toBeInTheDocument();
-      expect(within(interest as HTMLElement).getByText('The bank')).toBeInTheDocument();
-      expect(squash(interest?.textContent)).toContain(formatSignedMoney(0, 'en'));
+      expect(squash(deposit?.textContent)).toContain('Recorded by Dana');
+      expect(squash(interest?.textContent)).toContain('Recorded by The bank');
+      expect(squash(interest?.textContent)).toContain(formatMoney(0, 'en'));
     });
 
-    it('shows a reversed entry and its reversal struck through', async () => {
+    it('shows a reversed entry tagged as reversed, and its reversal by name', async () => {
       renderPlan({
         viewport,
         entries: [
@@ -283,10 +294,11 @@ describe('parent plan', () => {
         ],
       });
       await loaded();
-      for (const row of entryRows()) {
-        expect(within(row).getByText('Reversed')).toBeInTheDocument();
-        expect(row.querySelector('s')).not.toBeNull();
-      }
+      const rows = entryRows();
+      expect(rows).toHaveLength(2);
+      const [reversal, reversed] = rows as [HTMLElement, HTMLElement];
+      expect(squash(reversal.textContent)).toContain(translate(entriesCatalog, 'en', 'kind_reversal'));
+      expect(within(reversed).getByText('Reversed')).toBeInTheDocument();
     });
 
     it('keeps a withdrawal together with its penalty and tax', async () => {
@@ -368,6 +380,20 @@ describe('parent plan', () => {
   });
 
   describe('reverse', () => {
+    it('offers Reverse only on entries that can be reversed', async () => {
+      renderPlan({
+        entries: [
+          entry({ id: 70, source: 'pocket_money' }),
+          entry({ id: 71, kind: 'interest' }),
+          entry({ id: 72, source: 'rollover' }),
+          entry({ id: 73, source: 'external', reversed: true }),
+        ],
+      });
+      await loaded();
+      const links = screen.getAllByRole('link', { name: /^Reverse the / });
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(['/parent/plans/7/entries/70/reverse']);
+    });
+
     const cases: { kind: EntryKind; source: Source | null; reversed: boolean; offered: boolean }[] = [
       { kind: 'deposit', source: 'pocket_money', reversed: false, offered: true },
       { kind: 'deposit', source: 'external', reversed: false, offered: true },
@@ -397,6 +423,41 @@ describe('parent plan', () => {
         }
       },
     );
+  });
+
+  it('labels the balance and says how far the goal is', async () => {
+    renderPlan();
+    await loaded();
+    expect(pageText()).toContain(squash(`Balance ${formatMoney(31260, 'en')}`));
+    expect(screen.getByRole('progressbar', { name: 'Progress to the goal' })).toBeInTheDocument();
+    expect(pageText()).toContain(
+      squash(`34% of the ${formatMoney(90000, 'en')} goal, ${formatMoney(58740, 'en')} to go`),
+    );
+  });
+
+  it('says a reached goal is reached, and a plain plan shows no goal track', async () => {
+    renderPlan({ summary: { balance_agorot: 90000, goal_remaining_agorot: 0, goal_reached: true } });
+    await loaded();
+    expect(screen.getByText('Goal reached')).toBeInTheDocument();
+    expect(pageText()).not.toContain('to go');
+    cleanup();
+
+    renderPlan({ plan: { is_goal: false, goal_name: null, goal_amount_agorot: null } });
+    await loaded();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it('titles the rename dialog by the kind of plan', async () => {
+    for (const [override, title] of [
+      [{}, 'Rename or edit the goal'],
+      [{ is_goal: false, goal_name: null, goal_amount_agorot: null }, 'Rename the plan'],
+    ] as const) {
+      const { user } = renderPlan({ plan: override });
+      await loaded();
+      await user.click(screen.getByRole('button', { name: 'Rename / edit goal' }));
+      expect(await screen.findByRole('dialog', { name: title })).toBeInTheDocument();
+      cleanup();
+    }
   });
 
   describe('rename', () => {

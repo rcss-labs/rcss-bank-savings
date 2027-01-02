@@ -225,6 +225,9 @@ describe('change-password', () => {
     renderApp({ path: '/change-password', me: TEST_PARENT, lang: 'en', api: policyRoute(policy) });
     expect(await screen.findByRole('heading', { name: 'Change password' })).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+    // The app header signs out; the page itself offers it only when the change is forced.
+    expect(
+      within(screen.getByRole('main')).queryByRole('button', { name: 'Sign out' }),
+    ).not.toBeInTheDocument();
   });
 });

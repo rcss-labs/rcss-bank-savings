@@ -70,3 +70,17 @@ describe('RecapView requests line', () => {
     expect(requestsLine()).toBeNull();
   });
 });
+
+describe('RecapView total', () => {
+  it('the recap opens with the total saved that month', () => {
+    const recap = recapWith({});
+    renderWithLang(
+      <RecapView recap={{ ...recap, data: { ...recap.data, other_deposited_agorot: 2550 } }} />,
+      'en',
+    );
+    const label = screen.getByText('Saved this month');
+    expect(label.parentElement?.textContent).toContain('75.50');
+    const putIn = screen.getByRole('region', { name: 'What you put in' });
+    expect(label.compareDocumentPosition(putIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

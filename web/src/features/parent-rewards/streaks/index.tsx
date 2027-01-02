@@ -13,6 +13,7 @@ import { useAction, useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
+import { StreakMarks } from '@/rewards';
 import {
   Button,
   type Column,
@@ -28,6 +29,9 @@ import {
 import { streakRulesMessages } from './messages';
 import { RuleDialog } from './RuleDialog';
 import styles from './StreakRules.module.css';
+
+/** Longer rules would draw a wall of squares. */
+const MAX_MARKS = 6;
 
 type Editing = { rule: StreakRule | null };
 
@@ -122,7 +126,17 @@ export default function StreakRulesTab() {
       key: 'name',
       header: t('col_name'),
       primary: true,
-      cell: (rule) => <UserText className={styles.name}>{rule.name}</UserText>,
+      cell: (rule) => (
+        <div className={styles.stack}>
+          <UserText className={styles.name}>{rule.name}</UserText>
+          {/* A picture of the rule; the sentence in its own column carries the months. */}
+          {rule.months <= MAX_MARKS ? (
+            <div className={styles.marks} aria-hidden="true">
+              <StreakMarks months={rule.months} run={0} />
+            </div>
+          ) : null}
+        </div>
+      ),
     },
     { key: 'who', header: t('col_who'), cell: (row) => <span className={styles.who}>{who(row)}</span> },
     {
@@ -139,7 +153,9 @@ export default function StreakRulesTab() {
           {rule.bonus_agorot === 0 ? (
             <span>{t('bonus_none')}</span>
           ) : (
-            <Money agorot={rule.bonus_agorot} format={format.money} />
+            <span className={styles.figure}>
+              <Money agorot={rule.bonus_agorot} format={format.money} />
+            </span>
           )}
           <span className={styles.muted}>{rule.repeats ? t('repeats_yes') : t('repeats_no')}</span>
         </span>

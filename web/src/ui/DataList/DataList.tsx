@@ -30,9 +30,11 @@ export type DataListProps<T> = Omit<HTMLAttributes<HTMLElement>, 'children'> &
     empty?: ReactNode;
     /** Level of the row heading in the phone layout; pick the one that follows the screen's headings. */
     headingLevel?: 2 | 3 | 4;
+    /** The width in px from which the table fits; a table with many wide columns needs more than the default. */
+    tableFrom?: number;
   };
 
-/** A table from 720 px up, a list of cards below. Only one of them is in the DOM. */
+/** A table from `tableFrom` (720 px) up, a list of cards below. Only one of them is in the DOM. */
 export function DataList<T>({
   columns,
   rows,
@@ -42,10 +44,11 @@ export function DataList<T>({
   rowAction,
   actionsHeader,
   headingLevel = 3,
+  tableFrom = 720,
   className,
   ...rest
 }: DataListProps<T>) {
-  const wide = useMediaQuery('(min-width: 720px)');
+  const wide = useMediaQuery(`(min-width: ${tableFrom}px)`);
 
   if (rows.length === 0) return <>{empty ?? null}</>;
 

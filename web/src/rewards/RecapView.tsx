@@ -1,8 +1,9 @@
+import { GoalTrack } from '@/charts';
 import type { Recap } from '@/lib/api';
 import { formatMonthName, useFormat } from '@/lib/format';
 import { common, useLanguage, useT } from '@/lib/i18n';
-import { Money, ProgressBar, Tag, UserText } from '@/ui';
-import { RewardIcon } from './icons';
+import { Money, Tag, UserText } from '@/ui';
+import { Badge } from './icons';
 import styles from './RecapView.module.css';
 import { recapMessages } from './recapMessages';
 import { StreakMarks } from './StreakProgress';
@@ -28,6 +29,16 @@ export function RecapView({ recap }: { recap: Recap }) {
 
   return (
     <div className={styles.recap}>
+      <div className={styles.total}>
+        <span>{t('recap_saved')}</span>
+        <Money
+          className={styles.totalFigure}
+          figure
+          tone="plain"
+          agorot={data.pocket_money_deposited_agorot + data.other_deposited_agorot}
+          format={format.money}
+        />
+      </div>
       <p className={styles.intro}>{t('recap_intro')}</p>
 
       <Section id="recap-put-in" title={t('recap_put_in')}>
@@ -96,9 +107,7 @@ export function RecapView({ recap }: { recap: Recap }) {
               ...data.achievements_earned.map((item) => ({ item, tag: 'recap_achievement_new' as const })),
             ].map(({ item, tag }) => (
               <li key={`${tag}-${item.id}`} className={styles.item}>
-                <span className={styles.tile}>
-                  <RewardIcon id={item.icon} />
-                </span>
+                <Badge icon={item.icon} earned size={56} />
                 <div>
                   <strong>
                     <UserText>{item.name}</UserText>
@@ -133,11 +142,7 @@ export function RecapView({ recap }: { recap: Recap }) {
                   </div>
                 ) : (
                   <>
-                    <ProgressBar
-                      value={goal.balance_agorot}
-                      max={goal.goal_amount_agorot}
-                      label={t('recap_goal_progress')}
-                    />
+                    <GoalTrack balance={goal.balance_agorot} goal={goal.goal_amount_agorot} />
                     <div className={styles.progressLine}>
                       <span>
                         {money(goal.balance_agorot)} {tCommon('of')} {money(goal.goal_amount_agorot)}

@@ -1,0 +1,4 @@
+.seal {
+  flex: none;
+  filter: drop-shadow(0 1px 1.5px rgb(20 32 27 / 0.28));
+}

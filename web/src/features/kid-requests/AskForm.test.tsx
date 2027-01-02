@@ -44,7 +44,24 @@ const t = (lang: Lang, key: keyof typeof kidRequestsMessages.en) => translate(ki
 
 const form = () => screen.findByLabelText('How much to deposit');
 const amountField = () => screen.getByLabelText('How much to deposit');
+const continueButton = () => screen.getByRole('button', { name: 'Continue to review' });
 const sendButton = () => screen.getByRole('button', { name: 'Send the request' });
+const posts = (api: ReturnType<typeof renderAsk>['api']) =>
+  api.calls.filter((call) => call.method === 'POST');
+
+/** Continue from the details step and wait for the review step. */
+async function toReview(user: ReturnType<typeof renderAsk>['user']) {
+  await user.click(continueButton());
+  await screen.findByRole('heading', { level: 2, name: 'Check your request' });
+}
+
+/** Continue is pressed and turned down: the reason is listed and nothing moves on or is sent. */
+async function refusedAtDetails(user: ReturnType<typeof renderAsk>['user'], problem: string | RegExp) {
+  await user.click(continueButton());
+  const summary = await screen.findByRole('group', { name: 'One field needs fixing' });
+  expect(within(summary).getByRole('button', { name: problem })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Check your request' })).toBeNull();
+}
 
 describe('AskForm', () => {
   it('parity: every message has a Hebrew and an English value, and only the right script', () => {
@@ -86,6 +103,7 @@ describe('AskForm', () => {
     await form();
     expect(screen.queryByRole('radiogroup')).toBeNull();
     await user.type(amountField(), '5');
+    await toReview(user);
     await user.click(sendButton());
     await waitFor(() => expect(api.calls.some((call) => call.method === 'POST')).toBe(true));
     expect(api.calls.find((call) => call.method === 'POST')?.body).toMatchObject({ source: 'external' });
@@ -112,54 +130,123 @@ describe('AskForm', () => {
   });
 
   it('refuses an amount above the room, zero and an empty amount at the field', async () => {
-    const { user } = renderAsk({ options: { max_agorot: 12000 }, path: '/plans/7/ask?source=pocket_money' });
+    const { user, api } = renderAsk({
+      options: { max_agorot: 12000 },
+      path: '/plans/7/ask?source=pocket_money',
+    });
     await form();
-    expect(sendButton()).toBeDisabled();
+    await refusedAtDetails(user, 'Enter how much to deposit');
 
     await user.type(amountField(), '120.01');
-    expect(await screen.findByText(/You can ask for up to .*120\.00$/)).toBeInTheDocument();
-    expect(sendButton()).toBeDisabled();
+    expect(await screen.findAllByText(/You can ask for up to .*120\.00$/)).not.toHaveLength(0);
+    await refusedAtDetails(user, /You can ask for up to .*120\.00/);
 
     await user.clear(amountField());
     await user.type(amountField(), '0');
-    expect(await screen.findByText('The amount must be more than zero')).toBeInTheDocument();
-    expect(sendButton()).toBeDisabled();
+    expect(await screen.findAllByText('The amount must be more than zero')).not.toHaveLength(0);
+    await refusedAtDetails(user, 'The amount must be more than zero');
 
     await user.clear(amountField());
-    expect(sendButton()).toBeDisabled();
+    await refusedAtDetails(user, 'Enter how much to deposit');
 
     await user.type(amountField(), '120');
+    await toReview(user);
     expect(sendButton()).toBeEnabled();
+    expect(posts(api)).toHaveLength(0);
+  });
+
+  it('refuses a missing source', async () => {
+    const { user, api } = renderAsk({ path: '/plans/7/ask?amount=1000' });
+    await form();
+    await refusedAtDetails(user, 'Choose which money');
+    expect(posts(api)).toHaveLength(0);
   });
 
   it('refuses a note over 200 characters', async () => {
     const { user } = renderAsk({ path: '/plans/7/ask?amount=1000&source=pocket_money' });
     await form();
-    expect(sendButton()).toBeEnabled();
     const note = screen.getByLabelText('Note for a parent (optional)');
     expect(note).toHaveAttribute('maxlength', '200');
     fireEvent.change(note, { target: { value: 'x'.repeat(201) } });
     expect(await screen.findByText('The note can be up to 200 characters')).toBeInTheDocument();
-    expect(sendButton()).toBeDisabled();
+    await refusedAtDetails(user, 'The note can be up to 200 characters');
     await user.clear(note);
+    await toReview(user);
     expect(sendButton()).toBeEnabled();
   });
 
-  it('sends plan, amount, source and note with an Idempotency-Key and returns to the plan', async () => {
+  it('names the plan under the title, without the kid, and shows its stamp', async () => {
+    renderAsk();
+    await form();
+    const header = document.querySelector('[data-page] [data-surface="brand"]') as HTMLElement;
+    expect(header).toHaveTextContent(/Into .?Bike.?(?!,)/);
+    expect(header).not.toHaveTextContent(TEST_KID.display_name);
+    expect(header.querySelector('svg[viewBox="0 0 60 72"]')).toBeInTheDocument();
+  });
+
+  it('puts the amount on the last line of the review slip', async () => {
+    const { user } = renderAsk({ path: '/plans/7/ask?amount=1000&source=pocket_money' });
+    await form();
+    await toReview(user);
+    expect([...document.querySelectorAll('main section dt')].at(-1)).toHaveTextContent('Amount');
+  });
+
+  it('sends nothing before the review is confirmed', async () => {
+    const { user, api } = renderAsk({ path: '/plans/7/ask?amount=1000&source=pocket_money' });
+    await form();
+    await toReview(user);
+    expect(screen.getByText('No note')).toBeInTheDocument();
+    expect(posts(api)).toHaveLength(0);
+  });
+
+  it('sends plan, amount, source and note with an Idempotency-Key after review, and shows the sent receipt with the way back to the plan', async () => {
     const { user, api } = renderAsk({
-      api: { 'POST /api/v1/deposit-requests': { body: request() } },
+      api: {
+        'POST /api/v1/deposit-requests': {
+          body: request({ amount_agorot: 2000, source: 'external', note: 'For the lock' }),
+        },
+      },
     });
     await form();
     await user.type(amountField(), '20');
     await user.click(screen.getByRole('radio', { name: 'Gift money' }));
     await user.type(screen.getByLabelText('Note for a parent (optional)'), 'For the lock');
+    await toReview(user);
     await user.click(sendButton());
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
-    expect(screen.getByText('Your request was sent. A parent will see it.')).toBeInTheDocument();
-    const post = api.calls.find((call) => call.method === 'POST');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Your request was sent' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Gift money')).toBeInTheDocument();
+    expect(screen.getByText('For the lock')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send the request' })).toBeNull();
+    expect(posts(api)).toHaveLength(1);
+    const [post] = posts(api);
     expect(post?.body).toEqual({ plan_id: 7, amount_agorot: 2000, source: 'external', note: 'For the lock' });
     expect(post?.headers['idempotency-key']).toBeTruthy();
+
+    await user.click(screen.getByRole('link', { name: 'Back to the plan' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
+  });
+
+  it('shows on the receipt what the server returned, not what was typed', async () => {
+    const { user } = renderAsk({
+      path: '/plans/7/ask?amount=1000&source=pocket_money',
+      api: {
+        'POST /api/v1/deposit-requests': {
+          body: request({ amount_agorot: 900, source: 'external', note: 'As stored' }),
+        },
+      },
+    });
+    await form();
+    await toReview(user);
+    await user.click(sendButton());
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Your request was sent' });
+    const receipt = heading.closest('section') as HTMLElement;
+    expect(receipt).toHaveTextContent('9.00');
+    expect(receipt).toHaveTextContent('Gift money');
+    expect(receipt).toHaveTextContent('As stored');
+    expect(receipt).not.toHaveTextContent('10.00');
   });
 
   it('reuses the key for a retry of the same input', async () => {
@@ -174,15 +261,43 @@ describe('AskForm', () => {
       },
     });
     await form();
+    await toReview(user);
     await user.click(sendButton());
-    expect(await screen.findByText(/no answer from the server/i)).toBeInTheDocument();
+    expect(await screen.findByText(/it will not be sent twice/)).toBeInTheDocument();
+    // Going back and through the review again without a change is still the same request.
+    await user.click(screen.getByRole('button', { name: 'Back to details' }));
+    await toReview(user);
     await user.click(sendButton());
-    await screen.findByRole('heading', { level: 1, name: 'Bike' });
-    const keys = api.calls
-      .filter((call) => call.method === 'POST')
-      .map((call) => call.headers['idempotency-key']);
+    await screen.findByRole('heading', { level: 2, name: 'Your request was sent' });
+    const keys = posts(api).map((call) => call.headers['idempotency-key']);
     expect(keys).toHaveLength(2);
     expect(keys[0]).toBe(keys[1]);
+  });
+
+  it('a changed amount after going back gets a new key', async () => {
+    let attempts = 0;
+    const { user, api } = renderAsk({
+      path: '/plans/7/ask?amount=1000&source=pocket_money',
+      api: {
+        'POST /api/v1/deposit-requests': () => {
+          attempts += 1;
+          return attempts === 1 ? 'network-error' : { body: request() };
+        },
+      },
+    });
+    await form();
+    await toReview(user);
+    await user.click(sendButton());
+    await screen.findByText(/it will not be sent twice/);
+    await user.click(screen.getByRole('button', { name: 'Back to details' }));
+    await user.clear(amountField());
+    await user.type(amountField(), '11');
+    await toReview(user);
+    await user.click(sendButton());
+    await screen.findByRole('heading', { level: 2, name: 'Your request was sent' });
+    const keys = posts(api).map((call) => call.headers['idempotency-key']);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBe(keys[1]);
   });
 
   it('request_exceeds_cap reloads the room and explains', async () => {
@@ -199,10 +314,44 @@ describe('AskForm', () => {
     });
     await form();
     expect(screen.getByText(/Room left to ask: .*160\.00/)).toBeInTheDocument();
+    await toReview(user);
     await user.click(sendButton());
-    expect(await screen.findByText(/more than you can ask for right now/)).toBeInTheDocument();
-    expect(await screen.findAllByText(/up to .*60\.00/)).not.toHaveLength(0);
-    expect(calls).toBe(2);
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => expect(sendButton()).toBeDisabled());
+    // The explanation stays although the amount is now over the new room.
+    expect(screen.getByText(/more than you can ask for right now/)).toBeInTheDocument();
+    // The slip still says what was refused, and what can be asked for now.
+    expect(screen.getByText(/100\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/You can ask for up to .*60\.00/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back to details' }));
+    expect(screen.getByText(/more than you can ask for right now/)).toBeInTheDocument();
+    expect(screen.getByText(/Room left to ask: .*60\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/You can ask for up to .*60\.00/)).toBeInTheDocument();
+    await user.clear(amountField());
+    await user.type(amountField(), '50');
+    expect(screen.queryByText(/more than you can ask for right now/)).toBeNull();
+  });
+
+  it('offers the remaining source when the chosen one stops being accepted', async () => {
+    let calls = 0;
+    const { user } = renderAsk({
+      path: '/plans/7/ask?amount=1000&source=pocket_money',
+      api: {
+        [OPTIONS]: () => {
+          calls += 1;
+          return { body: { ...bothSources, ...(calls === 1 ? {} : { sources: ['external'] }) } };
+        },
+        'POST /api/v1/deposit-requests': apiError(409, 'source_not_accepted'),
+      },
+    });
+    await form();
+    await toReview(user);
+    await user.click(sendButton());
+    await waitFor(() => expect(sendButton()).toBeDisabled());
+    await user.click(screen.getByRole('button', { name: 'Back to details' }));
+    await user.click(screen.getByRole('radio', { name: 'Gift money' }));
+    await toReview(user);
+    expect(sendButton()).toBeEnabled();
   });
 
   it('says the plan has ended when the server says so', async () => {
@@ -211,6 +360,7 @@ describe('AskForm', () => {
       api: { 'POST /api/v1/deposit-requests': apiError(409, 'plan_not_active') },
     });
     await form();
+    await toReview(user);
     await user.click(sendButton());
     expect(await screen.findByText('This plan has ended')).toBeInTheDocument();
   });
@@ -244,7 +394,7 @@ describe('AskForm', () => {
         'textarea',
         /min-block-size:\s*var\(--target-min\)/,
       ],
-      [sendButton(), 'Button/Button.module.css', 'button', /min-block-size:\s*var\(--target-min\)/],
+      [continueButton(), 'Button/Button.module.css', 'button', /min-block-size:\s*var\(--target-min\)/],
       [
         screen.getByRole('radio', { name: 'Pocket money' }),
         'RadioGroup/RadioGroup.module.css',

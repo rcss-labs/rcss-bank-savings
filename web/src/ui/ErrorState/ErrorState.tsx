@@ -14,7 +14,7 @@ export type ErrorStateProps = Omit<ComponentProps<'div'>, 'title' | 'children'> 
 
 export function ErrorState({ title, detail, onRetry, retryLabel, className, ...rest }: ErrorStateProps) {
   return (
-    <div {...rest} className={cx(styles.state, className)}>
+    <div {...rest} data-surface="light" className={cx(styles.state, className)}>
       <Notice tone="error" title={title}>
         {detail}
       </Notice>

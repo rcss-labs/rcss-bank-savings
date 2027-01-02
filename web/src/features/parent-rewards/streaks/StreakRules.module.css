@@ -37,10 +37,43 @@
   gap: var(--space-1);
 }
 
+/* In the phone cards the values sit at the end side, so what is stacked there does too. */
+dd .stack {
+  align-items: flex-end;
+}
+
+/* One short row of small, unnumbered circles under the name: the kid's punch card is too big for a table. */
+.marks ol {
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+}
+
+.marks ol > li::after {
+  content: none;
+}
+
+.marks li > span:first-child {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+}
+
 .name {
   display: inline-block;
   min-inline-size: 8rem;
+  font-family: var(--disp);
+  font-size: var(--text-md);
   font-weight: var(--weight-strong);
+}
+
+/* The amount at the physical right of a fixed box, so decimals line up in both languages. */
+.figure {
+  display: inline-block;
+  min-inline-size: 5.5rem;
+  text-align: start;
+}
+
+.figure:lang(en) {
+  text-align: end;
 }
 
 .who {
@@ -63,6 +96,30 @@
   flex-direction: column;
   gap: var(--space-5);
   min-inline-size: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.group + .group {
+  border-block-start: 1px solid var(--color-hairline);
+  padding-block-start: var(--space-5);
+}
+
+.pair {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (min-width: 700px) {
+  .pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .kidList {
@@ -88,4 +145,12 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* A narrow table has no room for the two actions side by side: they stack instead of scrolling out of sight. */
+@media (min-width: 720px) and (max-width: 999px) {
+  .section td:last-child > div {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
