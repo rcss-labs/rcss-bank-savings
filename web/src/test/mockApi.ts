@@ -12,10 +12,11 @@ export interface MockRequest {
 
 export interface MockApi {
   calls: MockRequest[];
-  set(key: string, reply: MockReply | ((req: MockRequest) => MockReply)): void;
+  set(key: string, reply: Route): void;
 }
 
-type Route = MockReply | ((req: MockRequest) => MockReply);
+// A function may return a promise, so that a test releases the reply itself.
+type Route = MockReply | ((req: MockRequest) => MockReply | Promise<MockReply>);
 
 const originalFetch = globalThis.fetch;
 const unmatchedKeys: string[] = [];
@@ -89,7 +90,7 @@ export function mockApi(routes: Record<string, Route>): MockApi {
       unmatchedKeys.push(wanted);
       throw new Error(`mockApi: no reply configured for "${wanted}"`);
     }
-    const reply = typeof route === 'function' ? route(request) : route;
+    const reply = typeof route === 'function' ? await route(request) : route;
     if (reply === 'network-error') throw new TypeError('Failed to fetch');
     if (reply.delayMs) await sleep(reply.delayMs);
     const status = reply.status ?? 200;

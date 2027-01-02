@@ -9,6 +9,7 @@ get wrong.
 - `cp .env.example .env` and set `POSTGRES_PASSWORD` (`.env` is git-ignored).
 - `make test` starts a throw-away test database (`bank-test` compose project, host port 55442) and runs the Go
   tests. Never run `make test-db-down` while other checkouts are testing.
+- `make backup-test` runs the backup loop's test in the backup image (needs Docker; no database).
 - `make web-install`, then `make web-lint`, `make web-test`, `make web-build` for the web app.
 - `make e2e` runs the whole stack with Playwright (see below). `make test-all` runs everything.
 - `make up` / `make down` run the main stack built from source; the app is at `http://localhost:8080`.
@@ -76,7 +77,7 @@ Make targets (run from the repository root): `make web-install` (`npm ci`), `mak
 
 ## API notes
 
-- Money POSTs (`POST /plans`, deposits, withdrawals, payouts, rollovers, `POST /entries/{id}/reversal`) accept an optional `Idempotency-Key` header, 8 to 64 characters of `A-Z a-z 0-9 _ -`. Retrying the same request with the same key returns the first answer (with `Idempotency-Replayed: true`) and records nothing twice. The same key on a different request is 409 `idempotency_key_reused`; a retry while the first is still running is 409 `request_in_progress`. Keys are per user, kept for 24 hours, ignored on dry runs, and freed when the request fails.
+- Money POSTs (`POST /plans`, deposits, withdrawals, payouts, rollovers, `POST /entries/{id}/reversal`, `POST /rewards/streak-rules`, `POST /rewards/challenges`) accept an optional `Idempotency-Key` header, 8 to 64 characters of `A-Z a-z 0-9 _ -`. Retrying the same request with the same key returns the first answer (with `Idempotency-Replayed: true`) and records nothing twice. The same key on a different request is 409 `idempotency_key_reused`; a retry while the first is still running is 409 `request_in_progress`. Keys are per user, kept for 24 hours, ignored on dry runs, and freed when the request fails.
 
 ## Rewards
 

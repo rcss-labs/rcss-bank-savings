@@ -560,3 +560,35 @@ func TestInterestJobStart_RunsAfterClockJumps(t *testing.T) {
 		t.Fatal("Start did not return after cancel")
 	}
 }
+
+// clockFunc adapts a function to clock.Clock.
+type clockFunc func() time.Time
+
+func (f clockFunc) Now() time.Time { return f() }
+
+func TestInterestJobStart_NoRunAfterCancel(t *testing.T) {
+	w := newJobWorld(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	now := time.Date(2027, 7, 15, 10, 0, 0, 0, w.loc)
+	runs, readsAfterRun := 0, 0
+	// After the first run, the first read sets the next due time and the second is the wait loop's
+	// check: by then the clock has passed it (the host slept) and the server is shutting down.
+	job := service.NewInterestJob(w.api.Store, clockFunc(func() time.Time {
+		if runs == 1 {
+			if readsAfterRun++; readsAfterRun == 2 {
+				cancel()
+				now = now.AddDate(0, 0, 2)
+			}
+		}
+		return now
+	}), w.loc)
+	job.AfterRun = func(context.Context, service.RunSummary) error {
+		runs++
+		return nil
+	}
+	job.Start(ctx)
+	if runs != 1 {
+		t.Fatalf("runs = %d, want 1: no run after cancel", runs)
+	}
+}

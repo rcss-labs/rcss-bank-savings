@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/db"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/testutil"
 )
 
@@ -292,6 +295,67 @@ func TestIdempotency_ClientDisconnectDoesNotCancelHandler(t *testing.T) {
 	second := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(4000))
 	if second.Code != http.StatusCreated || second.Header().Get("Idempotency-Replayed") != "true" {
 		t.Fatalf("retry status %d replayed %q: %s; want 201 replayed", second.Code, second.Header().Get("Idempotency-Replayed"), second.Body)
+	}
+	if entries, _ := w.countEntriesAndAudits(); entries != 1 {
+		t.Fatalf("ledger entries = %d, want 1", entries)
+	}
+}
+
+func TestIdempotency_StatementTimeoutRollsBackAndFreesTheKey(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+
+	// The serving pool as main opens it, with a short limit, on this test's schema.
+	var schema string
+	if err := w.api.DB.QueryRow(`SELECT current_schema()`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	dsn, err := url.Parse(os.Getenv("TEST_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := dsn.Query()
+	query.Set("search_path", schema)
+	dsn.RawQuery = query.Encode()
+	pool, err := db.OpenLimited(context.Background(), dsn.String(), 300*time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pool.Close() })
+	limited := testutil.NewAPIOn(t, pool)
+
+	lock, err := w.api.DB.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Rollback()
+	if _, err := lock.Exec(`SELECT 1 FROM plans WHERE id = $1 FOR UPDATE`, int64(w.plan["id"].(float64))); err != nil {
+		t.Fatal(err)
+	}
+
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answered <- doWithKey(limited, w.dad, "POST", path, testKey, depositBody(4000)) }()
+	var blocked *httptest.ResponseRecorder
+	select {
+	case blocked = <-answered:
+	case <-time.After(3 * time.Second):
+		lock.Rollback()
+		<-answered
+		t.Fatal("request was still waiting for the locked row long after the statement limit")
+	}
+	if blocked.Code != http.StatusInternalServerError {
+		t.Fatalf("blocked request: %d %s, want 500", blocked.Code, blocked.Body)
+	}
+	if entries, audits := w.countEntriesAndAudits(); entries != 0 || audits != 0 {
+		t.Fatalf("entries %d, audits %d after the timeout, want nothing written", entries, audits)
+	}
+	if err := lock.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+
+	retry := doWithKey(limited, w.dad, "POST", path, testKey, depositBody(4000))
+	if retry.Code != http.StatusCreated || retry.Header().Get("Idempotency-Replayed") != "" {
+		t.Fatalf("retry: %d %s, want a fresh 201", retry.Code, retry.Body)
 	}
 	if entries, _ := w.countEntriesAndAudits(); entries != 1 {
 		t.Fatalf("ledger entries = %d, want 1", entries)

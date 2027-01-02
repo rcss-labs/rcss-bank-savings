@@ -283,7 +283,7 @@ func NextInterestRun(now time.Time, loc *time.Location) time.Time {
 // Start blocks: it runs the job once at once, then every day at 00:10 in the job's zone,
 // logging each summary, until ctx ends. Call it in its own goroutine.
 func (j *InterestJob) Start(ctx context.Context) {
-	for {
+	for ctx.Err() == nil {
 		j.runAndLog(ctx)
 		next := NextInterestRun(j.clock.Now(), j.loc)
 		// Timers pause while the host sleeps, so poll the clock instead of waiting once.

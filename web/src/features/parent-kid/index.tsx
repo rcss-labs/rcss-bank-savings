@@ -57,6 +57,7 @@ export default function ParentKid() {
 
   const state = useLoad(
     async (signal): Promise<Loaded | null> => {
+      if (!(kidId > 0)) return null;
       const [users, home, plans, policies] = await Promise.all([
         listUsers(signal),
         getKidHome(kidId, signal),

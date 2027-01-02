@@ -258,7 +258,7 @@ const cases: Case[] = [
   ['listStreakRules', () => api.listStreakRules(), 'GET', '/api/v1/rewards/streak-rules', '', undefined],
   [
     'createStreakRule',
-    () => api.createStreakRule(streakRule),
+    () => api.createStreakRule(streakRule, key),
     'POST',
     '/api/v1/rewards/streak-rules',
     '',
@@ -276,7 +276,7 @@ const cases: Case[] = [
   ['listChallenges', () => api.listChallenges(), 'GET', '/api/v1/rewards/challenges', '', undefined],
   [
     'createChallenge',
-    () => api.createChallenge(challenge),
+    () => api.createChallenge(challenge, key),
     'POST',
     '/api/v1/rewards/challenges',
     '',

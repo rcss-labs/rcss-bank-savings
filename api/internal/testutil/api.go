@@ -39,7 +39,12 @@ type API struct {
 // NewAPI starts the clock at 2026-06-15 09:00 Asia/Jerusalem.
 func NewAPI(t *testing.T) *API {
 	t.Helper()
-	d := NewDB(t)
+	return NewAPIOn(t, NewDB(t))
+}
+
+// NewAPIOn is NewAPI on a pool the caller has already opened on a migrated schema.
+func NewAPIOn(t *testing.T, d *sql.DB) *API {
+	t.Helper()
 	loc, err := time.LoadLocation("Asia/Jerusalem")
 	if err != nil {
 		t.Fatal(err)
