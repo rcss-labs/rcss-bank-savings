@@ -1,6 +1,6 @@
 TEST_DATABASE_URL ?= postgres://bank:bank-test-only@127.0.0.1:55442/bank_test?sslmode=disable
 
-.PHONY: test-db-up test test-db-down fmt vet up down dev-api web-install web-image-test web-lint web-test web-build e2e test-all
+.PHONY: test-db-up test test-db-down fmt vet up down dev-api web-install web-image-test web-lint web-test web-build e2e test-all backup-test
 
 # Idempotent; waits until the shared test database is healthy.
 test-db-up:
@@ -44,6 +44,11 @@ web-build:
 # Set WEB_COMPOSE_PROJECT to also check that web cannot reach db.
 web-image-test:
 	web/nginx.test.sh http://127.0.0.1:$(or $(WEB_PORT),8080)
+
+# Backup loop test: runs backup.sh in the backup image with a fake clock and stub date, sleep and pg_dump.
+backup-test:
+	docker build -t bank-backup-test ./backup
+	docker run --rm --init --network none -v "$(CURDIR)/backup:/test:ro" --entrypoint /bin/bash bank-backup-test /test/backup.test.sh
 
 # End-to-end: the real stack (compose.e2e.yaml) plus Playwright. E2E_PROJECT and E2E_PORT let two worktrees
 # run at once. The stack is always brought down with its volumes; the exit code is Playwright's.
