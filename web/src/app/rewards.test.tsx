@@ -122,6 +122,8 @@ describe('reward slots', () => {
       me: TEST_PARENT,
       lang: 'en',
       api: {
+        'GET /api/v1/plans': { body: [] },
+        'GET /api/v1/liability': { body: { plans: [], totals: figures, bonuses } },
         'GET /api/v1/overview': {
           body: {
             kids: [

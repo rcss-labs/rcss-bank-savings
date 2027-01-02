@@ -74,6 +74,8 @@ test('adds a kid, who then has to choose a password', async ({ page, accounts, p
   await page.goto('/');
   await expect(page).toHaveURL(/\/change-password$/);
 
+  // all() does not wait, so the form has to be drawn first.
+  await expect(page.locator('input[autocomplete="new-password"]')).toHaveCount(2);
   const [newPassword, repeat] = await page.locator('input[autocomplete="new-password"]').all();
   await page.locator('input[autocomplete="current-password"]').fill(TEMPORARY_PASSWORD);
   await newPassword?.fill('sunshine42');
@@ -187,6 +189,7 @@ test("resets a kid's password, and the kid then has to choose a new one", async 
   const lang = accounts.parent.lang;
   const project = test.info().project.name;
   const kidScreen = translator(parentKidMessages, lang);
+  const people = translator(peopleMessages, lang);
   const username = `reset-${project}`;
   const kidId = await createSettledKid(parentApi, username, `Reset ${project}`, lang);
   const resetPassword = 'resettemp123';
@@ -194,8 +197,8 @@ test("resets a kid's password, and the kid then has to choose a new one", async 
   await page.goto(`/parent/kids/${kidId}`);
   await page.getByRole('button', { name: kidScreen('reset'), exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('textbox', { name: kidScreen('reset_field'), exact: true }).fill(resetPassword);
-  await dialog.getByRole('button', { name: kidScreen('reset_submit'), exact: true }).click();
+  await dialog.getByRole('textbox', { name: people('reset_field'), exact: true }).fill(resetPassword);
+  await dialog.getByRole('button', { name: people('reset_submit'), exact: true }).click();
   await expect(dialog).toBeHidden();
   await expectPageBasics(page, lang, phone);
 
@@ -209,6 +212,8 @@ test("resets a kid's password, and the kid then has to choose a new one", async 
   await expect(page).toHaveURL(/\/change-password$/);
   await page.goto('/');
   await expect(page).toHaveURL(/\/change-password$/);
+  // all() does not wait, so the form has to be drawn first.
+  await expect(page.locator('input[autocomplete="new-password"]')).toHaveCount(2);
   const [newPassword, repeat] = await page.locator('input[autocomplete="new-password"]').all();
   await page.locator('input[autocomplete="current-password"]').fill(resetPassword);
   await newPassword?.fill('freshchoice42');

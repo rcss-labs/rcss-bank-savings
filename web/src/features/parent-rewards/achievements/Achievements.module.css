@@ -28,8 +28,24 @@
 .nameCell {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-inline-size: 8rem;
+}
+
+.nameText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.nameText strong {
+  font-weight: var(--weight-strong);
+}
+
+.description {
+  color: var(--color-muted);
+  font-size: var(--text-sm);
 }
 
 .rowActions {
@@ -71,9 +87,26 @@
   font-weight: var(--weight-medium);
 }
 
+.group {
+  display: grid;
+  gap: var(--space-5);
+  min-inline-size: 0;
+}
+
+.group + .group {
+  padding-block-start: var(--space-5);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.preview {
+  padding: var(--space-4);
+  background: var(--wash);
+  border-radius: var(--radius-lg);
+}
+
 .iconGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
   gap: var(--space-2);
 }
 
@@ -82,12 +115,10 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: var(--space-1);
-  min-block-size: 4.5rem;
-  padding: var(--space-2);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
+  min-block-size: var(--target-min);
+  padding: var(--space-3) var(--space-2) var(--space-2);
   border-radius: var(--radius-md);
   color: var(--color-secondary);
   font-size: var(--text-xs);
@@ -95,14 +126,8 @@
   cursor: pointer;
 }
 
-.iconChoice :global(svg.icon) {
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-}
-
 .iconChoice:has(input:checked) {
-  border-color: var(--color-accent);
-  box-shadow: inset 0 0 0 1px var(--color-accent);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
   background: var(--color-accent-soft);
   color: var(--color-accent);
   font-weight: var(--weight-medium);
@@ -116,6 +141,7 @@
 .radioInput {
   /* Invisible, but as big as the whole tile, so the input itself is a full-size touch target. */
   position: absolute;
+  z-index: 1;
   inset: 0;
   inline-size: 100%;
   block-size: 100%;
@@ -169,6 +195,13 @@
   border-block-start: 1px solid var(--color-hairline);
 }
 
+.kidName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
 .strong {
   font-weight: var(--weight-strong);
 }
@@ -181,10 +214,4 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-@media (hover: hover) {
-  .iconChoice:hover {
-    border-color: var(--color-text);
-  }
 }

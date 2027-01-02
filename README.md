@@ -13,7 +13,7 @@ phones as well as on a desktop.
 
 | Plan types, in Hebrew (right to left) | A plan, as the parent sees it |
 |---|---|
-| ![Plan types screen in Hebrew](README%20Docs/images/plan-types-he.png) | ![A goal plan with its terms, balance, growth chart and actions](README%20Docs/images/parent-plan-en.png) |
+| ![Plan types screen in Hebrew](README%20Docs/images/plan-types-he.png) | ![A goal plan with its balance, growth chart, actions, statement and terms](README%20Docs/images/parent-plan-en.png) |
 
 ## Why it helps kids learn about money
 
@@ -47,7 +47,7 @@ More on how each feature maps to a lesson, with routines to try, in
 1. **Once.** A parent creates plan types (for example "Pocket money savings: 12 months, a higher rate for the first
    few months, a penalty for early withdrawal") and adds each kid. The kid signs in and chooses their own password.
 2. **When pocket money is paid.** The parent records a deposit in the kid's plan, choosing the source (pocket money,
-   or gift money). The app shows a preview of the new balance before anything is saved.
+   or gift money). The app shows the new balance on a review step before anything is saved.
 3. **During the month.** The kid opens the app, sees how much they have and what the interest added, and can send
    a request ("Ask to deposit") that a parent will see on the overview.
 4. **At month end.** Interest is credited automatically. The kid gets a monthly recap, and streaks and challenges
@@ -60,7 +60,7 @@ More on how each feature maps to a lesson, with routines to try, in
   with an optional goal, deposits (with the date and source), early withdrawals, payouts, moving money to another
   plan, reversal of a mistaken entry, an overview of who is ready to collect, and a liability report (what the bank
   owes today and when every plan ends).
-- Kids: their own sign-in, balances and plans, a growth chart, a plain-words terms card, a goal forecast and a
+- Kids: their own sign-in, balances and plans, a growth chart, the terms in plain words, a goal forecast and a
   what-if simulator, deposit requests with a reminder, and a rewards screen with monthly recaps.
 - Rewards: streak rules, challenges, achievements (with icons) and bonuses, a monthly bonus limit per bank and per
   kid, and a queue of bonuses waiting for a parent's decision.

@@ -4,11 +4,11 @@ import { type DepositRequest, listKidDepositRequests } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { type Column, DataList, Money, Notice, Tag, UserText } from '@/ui';
+import { type Column, DataList, Money, Notice, UserText } from '@/ui';
 import { CancelRequest } from './CancelRequest';
 import styles from './kid-requests.module.css';
 import { kidRequestsMessages } from './messages';
-import { sourceMessageKey, statusView } from './status';
+import { sourceMessageKey, statusKey } from './status';
 
 /** Newest first: by the instant it was made, then by id for requests made in the same second. */
 const newestFirst = (a: DepositRequest, b: DepositRequest) =>
@@ -43,17 +43,14 @@ export function MyRequests() {
     {
       key: 'status',
       header: t('col_status'),
-      cell: (row) => {
-        const view = statusView(row);
-        return (
-          <span className={styles.status}>
-            <Tag tone={view.tone}>{t(view.key)}</Tag>
-            {row.status === 'declined' && row.decline_reason ? (
-              <UserText className={styles.muted}>{row.decline_reason}</UserText>
-            ) : null}
-          </span>
-        );
-      },
+      cell: (row) => (
+        <span className={styles.status}>
+          <span>{t(statusKey(row))}</span>
+          {row.status === 'declined' && row.decline_reason ? (
+            <UserText className={styles.muted}>{row.decline_reason}</UserText>
+          ) : null}
+        </span>
+      ),
     },
   ];
 

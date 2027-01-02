@@ -191,6 +191,16 @@ describe('parent rewards awards tab', () => {
     expect(postsTo(api, '/api/v1/rewards/awards/11/approve')[0]?.body).toEqual({ plan_id: 6 });
   });
 
+  it('the payment notice comes after the plan choice, directly above the buttons', async () => {
+    const { user } = setup();
+    await userClickApprove(await waitingTable(), /Big saver/, user);
+    const dialog = await screen.findByRole('dialog', { name: 'Approve the bonus' });
+    const planSelect = await within(dialog).findByRole('combobox', { name: /Plan the bonus goes into/ });
+    const notice = within(dialog).getByRole('status');
+    expect(notice).toHaveTextContent('Approving pays the bonus now.');
+    expect(planSelect.compareDocumentPosition(notice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('declining asks first and says the award stays earned', async () => {
     const { api, user } = setup();
     const table = await waitingTable();

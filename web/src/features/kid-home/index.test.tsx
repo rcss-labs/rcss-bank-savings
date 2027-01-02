@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
+import { chartMessages } from '@/charts/messages';
 import type { Home, HomePlan } from '@/lib/api';
 import { formatDate, formatMoney, formatPercentBP } from '@/lib/format';
 import { common, type Lang, translate } from '@/lib/i18n';
@@ -108,10 +109,9 @@ describe('kid home', () => {
         within(bikeLink).getByText(plainSpaces(formatMoney(bike.goal_amount ?? 0, lang))),
       ).toBeInTheDocument();
       expect(within(bikeLink).getByText(translate(common, lang, 'of'))).toBeInTheDocument();
-      expect(within(bikeLink).getByRole('progressbar', { name: tx(lang, 'goal_progress') })).toHaveAttribute(
-        'aria-valuenow',
-        String(bike.balance),
-      );
+      expect(
+        within(bikeLink).getByRole('progressbar', { name: translate(chartMessages, lang, 'goal_progress') }),
+      ).toHaveAttribute('aria-valuenow', String(bike.balance));
       expect(within(bikeLink).getByText(tx(lang, 'left'))).toBeInTheDocument();
       expect(
         within(bikeLink).getByText(plainSpaces(formatMoney(bike.goal_remaining ?? 0, lang))),
@@ -191,6 +191,14 @@ describe('kid home', () => {
     expect(within(giftLink).queryByText(/until/)).not.toBeInTheDocument();
   });
 
+  it('a matured plan says to ask a parent', async () => {
+    screenWith({ ...home, plans: [grandmaGift, bike] }, { lang: 'en' });
+    const giftLink = await screen.findByRole('link', { name: /Grandma/ });
+    expect(within(giftLink).getByText('Ask a parent to pay it out')).toBeInTheDocument();
+    const bikeLink = screen.getByRole('link', { name: /Bike/ });
+    expect(within(bikeLink).queryByText('Ask a parent to pay it out')).not.toBeInTheDocument();
+  });
+
   it('a plan name in the other script is rendered with automatic direction', async () => {
     const hebrewNamed: HomePlan = { ...bike, name: 'אופניים' };
     screenWith({ ...home, plans: [hebrewNamed] }, { lang: 'en' });
@@ -223,14 +231,11 @@ describe('kid home', () => {
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
-  it('renders the kid-home-strip slot between totals and cards', async () => {
+  it('renders the kid-home-strip slot after the plans', async () => {
     registerSlot('kid-home-strip', () => <p>Strip marker</p>);
     screenWith(home, { lang: 'en' });
-
     const strip = await screen.findByText('Strip marker');
-    const totals = screen.getByText('Total saved');
-    const firstCard = screen.getByRole('link', { name: /Bike/ });
-    expect(totals.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(strip.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const lastPlan = screen.getByRole('link', { name: /Grandma/ });
+    expect(lastPlan.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

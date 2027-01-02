@@ -16,7 +16,7 @@ import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { AchievementBadge, ChallengeCard, isFinishedOnce, StreakProgress } from '@/rewards';
-import { Card, Money } from '@/ui';
+import { Money } from '@/ui';
 import styles from './kid-home-strip.module.css';
 import { kidHomeStripMessages } from './messages';
 import { RecapDialog } from './RecapDialog';
@@ -105,7 +105,7 @@ function KidStrip({ kidId }: { kidId: number }) {
   return (
     <>
       {hasItems || interest !== undefined ? (
-        <Card className={styles.strip} role="region" aria-labelledby="kid-home-strip-heading">
+        <section className={styles.strip} aria-labelledby="kid-home-strip-heading">
           <div className={styles.head}>
             <h2 id="kid-home-strip-heading">{t('strip_heading')}</h2>
             <AppLink to={paths.kidRewards()} className={styles.link}>
@@ -139,7 +139,7 @@ function KidStrip({ kidId }: { kidId: number }) {
               {t('strip_interest')}: <Money agorot={interest} format={format.money} tone="plain" />
             </p>
           ) : null}
-        </Card>
+        </section>
       ) : null}
       <RecapDialog recap={shownRecap} open={shownRecap !== undefined && !dismissed} onDismiss={dismiss} />
     </>

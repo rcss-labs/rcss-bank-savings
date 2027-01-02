@@ -1,6 +1,7 @@
 import { type FormEvent, useRef, useState } from 'react';
 import { useFlash } from '@/app/flash';
 import { paths } from '@/app/paths';
+import { emblemFor, Stamp } from '@/art';
 import {
   listPlanTypes,
   listUsers,
@@ -30,6 +31,7 @@ import {
   RadioGroup,
   Select,
   TextInput,
+  UserText,
 } from '@/ui';
 import { draftToTerms, type TermsDraft, TermsFields, termsToDraft } from '../parent-plan-types';
 
@@ -236,76 +238,91 @@ function OpenPlanForm({ kids, planTypes }: { kids: User[]; planTypes: PlanType[]
   return (
     <Page title={t('title')} back={{ to: paths.parentOverview(), label: t('back_to_overview') }}>
       <form className={styles.form} onSubmit={submit} noValidate>
-        {open.error ? <Notice tone="error">{errorMessage(tErrors, open.error)}</Notice> : null}
+        <div className={styles.fields}>
+          {open.error ? <Notice tone="error">{errorMessage(tErrors, open.error)}</Notice> : null}
 
-        <section className={styles.section} aria-labelledby="open-plan-who">
-          <h2 id="open-plan-who">{t('section_who')}</h2>
-          <Field label={t('kid_label')} {...(submitted && kidError ? { error: t('kid_required') } : {})}>
-            <Select
-              value={kidId}
-              onChange={(event) => setKidId(event.target.value)}
-              options={[
-                { value: '', label: t('kid_placeholder') },
-                ...kids.map((kid) => ({ value: String(kid.id), label: kid.display_name })),
-              ]}
+          <section className={styles.section} aria-labelledby="open-plan-who">
+            <h2 id="open-plan-who">{t('section_who')}</h2>
+            <Field label={t('kid_label')} {...(submitted && kidError ? { error: t('kid_required') } : {})}>
+              <Select
+                value={kidId}
+                onChange={(event) => setKidId(event.target.value)}
+                options={[
+                  { value: '', label: t('kid_placeholder') },
+                  ...kids.map((kid) => ({ value: String(kid.id), label: kid.display_name })),
+                ]}
+              />
+            </Field>
+            <RadioGroup
+              legend={t('type_legend')}
+              value={typeId}
+              onChange={chooseType}
+              options={planTypes.map((planType) => ({
+                value: String(planType.id),
+                label: planType.name,
+                description: typeLine(planType),
+              }))}
             />
-          </Field>
-          <RadioGroup
-            legend={t('type_legend')}
-            value={typeId}
-            onChange={chooseType}
-            options={planTypes.map((planType) => ({
-              value: String(planType.id),
-              label: planType.name,
-              description: typeLine(planType),
-            }))}
-          />
-        </section>
+          </section>
 
-        <section className={styles.section} aria-labelledby="open-plan-terms">
-          <h2 id="open-plan-terms">{t('section_terms')}</h2>
-          <p className={styles.intro}>{t('terms_intro')}</p>
-          <Notice tone="info">{t('terms_locked_notice')}</Notice>
-          <TermsFields draft={draft} onChange={setDraft} errors={termErrors} />
-        </section>
+          <section className={styles.section} aria-labelledby="open-plan-terms">
+            <h2 id="open-plan-terms">{t('section_terms')}</h2>
+            <p className={styles.intro}>{t('terms_intro')}</p>
+            <Notice tone="info">{t('terms_locked_notice')}</Notice>
+            <TermsFields draft={draft} onChange={setDraft} errors={termErrors} />
+          </section>
 
-        <section className={styles.section} aria-labelledby="open-plan-details">
-          <h2 id="open-plan-details">{t('section_details')}</h2>
-          <Field label={t('name_label')} {...(submitted && nameError ? { error: t(nameError) } : {})}>
-            <TextInput
-              value={name}
-              maxLength={TYPING_CEILING}
-              autoComplete="off"
-              onChange={(event) => setName(event.target.value)}
-            />
-          </Field>
-          {showGoal ? (
-            <>
-              <Field label={t('goal_name_label')} hint={t('goal_name_hint')}>
-                <TextInput
-                  value={goalName}
-                  maxLength={TYPING_CEILING}
-                  autoComplete="off"
-                  onChange={(event) => setGoalName(event.target.value)}
-                />
-              </Field>
-              <Field
-                label={t('goal_amount_label')}
-                hint={t('goal_amount_hint')}
-                {...(submitted && !goalAmountValid ? { error: t('goal_amount_required') } : {})}
-              >
-                <MoneyInput
-                  value={goalAmountAgorot}
-                  parse={parseMoney}
-                  toText={amountText}
-                  onChange={(_, raw) => setGoalAmount(raw)}
-                />
-              </Field>
-            </>
+          <section className={styles.section} aria-labelledby="open-plan-details">
+            <h2 id="open-plan-details">{t('section_details')}</h2>
+            <Field label={t('name_label')} {...(submitted && nameError ? { error: t(nameError) } : {})}>
+              <TextInput
+                value={name}
+                maxLength={TYPING_CEILING}
+                autoComplete="off"
+                onChange={(event) => setName(event.target.value)}
+              />
+            </Field>
+            {showGoal ? (
+              <>
+                <Field label={t('goal_name_label')} hint={t('goal_name_hint')}>
+                  <TextInput
+                    value={goalName}
+                    maxLength={TYPING_CEILING}
+                    autoComplete="off"
+                    onChange={(event) => setGoalName(event.target.value)}
+                  />
+                </Field>
+                <Field
+                  label={t('goal_amount_label')}
+                  hint={t('goal_amount_hint')}
+                  {...(submitted && !goalAmountValid ? { error: t('goal_amount_required') } : {})}
+                >
+                  <MoneyInput
+                    value={goalAmountAgorot}
+                    parse={parseMoney}
+                    toText={amountText}
+                    onChange={(_, raw) => setGoalAmount(raw)}
+                  />
+                </Field>
+              </>
+            ) : null}
+          </section>
+        </div>
+
+        {/* After the fields and before the buttons, so the reading order is the same at every width. */}
+        <section className={styles.sheet} aria-labelledby="open-plan-summary">
+          {trimmedName !== '' ? (
+            <div className={styles.plan}>
+              <Stamp
+                emblem={emblemFor({
+                  name: trimmedName,
+                  goal_name: showGoal ? goalName.trim() : null,
+                  is_goal: showGoal,
+                })}
+              />
+              <UserText as="strong">{trimmedName}</UserText>
+            </div>
           ) : null}
-        </section>
-
-        <section className={styles.section} aria-labelledby="open-plan-summary">
           <h2 id="open-plan-summary">{t('section_summary')}</h2>
           {summary ? (
             <>

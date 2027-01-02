@@ -83,3 +83,40 @@ describe('Page', () => {
     expect(heading).toMatch(/min-inline-size:\s*0/);
   });
 });
+
+describe('Page header', () => {
+  const heading = () => screen.getByRole('heading', { level: 1 });
+  const root = () => heading().closest('[data-tone]');
+  const top = () => root()?.firstElementChild;
+
+  it('is the slim plain header unless told otherwise, with the band inside it', () => {
+    render(
+      <Page title="Overview" band={<p>total</p>}>
+        <p>body</p>
+      </Page>,
+    );
+    const header = top();
+    expect(header).toContainElement(screen.getByText('total'));
+    expect(header).not.toContainElement(screen.getByText('body'));
+    expect(header).not.toHaveAttribute('data-surface');
+    expect(root()).toHaveAttribute('data-tone', 'plain');
+  });
+
+  it('holds the lead and the subtitle in the header, leaving the h1 as the title alone', () => {
+    render(<Page title="Deposit" lead={<span>stamp</span>} subtitle="Into Bike" />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Deposit' })).toHaveTextContent(/^Deposit$/);
+    expect(top()).toContainElement(screen.getByText('stamp'));
+    expect(top()).toContainElement(screen.getByText('Into Bike'));
+  });
+
+  it('marks the green band as a dark surface', () => {
+    render(<Page title="Overview" tone="brand" />);
+    expect(top()).toHaveAttribute('data-surface', 'brand');
+  });
+
+  it('names the plan colour family for an emblem tone', () => {
+    render(<Page title="Bike" tone="bike" />);
+    expect(root()).toHaveAttribute('data-tone', 'emblem');
+    expect(root()).toHaveAttribute('data-emblem', 'bike');
+  });
+});

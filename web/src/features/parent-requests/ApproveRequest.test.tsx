@@ -127,6 +127,14 @@ describe('ApproveRequest', () => {
     expect(screen.queryAllByRole('spinbutton')).toHaveLength(0);
   });
 
+  it('names the plan and the kid under the title', async () => {
+    renderApprove();
+    await screen.findByRole('button', { name: 'Approve' }, SLOW);
+    expect(document.querySelector('[data-page] [data-surface="brand"]')).toHaveTextContent(
+      /Into .?Bike.?, .?Noa/,
+    );
+  });
+
   it('previews the new balance and the cap left from the dry run', async () => {
     const { api } = renderApprove();
     const panel = (await screen.findByText('New balance', undefined, SLOW)).closest('section') as HTMLElement;
@@ -142,7 +150,6 @@ describe('ApproveRequest', () => {
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
     await waitFor(() => expect(posts(api)).toHaveLength(2));
-    await waitFor(() => expect(screen.getByLabelText('where')).toHaveTextContent('/parent'));
     const real = posts(api)[1];
     expect(real?.headers['idempotency-key']).toBeTruthy();
     expect(real?.query).toBe('');
@@ -180,12 +187,18 @@ describe('ApproveRequest', () => {
     ).toBeInTheDocument();
   });
 
-  it('returns to the page it came from after approving', async () => {
+  it('shows a receipt whose way out is the page it came from', async () => {
     const { api, user } = renderApprove({ path: '/parent/requests/11/approve?back=%2Fparent%2Fplans%2F7' });
     const confirm = await screen.findByRole('button', { name: 'Approve' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
-    await waitFor(() => expect(posts(api)).toHaveLength(2));
-    await waitFor(() => expect(screen.getByLabelText('where')).toHaveTextContent('/parent/plans/7'));
+    const heading = await screen.findByRole('heading', { name: 'Request approved, deposit recorded' });
+    const receipt = heading.closest('section') as HTMLElement;
+    expect(receipt).toHaveTextContent('Saturday money');
+    expect(receipt).toHaveTextContent('1,040.00');
+    expect(receipt).toHaveTextContent('Recording it does not move any cash');
+    expect(screen.getByRole('link', { name: 'Back to the plan' })).toHaveAttribute('href', '/parent/plans/7');
+    expect(screen.getByLabelText('where')).toHaveTextContent('/parent/requests/11/approve');
+    expect(posts(api)).toHaveLength(2);
   });
 });

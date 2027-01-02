@@ -151,7 +151,11 @@ test('changing the language on the account screen flips the direction and is kep
     await page.goto('/account');
     await expect(page.locator('h1')).toHaveText(TEXT[lang].accountTitle);
 
-    await page.getByRole('button', { name: flipped === 'he' ? 'עברית' : 'English' }).click();
+    // The header has its own pair of language buttons; this one is the account screen's.
+    await page
+      .locator('main')
+      .getByRole('button', { name: flipped === 'he' ? 'עברית' : 'English' })
+      .click();
     await expectDirection(page, flipped);
     await expect(page.locator('h1')).toHaveText(TEXT[flipped].accountTitle);
 

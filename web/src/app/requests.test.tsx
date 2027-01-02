@@ -65,6 +65,16 @@ const summary = {
   goal_remaining_agorot: null,
   goal_reached: null,
 };
+const figures = {
+  owed_now: 0,
+  owed_now_after_tax: 0,
+  at_maturity_no_deposits: 0,
+  at_maturity_no_deposits_after_tax: 0,
+  at_maturity_with_deposits: 0,
+  at_maturity_with_deposits_after_tax: 0,
+  no_monthly_cap: false,
+};
+const bonuses = {};
 const planApi = {
   'GET /api/v1/plans/4': { body: plan },
   'GET /api/v1/plans/4/summary': { body: summary },
@@ -127,6 +137,8 @@ describe('request slots', () => {
       me: TEST_PARENT,
       lang: 'en',
       api: {
+        'GET /api/v1/plans': { body: [] },
+        'GET /api/v1/liability': { body: { plans: [], totals: figures, bonuses } },
         'GET /api/v1/overview': {
           body: {
             kids: [

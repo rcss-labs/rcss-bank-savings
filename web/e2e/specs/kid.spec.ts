@@ -20,7 +20,7 @@ const TEXT = {
     totalSaved: 'סך הכול נחסך',
     interestEarned: 'הכסף שלי הרוויח לבד',
     left: 'נשאר',
-    goalProgress: 'התקדמות למטרה',
+    goalProgress: 'התקדמות ליעד',
     readyToCollect: 'הכסף מוכן לאיסוף',
     statusMatured: 'מוכנה לאיסוף',
     maturedHint: 'התוכנית הסתיימה והכסף מוכן לאיסוף.',
@@ -36,9 +36,7 @@ const TEXT = {
     kindDeposit: 'הפקדה',
     sourcePocket: 'דמי כיס',
     selectedPoint: 'נקודה נבחרת',
-    colDate: 'תאריך',
-    colAmount: 'סכום',
-    colNote: 'הערה',
+    columns: ['תאריך', 'פירוט', 'זכות', 'חובה', 'יתרה'],
     goalPlan: 'חיסכון לאופניים',
     oldPlan: 'החיסכון מהשנה שעברה',
   },
@@ -63,9 +61,7 @@ const TEXT = {
     kindDeposit: 'Deposit',
     sourcePocket: 'Pocket money',
     selectedPoint: 'Selected point',
-    colDate: 'Date',
-    colAmount: 'Amount',
-    colNote: 'Note',
+    columns: ['Date', 'Description', 'Money in', 'Money out', 'Balance'],
     goalPlan: 'Bike savings',
     oldPlan: "Last year's savings",
   },
@@ -150,7 +146,7 @@ test('the goal plan shows progress and the amount left', async ({ page, accounts
   await expect(page).toHaveURL(new RegExp(`/plans/${goal.plan_id}$`));
   const progress = page.locator('main').getByRole('progressbar');
   await expect(progress).toHaveAttribute('aria-valuenow', String(summary.balance_agorot));
-  await expectNormalizedText(page.locator('main'), `${TEXT[lang].goalProgress}`);
+  await expect(progress).toHaveAccessibleName(TEXT[lang].goalProgress);
   await expectNormalizedText(page.locator('main'), `${money(goal.goal_remaining ?? 0, lang)}`);
   await expectPageBasics(page, lang, phone);
 });
@@ -195,7 +191,7 @@ test('the plan screen states the terms in words, the interest earned and the aft
   await expectNormalizedText(terms, t.taxSentence);
 
   await expectNormalizedText(statNear(page, t.planInterest), money(summary.interest_earned_agorot, lang));
-  const ending = main.locator('div').filter({ hasText: t.ending }).last();
+  const ending = main.locator('section').filter({ has: page.getByRole('heading', { name: t.ending }) });
   await expectNormalizedText(ending, `${t.receive}`);
   await expectNormalizedText(ending, money(summary.net_if_ended_today_agorot, lang));
   await expectNormalizedText(ending, money(-taxPaid, lang, true));
@@ -273,8 +269,9 @@ test('the entries list shows date, kind, amount and note for every entry', async
   const entries = await readPlan<Entry[]>(parentApi, goal.plan_id, 'entries');
   await page.goto(`/plans/${goal.plan_id}`);
 
+  // One table at every width. Month headings are rows too, and are the ones with a row header.
   const section = page.locator('section[aria-labelledby="entries-heading"]');
-  const rows = phone ? section.getByRole('listitem') : section.locator('tbody tr');
+  const rows = section.locator('tbody tr').filter({ hasNot: page.locator('th') });
   await expect(rows).toHaveCount(entries.length);
 
   const deposit = entries.find((entry) => entry.kind === 'deposit' && entry.note !== '');
@@ -287,22 +284,15 @@ test('the entries list shows date, kind, amount and note for every entry', async
   for (const expected of [
     shortDate(deposit.effective_date, lang),
     t.kindDeposit,
-    money(deposit.amount_agorot, lang, true),
+    money(deposit.amount_agorot, lang),
     deposit.note,
   ]) {
     await expectNormalizedText(row, expected);
   }
-  if (phone) {
-    // The phone layout is a card per entry: nothing is dropped, every column keeps its caption.
-    for (const caption of [t.colDate, t.colAmount, t.colNote]) {
-      await expect(row.getByText(caption, { exact: true })).toBeVisible();
-    }
-    // The kind is the card's own heading rather than a captioned pair.
-    await expect(row.getByRole('heading')).toContainText(t.kindDeposit);
-  } else {
-    await expect(section.getByRole('columnheader')).toHaveCount(4);
-  }
-  await expect(section.getByRole(phone ? 'list' : 'table', { name: t.entriesCaption })).toBeVisible();
+  // A deposit stands in the money-in column, which is what says which way it went.
+  await expectNormalizedText(row.getByRole('cell').nth(2), money(deposit.amount_agorot, lang));
+  await expect(section.getByRole('table', { name: t.entriesCaption })).toBeVisible();
+  await expect(section.getByRole('columnheader')).toHaveText([...t.columns]);
   await expectPageBasics(page, lang, phone);
 });
 

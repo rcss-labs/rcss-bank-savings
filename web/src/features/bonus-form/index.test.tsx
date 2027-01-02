@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { planFixture, summaryFixture } from '@/features/money-forms/fixtures';
-import { renderMoneyForm } from '@/features/money-forms/testHelpers';
+import { renderMoneyForm, toReview } from '@/features/money-forms/testHelpers';
 import type { ManualBonusResult } from '@/lib/api';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_PARENT } from '@/test/render';
@@ -55,7 +55,10 @@ describe('BonusForm', () => {
     const en = lang === 'en';
     await screen.findByRole('heading', { level: 1, name: en ? 'Record a bonus' : 'רישום בונוס' });
     expect(await screen.findAllByRole('textbox')).toHaveLength(2); // amount and note
-    expect(screen.getByRole('button', { name: en ? 'Confirm bonus' : 'אישור הבונוס' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: en ? 'Continue to review' : 'המשך לבדיקה' })).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: en ? 'Confirm bonus' : 'אישור הבונוס' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: en ? 'Cancel' : 'ביטול' })).toHaveAttribute(
       'href',
       '/parent/plans/7',
@@ -68,6 +71,7 @@ describe('BonusForm', () => {
   it('previews the new balance from the dry run', async () => {
     const { user, api } = renderForm();
     await user.type(await screen.findByLabelText('Amount (₪)'), '20');
+    await toReview(user);
     const panel = (await screen.findByText('New balance', undefined, SLOW)).closest('section') as HTMLElement;
     await waitFor(() => expect(within(panel).getByText(/1,020\.00/)).toBeInTheDocument(), SLOW);
     const posts = api.calls.filter((call) => call.method === 'POST');
@@ -75,19 +79,21 @@ describe('BonusForm', () => {
     expect(posts.every((call) => call.headers['idempotency-key'] === undefined)).toBe(true);
   });
 
-  it('confirm is disabled until the preview matches the amount', async () => {
+  it('Review shows the figures of the amount as it is now, not an earlier one', async () => {
     const { user } = renderForm();
-    const confirm = await screen.findByRole('button', { name: 'Confirm bonus' });
-    const amount = screen.getByLabelText('Amount (₪)');
+    const amount = await screen.findByLabelText('Amount (₪)');
     await user.type(amount, '20');
-    expect(confirm).toBeDisabled();
-    await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
-    await user.type(amount, '5');
-    expect(confirm).toBeDisabled();
-    await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
+    await toReview(user);
+    await user.click(screen.getByRole('button', { name: 'Back to details' }));
+    await user.clear(screen.getByLabelText('Amount (₪)'));
+    await user.type(screen.getByLabelText('Amount (₪)'), '25');
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    // Not there until the dry run for the new amount has answered.
+    expect(screen.queryByRole('button', { name: 'Confirm bonus' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Confirm bonus' }, SLOW)).toBeEnabled();
   });
 
-  it('sends amount and note with an Idempotency-Key and returns to the plan', async () => {
+  it('sends amount and note with an Idempotency-Key and shows the receipt', async () => {
     const { user, api } = renderApp({
       path: '/parent/plans/7/bonus',
       me: TEST_PARENT,
@@ -103,11 +109,11 @@ describe('BonusForm', () => {
     });
     await user.type(await screen.findByLabelText('Amount (₪)'), '20.50');
     await user.type(screen.getByLabelText('Note (optional)'), 'Thanks');
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm bonus' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
     expect(await screen.findByText('Recorded a bonus of ₪20.00.', undefined, SLOW)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
     const real = api.calls.find((call) => call.method === 'POST' && call.query === '');
     expect(real?.body).toEqual({ amount_agorot: 2050, note: 'Thanks' });
     expect(real?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
@@ -128,7 +134,8 @@ describe('BonusForm', () => {
     expect(await screen.findByText('The amount must be more than zero')).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 450));
     expect(api.calls.some((call) => call.method === 'POST')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Confirm bonus' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    expect(screen.queryByRole('button', { name: 'Confirm bonus' })).not.toBeInTheDocument();
   });
 
   it('plan_not_active is explained', async () => {
@@ -136,7 +143,8 @@ describe('BonusForm', () => {
     await user.type(await screen.findByLabelText('Amount (₪)'), '20');
     const alert = await screen.findByRole('alert', undefined, SLOW);
     expect(alert).toHaveTextContent('A bonus can be recorded only on an active plan.');
-    expect(screen.getByRole('button', { name: 'Confirm bonus' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    expect(screen.queryByRole('button', { name: 'Confirm bonus' })).not.toBeInTheDocument();
   });
 
   it('shows invalid_input from the preview in words', async () => {
@@ -150,6 +158,7 @@ describe('BonusForm', () => {
   it('shows the bonus row signed in the preview', async () => {
     const { user } = renderForm();
     await user.type(await screen.findByLabelText('Amount (₪)'), '20');
+    await toReview(user);
     const panel = (await screen.findByText('Bonus', { selector: 'dt' }, SLOW)).closest(
       'section',
     ) as HTMLElement;
@@ -164,6 +173,7 @@ describe('BonusForm', () => {
       },
     });
     await user.type(await screen.findByLabelText('Amount (₪)'), '20');
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm bonus' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
@@ -177,6 +187,7 @@ describe('BonusForm', () => {
       },
     });
     await user.type(await screen.findByLabelText('Amount (₪)'), '20');
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm bonus' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);

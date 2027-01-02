@@ -5,6 +5,16 @@
   min-inline-size: 0;
 }
 
+/* Each group of terms sits under a fine rule. */
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  padding-block-start: var(--space-6);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
 .group {
   margin: 0;
   padding: 0;
@@ -54,7 +64,7 @@
   font-weight: var(--weight-medium);
 }
 
-@media (min-width: 720px) {
+@media (min-width: 700px) {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-5) var(--space-6);

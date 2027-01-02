@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { apiError } from '@/test/mockApi';
 import { renderApp } from '@/test/render';
 import { planFixture, summaryFixture, takeOutResultFixture, usersFixture } from './fixtures';
-import { renderMoneyForm } from './testHelpers';
+import { renderMoneyForm, toReview } from './testHelpers';
 import { WithdrawalForm } from './WithdrawalForm';
 
 const SLOW = { timeout: 3000 };
@@ -27,8 +27,11 @@ describe('WithdrawalForm', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(2); // amount and note
     expect(document.querySelector('input[type="date"]')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: lang === 'en' ? 'Confirm withdrawal' : 'אישור משיכה' }),
-    ).toBeDisabled();
+      screen.getByRole('button', { name: lang === 'en' ? 'Continue to review' : 'המשך לבדיקה' }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: lang === 'en' ? 'Confirm withdrawal' : 'אישור משיכה' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: lang === 'en' ? 'Cancel' : 'ביטול' })).toHaveAttribute(
       'href',
       '/parent/plans/7',
@@ -46,6 +49,7 @@ describe('WithdrawalForm', () => {
   it('shows penalty, tax, cash and new balance from the dry run', async () => {
     const { user, api } = renderForm();
     await user.type(await screen.findByLabelText(AMOUNT_LABEL), '500');
+    await toReview(user);
     const panel = (await screen.findByText('Cash to hand over', undefined, SLOW)).closest(
       'section',
     ) as HTMLElement;
@@ -64,6 +68,7 @@ describe('WithdrawalForm', () => {
   it('omits the penalty row on a free plan and the tax row on a tax-free plan', async () => {
     const { user } = renderForm({ plan: { withdrawal_rule: 'free', tax_rate_bp: 0 } });
     await user.type(await screen.findByLabelText(AMOUNT_LABEL), '500');
+    await toReview(user);
     await screen.findByText('Cash to hand over', undefined, SLOW);
     expect(screen.queryByText('Penalty')).not.toBeInTheDocument();
     expect(screen.queryByText('Tax')).not.toBeInTheDocument();
@@ -75,7 +80,8 @@ describe('WithdrawalForm', () => {
     expect(await screen.findByText(/more than the plan’s balance/)).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 450));
     expect(api.calls.some((call) => call.method === 'POST')).toBe(false);
-    expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    expect(screen.queryByRole('button', { name: 'Confirm withdrawal' })).not.toBeInTheDocument();
   });
 
   it('refuses zero at the field', async () => {
@@ -88,6 +94,7 @@ describe('WithdrawalForm', () => {
     const { user } = renderForm();
     await user.click(await screen.findByRole('button', { name: 'Whole balance' }));
     expect(screen.getByLabelText(AMOUNT_LABEL)).toHaveValue('1000.00');
+    await toReview(user);
     await waitFor(
       () => expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeEnabled(),
       SLOW,
@@ -100,13 +107,15 @@ describe('WithdrawalForm', () => {
     });
     await user.type(await screen.findByLabelText(AMOUNT_LABEL), '500');
     expect(await screen.findByRole('alert', undefined, SLOW)).toHaveTextContent('locked');
-    expect(screen.getByRole('button', { name: 'Confirm withdrawal' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    expect(screen.queryByRole('button', { name: 'Confirm withdrawal' })).not.toBeInTheDocument();
   });
 
   it('sends the amount in agorot and the note with an Idempotency-Key', async () => {
     const { user, api } = renderForm();
     await user.type(await screen.findByLabelText(AMOUNT_LABEL), '500');
     await user.type(screen.getByLabelText('Note (optional)'), 'Helmet');
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm withdrawal' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
@@ -118,7 +127,7 @@ describe('WithdrawalForm', () => {
     expect(real?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('shows what was recorded and goes back to the plan', async () => {
+  it('shows what was recorded and offers the way back to the plan', async () => {
     const { user } = renderApp({
       path: '/parent/plans/7/withdraw',
       me: {
@@ -140,21 +149,21 @@ describe('WithdrawalForm', () => {
       },
     });
     await user.type(await screen.findByLabelText(AMOUNT_LABEL), '500');
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm withdrawal' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
     expect(
       await screen.findByText(/Recorded a withdrawal of .*500\.00.*437\.50/, undefined, SLOW),
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to the plan' })).toHaveAttribute('href', '/parent/plans/7');
     expect(screen.queryByLabelText(AMOUNT_LABEL)).not.toBeInTheDocument();
   });
 
-  it('has the preview and the confirm bar in the document at phone width, the bar last in the form', async () => {
+  it('has the confirm bar in the document at phone width, the bar last in the form', async () => {
     renderForm({ viewport: 'phone' });
-    const confirm = await screen.findByRole('button', { name: 'Confirm withdrawal' });
+    const confirm = await screen.findByRole('button', { name: 'Continue to review' });
     const form = confirm.closest('form') as HTMLFormElement;
-    expect(screen.getByText('What will happen')).toBeInTheDocument();
     expect(form.lastElementChild).toBe(confirm.parentElement);
   });
 });

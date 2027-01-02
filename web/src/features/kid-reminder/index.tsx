@@ -4,13 +4,13 @@ import { getReminder, type Reminder, type RequestSource } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { Card, LinkButton } from '@/ui';
+import { LinkButton } from '@/ui';
 import styles from './kid-reminder.module.css';
 import { kidReminderMessages } from './messages';
 
 type ReminderKey = 'ask_early' | 'ask_soon' | 'ask_last' | 'waiting' | 'plain';
 
-/** The sentence for the reminder's state and urgency; undefined when the state has no card. */
+/** The sentence for the reminder's state and urgency; undefined when the state shows nothing. */
 function reminderKey(reminder: Reminder): ReminderKey | undefined {
   if (reminder.state === 'waiting') return 'waiting';
   if (reminder.state === 'plain') return 'plain';
@@ -60,7 +60,7 @@ function ReminderView({ reminder, messageKey }: { reminder: Reminder; messageKey
   const askHref = askFormHref(reminder);
 
   return (
-    <Card
+    <div
       className={isLastChance ? `${styles.reminder} ${styles.warning}` : styles.reminder}
       data-testid="kid-home-reminder"
     >
@@ -70,6 +70,6 @@ function ReminderView({ reminder, messageKey }: { reminder: Reminder; messageKey
           {t('ask_button')}
         </LinkButton>
       ) : null}
-    </Card>
+    </div>
   );
 }

@@ -1,24 +1,115 @@
-/* Family Bank design tokens (light mode only). Source: web/design/redesign/DIRECTION.md. */
-:root {
-  --font-sans: "Heebo Variable", "Heebo", system-ui, -apple-system, "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+/* Family Bank design tokens (light mode only). Source: web/design/bank/DIRECTION.md.
+   New names first; the older --color-* and friends are aliases until every screen has moved. */
 
-  /* Type scale (rem on a 16 px root). Hierarchy comes from size and colour; weights stay at 400 and 500,
-     with 600 for small headings and totals. */
-  --text-xs: 0.8125rem;    /* 13: tags, table headers, captions */
-  --text-sm: 0.875rem;     /* 14: labels, secondary text */
-  --text-base: 1rem;       /* 16: body, controls */
-  --text-md: 1.125rem;     /* 18: section headings, lead sentences */
-  --text-lg: 1.5rem;       /* 24: card figures */
-  --text-xl: 1.75rem;      /* 28: page title on phones */
-  --text-2xl: 2rem;        /* 32: page title from 720 px */
-  --text-figure: 2.5rem;   /* 40: the balance on phones */
-  --text-figure-lg: 3.5rem;/* 56: the balance from 720 px */
+/* Colours. A light object inside the green band says data-surface="light" (a dialog does not need to). */
+:root,
+dialog,
+[data-surface="light"] {
+  --brand: #0b4a3a;
+  --brand-2: #083b2e;
+  --on-brand: #cfe2da;
+  --mint: #e4f0ea;
+  --wash: #f2f5f3;
+  --ink: #14201b;
+  --ink2: #46524c;
+  --ink3: #59655f;
+  --line: rgb(20 32 27 / 0.14);
+  --edge: #727d77;
+  --bad: #a3271f;
+  --bad-soft: #fbe9e6;
+  --warn: #6b4400;
+  --warn-bg: #fbf1d8;
+  --focus: #1257c7;
+  --goal-on-brand: #f4cf6a;
+}
+
+/* Aliases are declared again on every surface so that they follow its colours. */
+:root,
+dialog,
+[data-surface] {
+  --color-page: #fff;
+  --color-surface: #fff;
+  --color-raised: var(--wash);
+  --color-text: var(--ink);
+  --color-secondary: var(--ink2);
+  --color-muted: var(--ink3);
+  --color-disabled: #8a928d;     /* disabled text only, exempt from 4.5:1 */
+  --color-hairline: var(--line);
+  --color-border-strong: var(--edge);
+
+  --color-accent: var(--brand);
+  --color-accent-hover: var(--brand-2);
+  --color-accent-soft: var(--mint);
+  --color-on-accent: #fff;
+  --color-goal: #8f6400;         /* the goal line, the goal progress and nothing else */
+
+  --color-positive: #1a6b3c;
+  --color-positive-soft: var(--mint);
+  --color-negative: var(--bad);
+  --color-negative-hover: #83201a;
+  --color-negative-soft: var(--bad-soft);
+  --color-warning: var(--warn);
+  --color-warning-soft: var(--warn-bg);
+  --color-focus: var(--focus);
+
+  --focus-ring: 3px solid var(--color-focus);
+}
+
+/* The green band and header: the same names, read on --brand. */
+[data-surface="brand"] {
+  --ink: #fff;
+  --ink2: var(--on-brand);
+  --ink3: var(--on-brand);
+  --line: rgb(255 255 255 / 0.24);
+  --edge: rgb(255 255 255 / 0.6);
+
+  --color-page: var(--brand);
+  --color-surface: var(--brand-2);
+  --color-raised: rgb(255 255 255 / 0.12);
+  --color-text: #fff;
+  --color-secondary: var(--on-brand);
+  --color-muted: var(--on-brand);
+  --color-disabled: rgb(255 255 255 / 0.55);
+  --color-hairline: var(--line);
+  --color-border-strong: var(--edge);
+  --color-accent: #fff;
+  --color-accent-hover: #e4f0ea;
+  --color-on-accent: var(--brand);
+  --color-goal: var(--goal-on-brand);
+  --color-positive: #bfe8cd;
+  --color-negative: #ffd3ce;
+  --color-focus: #fff;
+  color: var(--color-text);
+}
+
+:root {
+  /* Type: --disp for figures and headings, --text for the rest. Hebrew is Rubik throughout, below. */
+  --disp: "Frank Ruhl Libre Variable", "Rubik Variable", Georgia, serif;
+  --text: "Heebo Variable", "Rubik Variable", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --font-sans: var(--text);
+
+  --text-xs: 0.8125rem;      /* 13: tags, captions */
+  --text-sm: 0.875rem;       /* 14: secondary text */
+  --text-label: 0.9375rem;   /* 15: labels, buttons */
+  --text-base: 1rem;         /* 16: body, controls */
+  --text-kid: 1.0625rem;     /* 17: body on kid screens */
+  --text-md: 1.125rem;       /* 18: lead sentences, totals */
+  --text-h2: 1.375rem;       /* 22 */
+  --text-lg: 1.5rem;         /* 24: small figures */
+  --text-xl: 1.875rem;       /* 30: page title on phones */
+  --text-2xl: 2.25rem;       /* 36: page title from 700 px */
+  --text-figure: 3.25rem;    /* 52: the key figure on phones */
+  --text-figure-lg: 5.5rem;  /* 88: the key figure on wide screens */
+  --text-receipt: 2.75rem;   /* 44 */
+  --text-compare: 2.25rem;   /* 36: before and after */
+  --leading-figure: 1;
   --leading-tight: 1.15;
-  --leading-snug: 1.35;
+  --leading-snug: 1.3;
   --leading-normal: 1.5;
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-strong: 600;
+  --weight-title: 500;
 
   /* Spacing (4 px grid) */
   --space-1: 0.25rem;
@@ -32,59 +123,89 @@
   --space-12: 3rem;
   --space-16: 4rem;
 
-  /* Radii: by size, never pills. A card (14) with 24 px padding holds 10 px controls. */
-  --radius-sm: 6px;   /* tags, month marks */
-  --radius-md: 10px;  /* buttons, inputs, notices, rows */
-  --radius-lg: 14px;  /* cards, tables, the More sheet */
-  --radius-xl: 16px;  /* dialogs */
+  --radius-sm: 4px;    /* tags */
+  --radius-md: 8px;    /* controls */
+  --radius-lg: 14px;   /* sheets */
+  --radius-xl: 16px;   /* dialogs */
+  --radius-kid: 20px;  /* kid tiles */
 
-  /* Depth: hairlines on the page, a soft neutral shadow only for what floats. */
-  --elev-float: 0 8px 24px rgb(0 0 0 / 0.08);
-  --elev-dialog: 0 16px 48px rgb(0 0 0 / 0.16);
+  /* The only elevation, for real objects: sheets, receipts, dialogs, what floats. */
+  --lift: 0 1px 2px rgb(20 32 27 / 0.08), 0 14px 36px rgb(20 32 27 / 0.13);
+  --elev-dialog: var(--lift);
+
+  /* Plan colour families: deep / mid / pale. */
+  --sprout-deep: #0b5a63;
+  --sprout-mid: #0a9aa6;
+  --sprout-pale: #dcf2f3;
+  --bike-deep: #1f3a8a;
+  --bike-mid: #3b5fc4;
+  --bike-pale: #e0e7fa;
+  --coins-deep: #8c2a3d;
+  --coins-mid: #d4546a;
+  --coins-pale: #fbe3e7;
+  --tent-deep: #6f4a00;
+  --tent-mid: #b47a00;
+  --tent-pale: #fbeecb;
 
   /* Layout */
   --target-min: 44px;
-  --sidebar-width: 15rem;
-  --content-max: 75rem;
+  --content-max: 77rem;
+  --page-gutter: var(--space-4);
   --bar-height: 4rem;
   --topbar-height: 3.5rem;
-  --bento-gap: 1rem;
 
-  /* Colour: one neutral ramp, a touch warm like passbook paper */
-  --color-page: #f6f5f3;
-  --color-surface: #ffffff;
-  --color-raised: #efeeea;       /* wells, table header, the preview, the active nav row on white */
-  --color-text: #1a1d23;         /* ink */
-  --color-secondary: #4f545d;    /* labels, supporting sentences */
-  --color-muted: #676c75;        /* meta, captions, icons */
-  --color-disabled: #8a8f98;     /* disabled text only, exempt from 4.5:1 */
-  --color-hairline: rgb(26 29 35 / 0.1);
-  --color-border-strong: #7a7f88;/* control edges, 3:1 or better on every surface */
-
-  /* Colour: one accent (ink blue) and one colour with a single meaning (the goal) */
-  --color-accent: #17375e;
-  --color-accent-hover: #0f2947;
-  --color-accent-soft: #e6ecf3;
-  --color-on-accent: #ffffff;
-  --color-goal: #8f6400;         /* the goal line, the goal progress and nothing else */
-
-  /* Colour: status, always with a word or an icon */
-  --color-positive: #1a6b3c;
-  --color-positive-soft: #e3f1e7;
-  --color-negative: #a5302a;
-  --color-negative-hover: #8a2520;
-  --color-negative-soft: #f9e6e3;
-  --color-warning: #7a5200;
-  --color-warning-soft: #f8edd0;
-  --color-focus: #b45f00;
-
-  --focus-ring: 3px solid var(--color-focus);
   --focus-offset: 2px;
 
   /* Motion: one curve, two durations */
   --duration-fast: 150ms;
   --duration-enter: 220ms;
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+/* Rubik is wider and darker than the serif, so the large sizes come down. */
+:root:lang(he) {
+  --disp: "Rubik Variable", system-ui, sans-serif;
+  --text: "Rubik Variable", system-ui, sans-serif;
+  --text-h2: 1.25rem;
+  --text-xl: 1.6875rem;
+  --text-2xl: 2rem;
+  --text-figure: 2.625rem;
+  --text-figure-lg: 4.5rem;
+  --text-receipt: 2.375rem;
+  --text-compare: 1.875rem;
+  --leading-figure: 1.05;
+  --weight-title: 600;
+}
+
+/* The plan family of whatever carries the emblem's name. The target uses the bike blues, as its stamp does. */
+[data-emblem="sprout"] {
+  --plan-deep: var(--sprout-deep);
+  --plan-mid: var(--sprout-mid);
+  --plan-pale: var(--sprout-pale);
+}
+
+[data-emblem="bike"] {
+  --plan-deep: var(--bike-deep);
+  --plan-mid: var(--bike-mid);
+  --plan-pale: var(--bike-pale);
+}
+
+[data-emblem="coins"] {
+  --plan-deep: var(--coins-deep);
+  --plan-mid: var(--coins-mid);
+  --plan-pale: var(--coins-pale);
+}
+
+[data-emblem="tent"] {
+  --plan-deep: var(--tent-deep);
+  --plan-mid: var(--tent-mid);
+  --plan-pale: var(--tent-pale);
+}
+
+[data-emblem="target"] {
+  --plan-deep: var(--bike-deep);
+  --plan-mid: var(--bike-mid);
+  --plan-pale: var(--bike-pale);
 }
 
 @media (prefers-reduced-motion: reduce) {

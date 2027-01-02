@@ -1,12 +1,89 @@
-.screen {
+/* The shell keeps signed-out screens narrow; this one is two full-width halves. */
+main:has(> .screen) {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  max-inline-size: none;
+  padding: 0;
+}
+
+main:has(> .screen) > .screen {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  inline-size: 100%;
+  max-inline-size: none;
+  margin: 0;
+}
+
+.art {
+  padding: var(--space-8) var(--space-4) var(--space-10);
+  background: var(--brand);
+}
+
+.line {
+  max-inline-size: 12em;
+  margin-block-end: var(--space-4);
+  font-family: var(--disp);
+  font-size: clamp(1.875rem, 4.4vw, 3.25rem);
+  font-weight: var(--weight-title);
+  line-height: 1.1;
+}
+
+.line:lang(he) {
+  font-size: clamp(1.6875rem, 3.8vw, 2.75rem);
+  line-height: 1.2;
+}
+
+.lead {
+  max-inline-size: 34em;
+  color: var(--color-secondary);
+}
+
+/* Four stamps, overlapping and slightly turned. */
+.album {
+  display: flex;
+  margin-block: var(--space-8) var(--space-2);
+}
+
+.album > :nth-child(odd) {
+  transform: rotate(-5deg);
+}
+
+.album > :nth-child(even) {
+  transform: rotate(4deg) translateY(8px);
+}
+
+.album > * + * {
+  margin-inline-start: -6px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  padding: var(--space-3) var(--space-4) var(--space-8);
 }
 
 .language {
   display: flex;
   justify-content: flex-end;
+}
+
+.panel > .page {
+  inline-size: 100%;
+  max-inline-size: 25rem;
+  margin-inline: auto;
+}
+
+/* No surface here: the title stands on the form, without the header's rule. */
+.page > :first-child {
+  padding-block: var(--space-4) 0;
+  border: 0;
+}
+
+.page > :last-child {
+  padding-block-start: var(--space-6);
 }
 
 .form {
@@ -19,4 +96,27 @@
 .hint {
   font-size: var(--text-sm);
   color: var(--color-muted);
+}
+
+@media (min-width: 1000px) {
+  main:has(> .screen) > .screen {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .art {
+    display: grid;
+    align-content: center;
+    padding: var(--space-16);
+    /* Lines the words up with the brand in the header. */
+    padding-inline-start: max(var(--space-8), calc(50vw - var(--content-max) / 2));
+  }
+
+  .panel {
+    padding-inline: var(--space-8);
+  }
+
+  .panel > .page {
+    margin-block: auto;
+  }
 }

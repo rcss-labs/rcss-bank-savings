@@ -1,7 +1,11 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_KID, TEST_PARENT } from '@/test/render';
+
+// The app header has its own language switch and sign out; these are the account page's.
+const page = () => within(screen.getByRole('main'));
+const ready = () => screen.findByRole('heading', { name: 'My account' });
 
 describe('account', () => {
   it('shows the name and username read-only and links to the password change', async () => {
@@ -20,7 +24,8 @@ describe('account', () => {
       lang: 'en',
       api: { 'PATCH /api/v1/me': { body: { language: 'he' } } },
     });
-    await user.click(await screen.findByRole('button', { name: 'עברית' }));
+    await ready();
+    await user.click(page().getByRole('button', { name: 'עברית' }));
     expect(document.documentElement).toHaveAttribute('dir', 'rtl');
     expect(await screen.findByRole('heading', { name: 'החשבון שלי' })).toBeInTheDocument();
     expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({ language: 'he' });
@@ -34,7 +39,8 @@ describe('account', () => {
       lang: 'en',
       api: { 'PATCH /api/v1/me': 'network-error' },
     });
-    await user.click(await screen.findByRole('button', { name: 'עברית' }));
+    await ready();
+    await user.click(page().getByRole('button', { name: 'עברית' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('There was no answer from the server');
   });
 
@@ -45,7 +51,8 @@ describe('account', () => {
       lang: 'en',
       api: { 'POST /api/v1/auth/logout': { status: 204 } },
     });
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await ready();
+    await user.click(page().getByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(api.calls.some((call) => call.path === '/api/v1/auth/logout')).toBe(true);
     expect(screen.queryByText('You were signed out. Sign in to continue.')).not.toBeInTheDocument();
@@ -58,7 +65,8 @@ describe('account', () => {
       lang: 'en',
       api: { 'POST /api/v1/auth/logout': apiError(500, 'internal') },
     });
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await ready();
+    await user.click(page().getByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'My account' })).toBeInTheDocument();
   });

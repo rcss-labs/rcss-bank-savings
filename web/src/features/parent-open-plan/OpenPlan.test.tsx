@@ -189,7 +189,9 @@ describe('open a plan', () => {
   it('shows each type with a one-line summary of its terms', async () => {
     await ready();
     const goal = screen.getByRole('radio', { name: /Goal saver/ });
-    expect(goal).toHaveAccessibleDescription(/79\.59% a year for the first 12 months, then 4% a year/);
+    expect(goal).toHaveAccessibleDescription(
+      '79.59% a year for the first 12 months, then 4% a year, With a penalty',
+    );
   });
 
   it('says terms cannot be changed later', async () => {
@@ -365,6 +367,16 @@ describe('open a plan', () => {
         'The plan opens today. The bonus rate lasts 12 months, and the plan ends after 12 months.',
       ),
     ).toBeInTheDocument();
+  });
+
+  it('the summary sheet shows the typed name', async () => {
+    const { user: actor } = await ready();
+    const summary = screen.getByRole('region', { name: 'Before opening' });
+    // No name yet: no stamp to stand for it.
+    expect(summary.querySelector('svg')).toBeNull();
+    await actor.type(field('Plan name'), 'Camera');
+    expect(within(summary).getByText('Camera')).toBeInTheDocument();
+    expect(summary.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('retries with the same Idempotency-Key and uses a new one after an edit', async () => {

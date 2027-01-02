@@ -1,5 +1,6 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { bonusFormMessages } from '@/features/bonus-form/messages';
+import { kidPlanMessages } from '@/features/kid-plan/messages';
 import { planExtrasMessages } from '@/features/kid-plan-extras/messages';
 import { kidRewardsMessages } from '@/features/kid-rewards/messages';
 import { moneyFormMessages } from '@/features/money-forms/messages';
@@ -16,7 +17,18 @@ import { rewardMessages } from '@/rewards/messages';
 import { apiAs, expectNormalizedText, expectPageBasics, kidIdOf, signInQuietly } from '../helpers/app';
 import { allowFailedRequest, money, normalize } from '../helpers/checks';
 import { expect, test } from '../helpers/fixtures';
-import { GOAL_PLAN_NAME, planEntries, planNamed, planSummary, shekels, translator } from '../helpers/parent';
+import {
+  continueToReview,
+  entryRows,
+  expectEntryAmount,
+  GOAL_PLAN_NAME,
+  leaveReceipt,
+  planEntries,
+  planNamed,
+  planSummary,
+  shekels,
+  translator,
+} from '../helpers/parent';
 import {
   type ApiAward,
   addDays,
@@ -74,7 +86,6 @@ test('@smoke approves a waiting bonus: it leaves the waiting list, the kid plan 
   const lang = accounts.parent.lang;
   const t = translator(awardsMessages, lang);
   const slots = translator(slotMessages, lang);
-  const kindName = translator(entries, lang);
   const kidId = await kidIdOf(parentApi, accounts.kid.username);
   const goal = await planNamed(parentApi, kidId, GOAL_PLAN_NAME[accounts.kid.lang]);
   // The seeded streak bonus is the one to approve. The WebKit smoke run shares the phone-he kid, whose seeded bonus
@@ -104,9 +115,11 @@ test('@smoke approves a waiting bonus: it leaves the waiting list, the kid plan 
 
   async function approveAndCheck(award: ApiAward): Promise<void> {
     // The overview lists it, with the reason it waits.
-    await page.goto('/parent');
+    // Idle, because WebKit logs a sparkline fetch cut off by the next navigation as a page error.
+    await page.goto('/parent', { waitUntil: 'networkidle' });
     const overview = page.getByRole('region', { name: slots('overview_heading'), exact: true });
-    const overviewRow = rowWith(overview, phone, award.title);
+    // The overview's queue is a list at every width.
+    const overviewRow = overview.getByRole('listitem').filter({ hasText: award.title });
     await expect(overviewRow).toBeVisible();
     await expectNormalizedText(overviewRow, money(award.bonus_agorot, lang));
     await expectNormalizedText(overviewRow, slots('reason_monthly_limit'));
@@ -161,9 +174,12 @@ test('@smoke approves a waiting bonus: it leaves the waiting list, the kid plan 
     );
     await expectPageBasics(page, accounts.kid.lang, phone);
     await page.goto(`/plans/${planId}`);
-    const bonusLine = rowWith(page.locator('main'), phone, kindName('kind_bonus')).first();
+    // The statement is one table at every width, and its money-in column says which way the money went.
+    const bonusLine = entryRows(page, translator(kidPlanMessages, accounts.kid.lang)('entries_title'))
+      .filter({ hasText: translator(entries, accounts.kid.lang)('kind_bonus') })
+      .first();
     await expect(bonusLine).toBeVisible();
-    await expectNormalizedText(bonusLine, money(award.bonus_agorot, accounts.kid.lang, true));
+    await expectEntryAmount(bonusLine, award.bonus_agorot, accounts.kid.lang);
     await expectPageBasics(page, accounts.kid.lang, phone);
   }
 });
@@ -515,6 +531,7 @@ test('records a bonus by hand from the plan screen: the preview shows the new ba
     await page.getByRole('link', { name: slots('action_bonus'), exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/parent/plans/${goal.id}/bonus$`));
     await page.getByRole('textbox', { name: t('amount'), exact: true }).fill(shekels(amount));
+    await continueToReview(page, lang);
     const preview = page.getByRole('region', { name: money_('preview_title'), exact: true });
     await expect
       // biome-ignore lint/performance/useDomNodeTextContent: the visible (rendered) text is what is asserted, hidden nodes must not count
@@ -522,6 +539,7 @@ test('records a bonus by hand from the plan screen: the preview shows the new ba
       .toContain(`${t('new_balance')} ${money(before.balance_agorot + amount, lang)}`);
     await expectPageBasics(page, lang, phone);
     await press(page.getByRole('button', { name: t('confirm'), exact: true }), phone, page);
+    await leaveReceipt(page, t('recorded'), money_('back_to_plan'));
     await expect(page).toHaveURL(new RegExp(`/parent/plans/${goal.id}$`));
 
     const after = await planEntries(parentApi, goal.id);
@@ -532,11 +550,10 @@ test('records a bonus by hand from the plan screen: the preview shows the new ba
     expect(recorded?.amount_agorot).toBe(amount);
     expect((await planSummary(parentApi, goal.id)).balance_agorot).toBe(before.balance_agorot + amount);
 
-    const section = page.getByRole('region', { name: plan('entries_title'), exact: true });
-    const rows = phone ? section.getByRole('listitem') : section.locator('tbody tr');
+    const rows = entryRows(page, plan('entries_title'));
     await expect(rows).toHaveCount(entriesBefore.length + 1);
     await expect(rows.first()).toContainText(kindName('kind_bonus'));
-    await expectNormalizedText(rows.first(), money(amount, lang, true));
+    await expectEntryAmount(rows.first(), amount, lang);
     await expectPageBasics(page, lang, phone);
   } finally {
     // Put the balance back the way a parent would: reverse the entry.

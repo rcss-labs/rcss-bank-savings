@@ -1,10 +1,69 @@
+/* The header runs the full width of the page area; its content and the body share one column. */
+.page {
+  min-inline-size: 0;
+}
+
+.inner {
+  inline-size: 100%;
+  max-inline-size: var(--content-max);
+  margin-inline: auto;
+  padding-inline: var(--page-gutter);
+}
+
+/* The slim header: a title on white with a rule under it. */
+.top {
+  padding-block: var(--space-5);
+  border-block-end: 1px solid var(--color-hairline);
+}
+
+.page[data-tone="brand"] > .top {
+  background: var(--brand);
+  border-block-end: 0;
+  padding-block: var(--space-5) var(--space-8);
+}
+
+.page[data-tone="kid"] > .top {
+  background:
+    var(--mint) radial-gradient(circle at 12px 12px, rgb(11 74 58 / 0.07) 2px, transparent 2.5px) 0 0 / 24px
+    24px;
+  border-block-end: 0;
+}
+
+.page[data-tone="emblem"] > .top {
+  background: var(--plan-pale);
+  border-block-end: 0;
+}
+
+.page[data-tone="kid"] {
+  font-size: var(--text-kid);
+}
+
+.content {
+  padding-block-start: var(--space-8);
+}
+
 .head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
-  margin-block-end: var(--space-4);
+  gap: var(--space-3) var(--space-6);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+
+.title > div {
+  min-inline-size: 0;
+}
+
+.subtitle {
+  color: var(--color-secondary);
+  overflow-wrap: anywhere;
 }
 
 .head h1 {
@@ -18,10 +77,11 @@
   align-items: center;
   gap: var(--space-1);
   min-block-size: var(--target-min);
-  margin-block-end: 0;
   font-size: var(--text-sm);
   color: var(--color-secondary);
   text-decoration: none;
+  /* It names the plan or kid it goes back to. */
+  overflow-wrap: anywhere;
 }
 
 .actions {
@@ -30,8 +90,12 @@
   gap: var(--space-2);
 }
 
+.band {
+  margin-block-start: var(--space-4);
+}
+
 @media (min-width: 720px) {
-  .head {
-    margin-block-end: var(--space-6);
+  .top {
+    padding-block: var(--space-8) var(--space-6);
   }
 }

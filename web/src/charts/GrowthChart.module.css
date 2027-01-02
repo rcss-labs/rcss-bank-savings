@@ -1,4 +1,18 @@
+/* Without a data-emblem here, the plan colours are inherited. :where() lets that attribute win. */
+:where(.chart) {
+  --plan-deep: inherit;
+  --chart-sheet: inherit; /* set by a screen that draws the chart on a coloured sheet */
+}
+
 .chart {
+  --chart-line: var(--plan-deep, var(--color-accent));
+  --chart-paper: var(--chart-sheet, var(--color-surface)); /* also the halo behind the goal label */
+  --chart-grid: var(--color-hairline);
+  --chart-axis: var(--color-border-strong);
+  --chart-label: var(--color-muted);
+  --chart-soft: var(--color-secondary);
+  --chart-goal: var(--color-goal);
+  --chart-ring: var(--focus-ring);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -16,7 +30,7 @@
 }
 
 .plot:focus-visible {
-  outline: var(--focus-ring);
+  outline: var(--chart-ring);
   outline-offset: var(--focus-offset);
 }
 
@@ -30,7 +44,7 @@
 .text {
   font-family: var(--font-sans);
   font-size: 12px;
-  fill: var(--color-muted);
+  fill: var(--chart-label);
 }
 
 .isolate {
@@ -38,24 +52,24 @@
 }
 
 .axis {
-  stroke: var(--color-border-strong);
+  stroke: var(--chart-axis);
   stroke-width: 1;
 }
 
 .gridLine {
-  stroke: var(--color-hairline);
+  stroke: var(--chart-grid);
   stroke-width: 1;
 }
 
 .area {
-  fill: var(--color-accent);
+  fill: var(--chart-line);
   opacity: 0.07;
   stroke: none;
 }
 
 .history {
   fill: none;
-  stroke: var(--color-accent);
+  stroke: var(--chart-line);
   stroke-width: 2.5;
   stroke-linejoin: round;
   stroke-linecap: round;
@@ -63,35 +77,52 @@
 
 .projection {
   fill: none;
-  stroke: var(--color-accent);
+  stroke: var(--chart-line);
   stroke-width: 2;
   opacity: 0.6;
 }
 
+.pace {
+  fill: none;
+  stroke: var(--chart-line);
+  stroke-width: 2.5;
+}
+
+/* "If nothing is added", beside the pace line. */
+.flat {
+  fill: none;
+  stroke: var(--chart-axis);
+  stroke-width: 1.5;
+}
+
 .dot {
-  fill: var(--color-surface);
-  stroke: var(--color-accent);
+  fill: var(--chart-paper);
+  stroke: var(--chart-line);
   stroke-width: 1.5;
 }
 
 .goalLine {
-  stroke: var(--color-goal);
+  stroke: var(--chart-goal);
   stroke-width: 1.5;
 }
 
 .goalLabel {
-  fill: var(--color-goal);
+  fill: var(--chart-goal);
   font-weight: var(--weight-medium);
+  paint-order: stroke;
+  stroke: var(--chart-paper);
+  stroke-width: 6;
+  stroke-linejoin: round;
 }
 
 .selected {
-  fill: var(--color-surface);
-  stroke: var(--color-accent);
+  fill: var(--chart-paper);
+  stroke: var(--chart-line);
   stroke-width: 2.5;
 }
 
 .guide {
-  stroke: var(--color-border-strong);
+  stroke: var(--chart-axis);
   stroke-width: 1;
 }
 
@@ -103,7 +134,7 @@
   padding: 0;
   list-style: none;
   font-size: var(--text-xs);
-  color: var(--color-secondary);
+  color: var(--chart-soft);
 }
 
 .legendItem {
@@ -115,11 +146,15 @@
 .swatch {
   display: inline-block;
   inline-size: 1.5rem;
-  border-block-start: 2px solid var(--color-accent);
+  border-block-start: 2px solid var(--chart-line);
 }
 
 .swatchDashed {
   border-block-start-style: dashed;
+}
+
+.swatchDotted {
+  border-block-start: 2px dotted var(--chart-axis);
 }
 
 .readoutRow {
@@ -135,7 +170,7 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
-  color: var(--color-secondary);
+  color: var(--chart-soft);
 }
 
 .stepper {
@@ -159,12 +194,29 @@
   margin-block-start: 0;
 }
 
+/* The dark top band (values from web/design/bank/DIRECTION.md). */
+.chart[data-tone="band"] {
+  --chart-line: #ffffff;
+  --chart-paper: #0b4a3a;
+  --chart-grid: rgb(255 255 255 / 0.16);
+  --chart-axis: rgb(255 255 255 / 0.6);
+  --chart-label: #cfe2da;
+  --chart-soft: #cfe2da;
+  --chart-goal: #f4cf6a;
+  --chart-ring: 3px solid #ffffff;
+}
+
+/* The table keeps its own white sheet. */
+.chart[data-tone="band"] .tableDisclosure > :not(summary) {
+  color: var(--color-text);
+}
+
 .tableDisclosure summary {
   display: inline-flex;
   align-items: center;
   min-block-size: var(--target-min);
   cursor: pointer;
-  color: var(--color-accent);
+  color: var(--chart-line);
   font-size: var(--text-sm);
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -172,6 +224,6 @@
 }
 
 .tableDisclosure summary:focus-visible {
-  outline: var(--focus-ring);
+  outline: var(--chart-ring);
   outline-offset: var(--focus-offset);
 }

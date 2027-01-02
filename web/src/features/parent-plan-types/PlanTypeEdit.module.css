@@ -1,7 +1,12 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
+  gap: var(--space-6);
   min-inline-size: 0;
-  max-inline-size: 56rem;
+  max-inline-size: 40rem;
+}
+
+.group {
+  padding-block-start: var(--space-6);
+  border-block-start: 1px solid var(--color-hairline);
 }

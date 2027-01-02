@@ -1,3 +1,5 @@
+import { screen } from '@testing-library/react';
+import type { UserEvent } from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { FlashProvider } from '@/app/flash';
 import { RouteParamsContext } from '@/app/params';
@@ -31,4 +33,10 @@ export function renderMoneyForm(
       },
     },
   );
+}
+
+/** From the details step to the review: Continue waits for the dry run of what was typed. */
+export async function toReview(user: UserEvent) {
+  await user.click(await screen.findByRole('button', { name: 'Continue to review' }));
+  await screen.findByRole('button', { name: 'Back to details' }, { timeout: 3000 });
 }

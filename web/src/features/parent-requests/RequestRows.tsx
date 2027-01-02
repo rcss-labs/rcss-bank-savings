@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { paths } from '@/app/paths';
+import { Monogram } from '@/art';
+import rows from '@/features/parent-overview/rows.module.css';
 import type { DepositRequest } from '@/lib/api';
 import { formatMonthName, useFormat } from '@/lib/format';
 import { entries, sourceKey, useLanguage, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
-import { Button, type Column, DataList, LinkButton, Money, UserText } from '@/ui';
+import { Button, LinkButton, Money, UserText } from '@/ui';
 import { DeclineDialog } from './DeclineDialog';
 import { parentRequestsMessages } from './messages';
-import styles from './parent-requests.module.css';
 
 /** The day of the month of a YYYY-MM-DD date, read in UTC so the device time zone cannot move it. */
 const dayOfMonth = (isoDate: string) => new Date(isoDate).getUTCDate();
@@ -31,57 +32,6 @@ export function RequestRows({ requests, showWho, caption, backTo, onChanged }: P
   const { lang } = useLanguage();
   const [declining, setDeclining] = useState<DepositRequest | null>(null);
 
-  const columns: Column<DepositRequest>[] = [
-    ...(showWho
-      ? [
-          {
-            key: 'kid',
-            header: t('col_kid'),
-            primary: true,
-            cell: (request: DepositRequest) => <UserText className={styles.kid}>{request.kid_name}</UserText>,
-          },
-          {
-            key: 'plan',
-            header: t('col_plan'),
-            cell: (request: DepositRequest) => (
-              <LinkButton to={paths.parentPlan(request.plan_id)} variant="quiet" className={styles.link}>
-                <UserText>{request.plan_name}</UserText>
-              </LinkButton>
-            ),
-          },
-        ]
-      : []),
-    {
-      key: 'amount',
-      header: t('col_amount'),
-      primary: !showWho,
-      cell: (request) => <Money agorot={request.amount_agorot} format={format.money} />,
-    },
-    { key: 'source', header: t('col_source'), cell: (request) => tEntries(sourceKey(request.source)) },
-    {
-      key: 'note',
-      header: t('col_note'),
-      cell: (request) => (request.note ? <UserText>{request.note}</UserText> : null),
-    },
-    {
-      key: 'age',
-      header: t('col_age'),
-      cell: (request) => (
-        <>
-          {request.age_days === 0 ? t('age_today') : t('age_days', { count: request.age_days })}
-          {request.approve_by ? (
-            <span className={styles.marker}>
-              {t('approve_by', {
-                day: isolate(String(dayOfMonth(request.approve_by))),
-                month: isolate(formatMonthName(request.approve_by, lang, false)),
-              })}
-            </span>
-          ) : null}
-        </>
-      ),
-    },
-  ];
-
   const approveTarget = (request: DepositRequest) =>
     backTo
       ? `${paths.parentRequestApprove(request.id)}?back=${encodeURIComponent(backTo)}`
@@ -89,37 +39,63 @@ export function RequestRows({ requests, showWho, caption, backTo, onChanged }: P
 
   return (
     <>
-      <DataList
-        caption={caption}
-        columns={columns}
-        rows={requests}
-        rowKey={(request) => request.id}
-        actionsHeader={t('actions_header')}
-        rowAction={(request) => {
+      <ul className={rows.rows} aria-label={caption}>
+        {requests.map((request) => {
           const label = {
             kid: isolate(request.kid_name),
             amount: isolate(format.money(request.amount_agorot)),
           };
           return (
-            <>
-              <LinkButton
-                to={approveTarget(request)}
-                variant="primary"
-                aria-label={t('approve_label', label)}
-              >
-                {t('approve')}
-              </LinkButton>
-              <Button
-                variant="secondary"
-                aria-label={t('decline_label', label)}
-                onClick={() => setDeclining(request)}
-              >
-                {t('decline')}
-              </Button>
-            </>
+            <li key={request.id} className={rows.row}>
+              <Monogram name={request.kid_name} size={36} />
+              <div className={rows.main}>
+                {showWho ? (
+                  <p className={rows.title}>
+                    <UserText>{request.kid_name}</UserText>
+                    <LinkButton to={paths.parentPlan(request.plan_id)} variant="quiet" className={rows.link}>
+                      <UserText>{request.plan_name}</UserText>
+                    </LinkButton>
+                  </p>
+                ) : null}
+                <p className={rows.sub}>
+                  {tEntries(sourceKey(request.source))},{' '}
+                  {request.age_days === 0 ? t('age_today') : t('age_days', { count: request.age_days })}
+                </p>
+                {request.note ? (
+                  <p className={rows.sub}>
+                    <UserText>{request.note}</UserText>
+                  </p>
+                ) : null}
+                {request.approve_by ? (
+                  <p className={rows.sub}>
+                    {t('approve_by', {
+                      day: isolate(String(dayOfMonth(request.approve_by))),
+                      month: isolate(formatMonthName(request.approve_by, lang, false)),
+                    })}
+                  </p>
+                ) : null}
+              </div>
+              <Money agorot={request.amount_agorot} format={format.money} className={rows.amount} />
+              <div className={rows.actions}>
+                <LinkButton
+                  to={approveTarget(request)}
+                  variant="primary"
+                  aria-label={t('approve_label', label)}
+                >
+                  {t('approve')}
+                </LinkButton>
+                <Button
+                  variant="secondary"
+                  aria-label={t('decline_label', label)}
+                  onClick={() => setDeclining(request)}
+                >
+                  {t('decline')}
+                </Button>
+              </div>
+            </li>
           );
-        }}
-      />
+        })}
+      </ul>
       <DeclineDialog request={declining} onClose={() => setDeclining(null)} onChanged={onChanged} />
     </>
   );

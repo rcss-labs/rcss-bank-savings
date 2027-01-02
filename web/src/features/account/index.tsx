@@ -4,7 +4,7 @@ import { useMe, useSession } from '@/app/session';
 import { type ApiError, setOwnLanguage } from '@/lib/api';
 import { useAction } from '@/lib/async';
 import { common, errorMessage, errors, type Lang, useLanguage, useT } from '@/lib/i18n';
-import { Button, Card, DefinitionList, LinkButton, Notice, Page, UserText } from '@/ui';
+import { Button, DefinitionList, LinkButton, Notice, Page, UserText } from '@/ui';
 import styles from './account.module.css';
 import { accountMessages } from './messages';
 
@@ -38,8 +38,8 @@ export default function Account() {
           {errorMessage(tErrors, failure)}
         </Notice>
       ) : null}
-      <div className={styles.grid}>
-        <Card className={styles.card}>
+      <div className={styles.column}>
+        <section className={styles.section}>
           <h2>{t('details')}</h2>
           <DefinitionList
             items={[
@@ -48,13 +48,13 @@ export default function Account() {
               { term: t('role'), description: me.role === 'parent' ? t('role_parent') : t('role_kid') },
             ]}
           />
-        </Card>
-        <Card className={styles.card}>
+        </section>
+        <section className={styles.section}>
           <h2>{tCommon('language')}</h2>
           <p className={styles.hint}>{t('language_hint')}</p>
           <LanguageSwitch value={lang} onChange={(next) => void saveLanguage.run(next)} />
-        </Card>
-        <Card className={styles.card}>
+        </section>
+        <section className={styles.section}>
           <h2>{t('password')}</h2>
           <p className={styles.hint}>{t('password_hint')}</p>
           <div>
@@ -62,8 +62,8 @@ export default function Account() {
               {t('change_password')}
             </LinkButton>
           </div>
-        </Card>
-        <Card className={styles.card}>
+        </section>
+        <section className={styles.section}>
           <h2>{t('sign_out_title')}</h2>
           <p className={styles.hint}>{t('sign_out_hint')}</p>
           <div>
@@ -71,7 +71,7 @@ export default function Account() {
               {tCommon('sign_out')}
             </Button>
           </div>
-        </Card>
+        </section>
       </div>
     </Page>
   );

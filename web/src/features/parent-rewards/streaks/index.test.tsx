@@ -119,6 +119,18 @@ describe('parent rewards streak rules tab', () => {
     expect(within(sprintRow).getByText('Off')).toBeInTheDocument();
   });
 
+  it('the month marks are decoration and appear only up to 6 months', async () => {
+    const six = rule({ id: 4, name: 'Half year', months: 6 });
+    const seven = rule({ id: 5, name: 'Long haul', months: 7 });
+    setup({ 'GET /api/v1/rewards/streak-rules': { body: [steady, six, seven] } });
+    const marksIn = async (name: RegExp) => (await rowOf(name)).querySelectorAll('[aria-hidden="true"] li');
+    expect(await marksIn(/Steady saver/)).toHaveLength(3);
+    expect(await marksIn(/Half year/)).toHaveLength(6);
+    expect(await marksIn(/Long haul/)).toHaveLength(0);
+    // Decoration only: no list in the row, the sentence carries the months.
+    expect(within(await rowOf(/Steady saver/)).queryByRole('list')).not.toBeInTheDocument();
+  });
+
   it("flags a rule that is no longer above a kid's minimum", async () => {
     setup();
     const beginnerRow = await rowOf(/Beginner/);

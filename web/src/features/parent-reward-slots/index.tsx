@@ -1,10 +1,12 @@
 import { AppLink } from '@/app/AppLink';
 import { paths } from '@/app/paths';
 import type { SlotProps } from '@/app/slots';
+import { Monogram } from '@/art';
+import queue from '@/features/parent-overview/rows.module.css';
 import type { AwardWaiting, Liability, OverviewKid } from '@/lib/api';
 import { useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { Button, Card, type Column, DataList, LinkButton, Money, UserText } from '@/ui';
+import { Button, type Column, DataList, LinkButton, Money, UserText } from '@/ui';
 import { slotMessages } from './messages';
 import styles from './parent-reward-slots.module.css';
 
@@ -70,42 +72,29 @@ export function OverviewAwards({ overview }: SlotProps['parent-overview-extras']
         ? t('reason_no_plan')
         : t('reason_other');
 
-  const columns: Column<WaitingRow>[] = [
-    {
-      key: 'kid',
-      header: t('col_kid'),
-      primary: true,
-      cell: (row) => (
-        <span className={styles.nameCell}>
-          <UserText>{row.kid_name}</UserText>
-        </span>
-      ),
-    },
-    { key: 'what_for', header: t('col_what_for'), cell: (row) => <UserText>{row.title}</UserText> },
-    {
-      key: 'bonus',
-      header: t('col_bonus'),
-      align: 'end',
-      cell: (row) => <Money agorot={row.bonus_agorot} format={format.money} />,
-    },
-    { key: 'why', header: t('col_why'), cell: (row) => reasonText(row.reason) },
-  ];
-
   return (
-    <section className={styles.section} aria-labelledby="overview-awards-heading">
+    <section className={styles.awards} aria-labelledby="overview-awards-heading">
       <div className={styles.headingRow}>
-        <h2 id="overview-awards-heading">{t('overview_heading')}</h2>
+        <h3 id="overview-awards-heading">{t('overview_heading')}</h3>
         <AppLink to={paths.parentRewards('awards')} className={styles.link}>
           {t('overview_link')}
         </AppLink>
       </div>
-      <DataList
-        caption={t('overview_caption')}
-        columns={columns}
-        rows={rows}
-        rowKey={(row) => row.award_id}
-        headingLevel={3}
-      />
+      <ul className={queue.rows} aria-label={t('overview_caption')}>
+        {rows.map((row) => (
+          <li key={row.award_id} className={queue.row}>
+            <Monogram name={row.kid_name} size={36} />
+            <div className={queue.main}>
+              <p className={queue.title}>
+                <UserText>{row.kid_name}</UserText>
+                <UserText>{row.title}</UserText>
+              </p>
+              <p className={queue.sub}>{reasonText(row.reason)}</p>
+            </div>
+            <Money agorot={row.bonus_agorot} format={format.money} className={queue.amount} />
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -180,7 +169,7 @@ export function LiabilityBonuses({ liability }: SlotProps['parent-liability-extr
   return (
     <section className={styles.section} aria-labelledby="liability-bonuses-heading">
       <h2 id="liability-bonuses-heading">{t('liability_heading')}</h2>
-      <Card>
+      <div>
         <dl className={styles.figures}>
           {stats.map((stat) => (
             <div key={stat.key} className={styles.stat}>
@@ -190,7 +179,7 @@ export function LiabilityBonuses({ liability }: SlotProps['parent-liability-extr
           ))}
         </dl>
         <p className={styles.muted}>{t('limits_sentence')}</p>
-      </Card>
+      </div>
       <DataList
         caption={t('kids_caption')}
         columns={columns}

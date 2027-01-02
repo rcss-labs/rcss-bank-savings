@@ -1,25 +1,73 @@
+.subtitle {
+  margin-block-end: var(--space-6);
+  color: var(--color-secondary);
+}
+
 .totals {
   display: grid;
-  gap: var(--bento-gap);
-  grid-template-columns: minmax(0, 1fr);
-  margin-block: var(--space-4);
+  gap: var(--space-6);
+  max-inline-size: 51rem;
+}
+
+.totalHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-6);
+}
+
+.totalHead h2 {
+  font-family: var(--text);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+}
+
+.figure {
+  font-family: var(--disp);
+  font-size: 1.875rem;
+  font-weight: var(--weight-medium);
+  line-height: 1.1;
+}
+
+.bar {
+  block-size: 0.875rem;
+  margin-block: var(--space-2) var(--space-2);
+  overflow: hidden;
+  background: var(--color-hairline);
+  border-radius: var(--radius-sm);
+}
+
+.bar > div {
+  block-size: 100%;
+  background: var(--color-accent);
+  border-radius: var(--radius-sm);
+}
+
+.after {
+  color: var(--color-secondary);
+  font-size: var(--text-sm);
 }
 
 .explain {
   max-inline-size: 40rem;
-  margin-block: var(--space-4);
+  margin-block: 0 var(--space-4);
   font-size: var(--text-sm);
   color: var(--color-secondary);
 }
 
-.totals ~ .explain {
-  padding: var(--space-4);
-  background: var(--color-raised);
-  border-radius: var(--radius-lg);
-}
-
 .notice {
   margin-block-end: var(--space-4);
+}
+
+.byPlan {
+  margin-block: var(--space-8) var(--space-3);
+}
+
+/* Names the larger figure of a pair, so it is not read as what will be paid out. */
+.beforeTax {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
 }
 
 /* The after-tax figure sits under the before-tax one, in the same cell. */
@@ -46,6 +94,13 @@
   min-inline-size: 7.5rem;
 }
 
+/* In the phone card the kid's name sits at the end of its pair, like the figures under it. */
+@media (max-width: 719px) {
+  .kidLink {
+    justify-content: flex-end;
+  }
+}
+
 /* A plan with no note leaves its "Note" pair empty; on phones the label goes with it. */
 .plans dt:has(+ dd:empty),
 .plans dd:empty {
@@ -60,16 +115,4 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
-}
-
-@media (min-width: 720px) {
-  .totals {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
-  .totals {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 3fr);
-  }
 }

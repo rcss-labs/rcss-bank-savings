@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import type { IconId } from '@/lib/api/types';
 
+export { Badge, type BadgeProps } from './Badge';
+
 /**
  * The 16 achievement icons: single-colour line drawings on a 24 px grid, drawn by the shared
  * `svg.icon` rule (stroke 1.75, round caps and joins, no fill, currentColor). None mirrors in RTL.

@@ -31,6 +31,7 @@ import styles from './Challenges.module.css';
 import { daysBetween, todayIso } from './kinds';
 import { MarkDoneDialog } from './MarkDoneDialog';
 import { challengesMessages } from './messages';
+import { passedShare } from './timeline';
 
 type Opened = { kind: 'edit' | 'delete' | 'mark'; challenge: Challenge | null };
 
@@ -172,6 +173,7 @@ export default function ChallengesTab() {
               end: format.date(challenge.ends_on, 'short'),
             })}
           </span>
+          <Timeline challenge={challenge} today={today} />
           <Tag tone={challenge.active && challenge.ends_on >= today ? 'positive' : 'neutral'}>
             {status(challenge)}
           </Tag>
@@ -261,6 +263,7 @@ export default function ChallengesTab() {
           rowAction={rowActions}
           actionsHeader={t('col_actions')}
           headingLevel={3}
+          tableFrom={1200}
           empty={
             <div className={styles.stack}>
               <p>
@@ -316,5 +319,19 @@ export default function ChallengesTab() {
         </Dialog>
       ) : null}
     </div>
+  );
+}
+
+/** How far a challenge has run. Decoration only: the dates and the status say it in words. */
+function Timeline({ challenge, today }: { challenge: Challenge; today: string }) {
+  const started = challenge.starts_on <= today;
+  const running = challenge.active && challenge.ends_on >= today;
+  const share = running ? passedShare(challenge, today) : 1;
+  const percent = `${share * 100}%`;
+  return (
+    <span className={styles.track} aria-hidden="true">
+      <span className={running ? styles.fill : styles.settled} style={{ inlineSize: percent }} />
+      {running && started ? <span className={styles.mark} style={{ insetInlineStart: percent }} /> : null}
+    </span>
   );
 }

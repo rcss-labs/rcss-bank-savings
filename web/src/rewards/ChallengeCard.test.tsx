@@ -86,6 +86,23 @@ describe('ChallengeCard', () => {
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
+  it('the challenge ring has an accessible value and shows the percent rounded down', () => {
+    renderWithLang(<ChallengeCard challenge={{ ...open, current_agorot: 6699 }} />, 'en');
+    const ring = screen.getByRole('progressbar', { name: 'Challenge progress' });
+    expect(ring.getAttribute('aria-valuemin')).toBe('0');
+    expect(ring.getAttribute('aria-valuenow')).toBe('6699');
+    expect(ring.getAttribute('aria-valuemax')).toBe('10000');
+    expect(ring.getAttribute('aria-valuetext')).toBe('66%');
+    expect(ring.textContent).toBe('66%');
+  });
+
+  it('a challenge without a target shows no ring', () => {
+    const { container } = renderWithLang(<ChallengeCard challenge={{ ...open, target_agorot: 0 }} />, 'en');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(container.querySelector('circle')).toBeNull();
+    expect(screen.getByRole('article').textContent).not.toContain('%');
+  });
+
   it('says a parent marks a parent-decided challenge', () => {
     renderWithLang(<ChallengeCard challenge={{ ...open, kind: 'parent_decides', target_agorot: 0 }} />, 'en');
     expect(screen.getByText(/A parent marks it when it is done/)).toBeTruthy();

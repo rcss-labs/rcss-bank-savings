@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { listRecaps, type Recap } from '@/lib/api';
+import { listRecaps } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { formatMonthName } from '@/lib/format';
-import { common, errorMessage, errors, type Lang, useLanguage, useT } from '@/lib/i18n';
-import { RecapView } from '@/rewards';
-import { Button, Dialog, ErrorState, LoadingState } from '@/ui';
+import { common, errorMessage, errors, useLanguage, useT } from '@/lib/i18n';
+import { Button, ErrorState, LoadingState } from '@/ui';
+import { RecapDialog } from '../kid-home-strip/RecapDialog';
 import styles from './kid-rewards.module.css';
 import { kidRewardsMessages } from './messages';
 import { SectionEmpty } from './SectionEmpty';
@@ -21,10 +21,10 @@ export function Recaps({ kidId }: { kidId: number }) {
     () => [...(recaps.data ?? [])].sort((a, b) => b.month.localeCompare(a.month)),
     [recaps.data],
   );
-  const opened = newestFirst.find((recap) => recap.month === openMonth) ?? null;
+  const opened = newestFirst.find((recap) => recap.month === openMonth);
 
   return (
-    <section className={[styles.section, styles.recaps].join(' ')} aria-labelledby="kid-rewards-recaps">
+    <section className={styles.section} aria-labelledby="kid-rewards-recaps">
       <h2 id="kid-rewards-recaps">{t('section_recaps')}</h2>
       {recaps.status === 'loading' && !recaps.data ? <LoadingState label={tCommon('loading')} /> : null}
       {recaps.status === 'error' && recaps.error ? (
@@ -38,7 +38,7 @@ export function Recaps({ kidId }: { kidId: number }) {
         <SectionEmpty title={t('no_recaps_title')} hint={t('no_recaps_hint')} />
       ) : null}
       {newestFirst.length > 0 ? (
-        <ul className={styles.card}>
+        <ul className={styles.recapList}>
           {newestFirst.map((recap) => {
             const name = formatMonthName(recap.month, lang, true);
             return (
@@ -56,24 +56,7 @@ export function Recaps({ kidId }: { kidId: number }) {
           })}
         </ul>
       ) : null}
-      <RecapDialog recap={opened} lang={lang} onClose={() => setOpenMonth(null)} />
+      <RecapDialog recap={opened} open={opened !== undefined} onDismiss={() => setOpenMonth(null)} />
     </section>
-  );
-}
-
-/** Kept mounted so the dialog can return focus to its opener when it closes. */
-function RecapDialog({ recap, lang, onClose }: { recap: Recap | null; lang: Lang; onClose: () => void }) {
-  const t = useT(kidRewardsMessages);
-  const title = recap ? t('recap_dialog_title', { month: formatMonthName(recap.month, lang, true) }) : '';
-  return (
-    <Dialog
-      open={recap !== null}
-      onClose={onClose}
-      title={title}
-      closeLabel={t('recap_close')}
-      footer={<Button onClick={onClose}>{t('recap_got_it')}</Button>}
-    >
-      {recap ? <RecapView recap={recap} /> : null}
-    </Dialog>
   );
 }

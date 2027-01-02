@@ -3,6 +3,7 @@ import { defineMessages } from '@/lib/i18n';
 /** The monthly recap body, shared by the Home strip's dialog and the Rewards list. */
 export const recapMessages = defineMessages({
   he: {
+    recap_saved: 'נחסך החודש',
     recap_intro: 'החודש נסגר. הנה מה שקרה בחיסכון שלך.',
     recap_put_in: 'מה הפקדת',
     recap_pocket: 'מדמי כיס',
@@ -20,7 +21,6 @@ export const recapMessages = defineMessages({
     recap_achievement_new: 'הישג חדש',
     recap_bonus: 'בונוס',
     recap_goals: 'המרחק ליעדים',
-    recap_goal_progress: 'התקדמות ליעד',
     recap_goal_left: 'נשאר',
     recap_goal_reached: 'היעד הושג',
     recap_requests_line: {
@@ -36,6 +36,7 @@ export const recapMessages = defineMessages({
     recap_requests_deposited: { one: 'הופקדה אחת', other: '{count} הופקדו' },
   },
   en: {
+    recap_saved: 'Saved this month',
     recap_intro: 'The month has closed. Here is what happened in your savings.',
     recap_put_in: 'What you put in',
     recap_pocket: 'From pocket money',
@@ -53,7 +54,6 @@ export const recapMessages = defineMessages({
     recap_achievement_new: 'New achievement',
     recap_bonus: 'Bonus',
     recap_goals: 'Distance to your goals',
-    recap_goal_progress: 'Goal progress',
     recap_goal_left: 'Left',
     recap_goal_reached: 'Goal reached',
     recap_requests_line: {

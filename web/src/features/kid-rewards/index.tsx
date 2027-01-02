@@ -27,18 +27,35 @@ export default function KidRewardsScreen() {
   const me = useMe();
   const rewards = useLoad((signal) => getKidRewards(me.id, signal), [me.id]);
 
+  const achievements = rewards.data?.features.achievements ? rewards.data.achievements : [];
+
   return (
-    <Page title={t('title')}>
-      {rewards.status === 'loading' && !rewards.data ? <LoadingState label={tCommon('loading')} /> : null}
-      {rewards.status === 'error' && rewards.error ? (
-        <ErrorState
-          title={errorMessage(tErrors, rewards.error)}
-          onRetry={rewards.reload}
-          retryLabel={tCommon('retry')}
-        />
-      ) : null}
-      {rewards.data ? <RewardSections kidId={me.id} rewards={rewards.data} /> : null}
-      <Slot name="kid-rewards-requests" props={{}} />
+    <Page
+      title={t('title')}
+      tone="kid"
+      band={
+        achievements.length > 0 ? (
+          <p className={styles.count}>
+            {t('earned_count', {
+              earned: achievements.filter((a) => a.earned).length,
+              total: achievements.length,
+            })}
+          </p>
+        ) : undefined
+      }
+    >
+      <div className={styles.layout}>
+        {rewards.status === 'loading' && !rewards.data ? <LoadingState label={tCommon('loading')} /> : null}
+        {rewards.status === 'error' && rewards.error ? (
+          <ErrorState
+            title={errorMessage(tErrors, rewards.error)}
+            onRetry={rewards.reload}
+            retryLabel={tCommon('retry')}
+          />
+        ) : null}
+        {rewards.data ? <RewardSections kidId={me.id} rewards={rewards.data} /> : null}
+        <Slot name="kid-rewards-requests" props={{}} />
+      </div>
     </Page>
   );
 }
@@ -58,24 +75,22 @@ function RewardSections({ kidId, rewards }: { kidId: number; rewards: KidRewards
   return (
     <>
       {anyFeatureOn ? null : <EmptyState title={t('all_off_title')}>{t('all_off_hint')}</EmptyState>}
-      <div className={styles.layout}>
-        {features.streaks ? <StreaksSection streaks={rewards.streaks} /> : null}
-        {features.challenges ? <ChallengesSection challenges={rewards.challenges} /> : null}
-        {features.achievements ? (
-          <AchievementsSection achievements={rewards.achievements} awards={rewards.awards} />
-        ) : null}
-        {earnedOn ? <EarnedSection awards={rewards.awards} /> : null}
-        {features.recap ? <Recaps kidId={kidId} /> : null}
-      </div>
+      {features.streaks ? <StreaksSection streaks={rewards.streaks} /> : null}
+      {features.challenges ? <ChallengesSection challenges={rewards.challenges} /> : null}
+      {features.achievements ? (
+        <AchievementsSection achievements={rewards.achievements} awards={rewards.awards} />
+      ) : null}
+      {earnedOn ? <EarnedSection awards={rewards.awards} /> : null}
+      {features.recap ? <Recaps kidId={kidId} /> : null}
     </>
   );
 }
 
-type SectionProps = { className?: string | undefined; title: string; headingId: string; children: ReactNode };
+type SectionProps = { title: string; headingId: string; children: ReactNode };
 
-function Section({ className, title, headingId, children }: SectionProps) {
+function Section({ title, headingId, children }: SectionProps) {
   return (
-    <section className={[styles.section, className].filter(Boolean).join(' ')} aria-labelledby={headingId}>
+    <section className={styles.section} aria-labelledby={headingId}>
       <h2 id={headingId}>{title}</h2>
       {children}
     </section>
@@ -85,7 +100,7 @@ function Section({ className, title, headingId, children }: SectionProps) {
 function StreaksSection({ streaks }: { streaks: KidRewards['streaks'] }) {
   const t = useT(kidRewardsMessages);
   return (
-    <Section className={styles.streaks} title={t('section_streaks')} headingId="kid-rewards-streaks">
+    <Section title={t('section_streaks')} headingId="kid-rewards-streaks">
       {streaks.length === 0 ? (
         <SectionEmpty title={t('no_streaks_title')} hint={t('no_streaks_hint')} />
       ) : (
@@ -106,7 +121,7 @@ function ChallengesSection({ challenges }: { challenges: KidRewards['challenges'
   const t = useT(kidRewardsMessages);
   const hasAny = challenges.open.length > 0 || challenges.finished.length > 0;
   return (
-    <Section className={styles.challenges} title={t('section_challenges')} headingId="kid-rewards-challenges">
+    <Section title={t('section_challenges')} headingId="kid-rewards-challenges">
       {hasAny ? null : <SectionEmpty title={t('no_challenges_title')} hint={t('no_challenges_hint')} />}
       {challenges.open.length > 0 ? (
         <div className={styles.stack}>
@@ -138,26 +153,20 @@ function AchievementsSection({
   // Earned first; the server's order is kept within each group.
   const ordered = [...achievements].sort((a, b) => Number(b.earned) - Number(a.earned));
   return (
-    <Section
-      className={styles.achievements}
-      title={t('section_achievements')}
-      headingId="kid-rewards-achievements"
-    >
+    <Section title={t('section_achievements')} headingId="kid-rewards-achievements">
       {ordered.length === 0 ? (
         <SectionEmpty title={t('no_achievements_title')} hint={t('no_achievements_hint')} />
       ) : (
-        <div className={styles.card}>
-          <ul className={styles.badgeList}>
-            {ordered.map((achievement) => (
-              <li key={achievement.id}>
-                <AchievementBadge
-                  achievement={achievement}
-                  bonusStatus={awardFor(achievement, awards)?.bonus_status ?? 'none'}
-                />
-              </li>
-            ))}
-          </ul>
-        </div>
+        <ul className={styles.shelf}>
+          {ordered.map((achievement) => (
+            <li key={achievement.id}>
+              <AchievementBadge
+                achievement={achievement}
+                bonusStatus={awardFor(achievement, awards)?.bonus_status ?? 'none'}
+              />
+            </li>
+          ))}
+        </ul>
       )}
     </Section>
   );
@@ -215,7 +224,7 @@ function EarnedSection({ awards }: { awards: KidAward[] }) {
   ];
 
   return (
-    <Section className={styles.earned} title={caption} headingId="kid-rewards-earned">
+    <Section title={caption} headingId="kid-rewards-earned">
       <DataList
         className={styles.earnedTable}
         columns={columns}

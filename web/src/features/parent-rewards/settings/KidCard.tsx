@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from 'react';
+import { Monogram } from '@/art';
 import {
   type BankRewardSettings,
   type KidRewardSettings,
@@ -32,8 +33,9 @@ export function KidCard(props: KidCardProps) {
 function InactiveKidCard({ kid }: { kid: User }) {
   const t = useT(settingsMessages);
   return (
-    <section className={styles.card} aria-labelledby={`settings-kid-${kid.id}-heading`}>
+    <section className={styles.section} aria-labelledby={`settings-kid-${kid.id}-heading`}>
       <div className={styles.headingRow}>
+        <Monogram name={kid.display_name} size={36} />
         <h3 id={`settings-kid-${kid.id}-heading`} className={styles.heading}>
           <UserText>{kid.display_name}</UserText>
         </h3>
@@ -84,11 +86,14 @@ function ActiveKidCard({ kid, settings, bank, onSaved }: KidCardProps) {
 
   const headingId = `settings-kid-${kid.id}-heading`;
   return (
-    <section className={styles.card} aria-labelledby={headingId}>
+    <section className={styles.section} aria-labelledby={headingId}>
       <form className={styles.form} onSubmit={submit} noValidate>
-        <h3 id={headingId} className={styles.heading}>
-          <UserText>{kid.display_name}</UserText>
-        </h3>
+        <div className={styles.headingRow}>
+          <Monogram name={kid.display_name} size={36} />
+          <h3 id={headingId} className={styles.heading}>
+            <UserText>{kid.display_name}</UserText>
+          </h3>
+        </div>
         <FeatureSwitches
           idPrefix={`kid-${kid.id}`}
           features={draft.features}

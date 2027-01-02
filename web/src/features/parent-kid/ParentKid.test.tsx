@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { chartMessages } from '@/charts/messages';
 import type { Home, Lang, Plan, Policy, User } from '@/lib/api';
 import { formatDate, formatMoney, formatPercentBP } from '@/lib/format';
 import { DIR, errors, translate } from '@/lib/i18n';
@@ -159,7 +160,9 @@ describe.each([
     ]) {
       expect(text, expected).toContain(squash(expected));
     }
-    expect(screen.getByRole('progressbar', { name: t(lang, 'plan_goal_progress') })).toBeInTheDocument();
+    expect(
+      screen.getByRole('progressbar', { name: translate(chartMessages, lang, 'goal_progress') }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText(t(lang, 'field_pocket_money'))).toHaveValue('100.00');
     expect(screen.getByLabelText(t(lang, 'field_min_saving'))).toHaveValue('20.00');
   });
@@ -287,9 +290,13 @@ describe('parent kid screen', () => {
     expect(dialog).toHaveTextContent('keep earning');
     expect(patches(api)).toHaveLength(0);
 
-    await user.click(within(dialog).getByRole('button', { name: 'Deactivate account' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Deactivate' }));
     await waitFor(() => expect(patches(api)).toHaveLength(1));
     expect(patches(api)[0]?.body).toEqual({ active: false });
+    // The page shows the account the server returned.
+    expect(await screen.findByRole('button', { name: 'Reactivate account' })).toBeInTheDocument();
+    expect(screen.getByText('Account deactivated')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it("resetting the password shows the kid's rules and reports the failed ones", async () => {
@@ -322,7 +329,7 @@ describe('parent kid screen', () => {
     api.set('POST /api/v1/users/2/password', { status: 204 });
     await user.click(screen.getByRole('button', { name: 'Reset password' }));
     const dialog = screen.getByRole('dialog', { name: `Reset the password of ${isolate('Noa')}` });
-    expect(dialog).toHaveTextContent('will have to choose their own password at the next sign-in');
+    expect(dialog).toHaveTextContent('At the next sign-in they choose their own password.');
 
     await user.type(within(dialog).getByLabelText('New temporary password'), 'kite-moon');
     await user.click(within(dialog).getByRole('button', { name: 'Reset the password' }));
@@ -331,6 +338,21 @@ describe('parent kid screen', () => {
     expect(await screen.findByText(t('en', 'reset_done', { name: isolate('Noa') }))).toBeInTheDocument();
     const post = api.calls.find((c) => c.method === 'POST');
     expect(post?.body).toEqual({ password: 'kite-moon' });
+  });
+
+  it('a typed temporary password is gone when the dialog opens again', async () => {
+    const { api, user } = renderKid();
+    await loaded();
+    const title = { name: `Reset the password of ${isolate('Noa')}` };
+    await user.click(screen.getByRole('button', { name: 'Reset password' }));
+    const dialog = screen.getByRole('dialog', title);
+    await user.type(within(dialog).getByLabelText('New temporary password'), 'kite-moon');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('button', { name: 'Reset password' }));
+    const reopened = screen.getByRole('dialog', title);
+    expect(within(reopened).getByLabelText('New temporary password')).toHaveValue('');
+    expect(api.calls.some((call) => call.method === 'POST')).toBe(false);
   });
 
   it('an id that is a parent shows not found', async () => {

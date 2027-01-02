@@ -1,0 +1,75 @@
+/* The surface-free lists of the overview and its slots: icon, text, amount, actions, with fine rules. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.row > :first-child {
+  justify-self: center;
+}
+
+.main {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  font-weight: var(--weight-medium);
+}
+
+.sub {
+  display: block;
+  color: var(--color-secondary);
+  font-size: var(--text-sm);
+}
+
+.amount {
+  text-align: end;
+  font-weight: var(--weight-strong);
+}
+
+.actions {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* A name that is a link: flush with its line, with the full target height. */
+.row a.link {
+  justify-content: flex-start;
+  min-block-size: var(--target-min);
+  min-inline-size: var(--target-min);
+  margin-block: -0.625rem;
+  /* Takes the margin back for the text: two wrapped names must not print over each other. */
+  padding: 0.625rem 0;
+  text-decoration: underline;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 700px) {
+  .row {
+    /* One fixed actions column, so that the amounts line up in every list. */
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto 12.5rem;
+  }
+
+  .actions {
+    grid-column: 4;
+    justify-content: flex-end;
+  }
+}

@@ -18,8 +18,7 @@ export default function ParentSecurity() {
   ];
 
   return (
-    <Page title={t('title')}>
-      <p className={styles.subtitle}>{t('subtitle')}</p>
+    <Page title={t('title')} band={<p className={styles.subtitle}>{t('subtitle')}</p>}>
       <Notice tone="warning" title={t('tighten_title')} className={styles.notice}>
         {t('tighten_body')}
       </Notice>

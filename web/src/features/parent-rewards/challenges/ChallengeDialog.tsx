@@ -265,137 +265,149 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
       }
     >
       <form id={formId} className={styles.form} onSubmit={submit} noValidate>
-        <Field label={t('field_name')} error={nameError}>
-          <TextInput
-            value={name}
-            maxLength={MAX_NAME_LENGTH}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <Field label={t('field_description')}>
-          <TextArea
-            value={description}
-            maxLength={MAX_DESCRIPTION_LENGTH}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </Field>
-        <RadioGroup
-          legend={t('who_legend')}
-          value={everyone ? 'all' : 'chosen'}
-          onChange={(value) => changeWho(value === 'all', value === 'all' ? [] : chosen)}
-          options={[
-            { value: 'all', label: t('who_all_option') },
-            { value: 'chosen', label: t('who_chosen_option'), description: t('who_plan_hint') },
-          ]}
-        />
-        {everyone ? null : (
-          <fieldset className={styles.kidList}>
-            <legend>{t('kids_legend')}</legend>
-            {shownKids.map((kid) => (
-              <Checkbox
-                key={kid.id}
-                label={kid.active ? kid.display_name : t('kid_inactive', { name: kid.display_name })}
-                checked={chosen.includes(kid.id)}
-                onChange={(event) => toggleKid(kid.id, event.target.checked)}
-              />
-            ))}
-            {kidsError ? <Notice tone="error">{kidsError}</Notice> : null}
-          </fieldset>
-        )}
-        <div className={styles.dateRow}>
-          <Field label={t('field_starts')} error={startsError}>
-            <DateInput
-              value={startsOn}
-              onChange={(value) => {
-                setStartsOn(value);
-                save.reset();
-              }}
+        <div className={styles.group}>
+          <Field label={t('field_name')} error={nameError}>
+            <TextInput
+              value={name}
+              maxLength={MAX_NAME_LENGTH}
+              onChange={(event) => setName(event.target.value)}
             />
           </Field>
-          <Field label={t('field_ends')} hint={t('ends_hint')} error={endsError}>
-            <DateInput
-              value={endsOn}
-              {...(startsOn ? { min: startsOn } : {})}
-              onChange={(value) => {
-                setEndsOn(value);
-                save.reset();
-              }}
+          <Field label={t('field_description')}>
+            <TextArea
+              value={description}
+              maxLength={MAX_DESCRIPTION_LENGTH}
+              onChange={(event) => setDescription(event.target.value)}
             />
           </Field>
         </div>
-        {fields.day && periodOrdered && months.length > 0 ? (
-          <Notice tone="info">
-            {t('months_count', {
-              months: months.map((month) => formatMonthName(month, lang, true)).join(', '),
-            })}
-          </Notice>
-        ) : null}
-        <RadioGroup
-          legend={t('kind_legend')}
-          value={kind}
-          onChange={(value) => changeKind(value as ChallengeKind)}
-          options={KINDS.map((option) => ({
-            value: option,
-            label: t(kindText[option][0]),
-            description: t(kindText[option][1]),
-          }))}
-        />
-        {fields.amount ? (
-          <Field label={t('field_amount')} error={amountError}>
-            <MoneyInput value={amount} parse={parseMoney} toText={amountText} onChange={setAmount} />
+        <div className={styles.group}>
+          <RadioGroup
+            legend={t('who_legend')}
+            value={everyone ? 'all' : 'chosen'}
+            onChange={(value) => changeWho(value === 'all', value === 'all' ? [] : chosen)}
+            options={[
+              { value: 'all', label: t('who_all_option') },
+              { value: 'chosen', label: t('who_chosen_option'), description: t('who_plan_hint') },
+            ]}
+          />
+          {everyone ? null : (
+            <fieldset className={styles.kidList}>
+              <legend>{t('kids_legend')}</legend>
+              {shownKids.map((kid) => (
+                <Checkbox
+                  key={kid.id}
+                  label={kid.active ? kid.display_name : t('kid_inactive', { name: kid.display_name })}
+                  checked={chosen.includes(kid.id)}
+                  onChange={(event) => toggleKid(kid.id, event.target.checked)}
+                />
+              ))}
+              {kidsError ? <Notice tone="error">{kidsError}</Notice> : null}
+            </fieldset>
+          )}
+        </div>
+        <div className={styles.group}>
+          <div className={styles.dateRow}>
+            <Field label={t('field_starts')} error={startsError}>
+              <DateInput
+                value={startsOn}
+                onChange={(value) => {
+                  setStartsOn(value);
+                  save.reset();
+                }}
+              />
+            </Field>
+            <Field label={t('field_ends')} hint={t('ends_hint')} error={endsError}>
+              <DateInput
+                value={endsOn}
+                {...(startsOn ? { min: startsOn } : {})}
+                onChange={(value) => {
+                  setEndsOn(value);
+                  save.reset();
+                }}
+              />
+            </Field>
+          </div>
+          {fields.day && periodOrdered && months.length > 0 ? (
+            <Notice tone="info">
+              {t('months_count', {
+                months: months.map((month) => formatMonthName(month, lang, true)).join(', '),
+              })}
+            </Notice>
+          ) : null}
+        </div>
+        <div className={styles.group}>
+          <RadioGroup
+            legend={t('kind_legend')}
+            value={kind}
+            onChange={(value) => changeKind(value as ChallengeKind)}
+            options={KINDS.map((option) => ({
+              value: option,
+              label: t(kindText[option][0]),
+              description: t(kindText[option][1]),
+            }))}
+          />
+          {fields.amount ? (
+            <Field label={t('field_amount')} error={amountError}>
+              <MoneyInput value={amount} parse={parseMoney} toText={amountText} onChange={setAmount} />
+            </Field>
+          ) : null}
+          {fields.day ? (
+            <Field label={t('field_day')} error={dayError}>
+              <TextInput inputMode="numeric" value={day} onChange={(event) => setDay(event.target.value)} />
+            </Field>
+          ) : null}
+          {fields.source ? (
+            <Field label={t('field_source')}>
+              <Select
+                value={source}
+                onChange={(event) => setSource(event.target.value)}
+                options={[
+                  { value: '', label: t('source_any') },
+                  { value: 'pocket_money', label: t('source_pocket') },
+                  { value: 'external', label: t('source_external') },
+                ]}
+              />
+            </Field>
+          ) : null}
+          {fields.plan === 'none' ? null : (
+            <Field
+              label={t(planLabelKey[kind])}
+              hint={fields.plan === 'required' ? t('plan_goal_hint') : ''}
+              error={goalError}
+            >
+              <Select
+                value={conditionPlan}
+                onChange={(event) => choosePlan('conditionPlan', event.target.value)}
+                options={[
+                  { value: '', label: fields.plan === 'required' ? t('plan_choose') : t('plan_none') },
+                  ...planOptions(conditionPlan, kind === 'goal_reached'),
+                ]}
+              />
+            </Field>
+          )}
+        </div>
+        <div className={styles.group}>
+          <Field label={t('field_bonus')} hint={t('bonus_hint')} error={bonusError}>
+            <MoneyInput value={bonus} parse={parseMoney} toText={amountText} onChange={setBonus} />
           </Field>
-        ) : null}
-        {fields.day ? (
-          <Field label={t('field_day')} error={dayError}>
-            <TextInput inputMode="numeric" value={day} onChange={(event) => setDay(event.target.value)} />
-          </Field>
-        ) : null}
-        {fields.source ? (
-          <Field label={t('field_source')}>
-            <Select
-              value={source}
-              onChange={(event) => setSource(event.target.value)}
-              options={[
-                { value: '', label: t('source_any') },
-                { value: 'pocket_money', label: t('source_pocket') },
-                { value: 'external', label: t('source_external') },
-              ]}
-            />
-          </Field>
-        ) : null}
-        {fields.plan === 'none' ? null : (
-          <Field
-            label={t(planLabelKey[kind])}
-            hint={fields.plan === 'required' ? t('plan_goal_hint') : ''}
-            error={goalError}
-          >
-            <Select
-              value={conditionPlan}
-              onChange={(event) => choosePlan('conditionPlan', event.target.value)}
-              options={[
-                { value: '', label: fields.plan === 'required' ? t('plan_choose') : t('plan_none') },
-                ...planOptions(conditionPlan, kind === 'goal_reached'),
-              ]}
-            />
-          </Field>
-        )}
-        <Field label={t('field_bonus')} hint={t('bonus_hint')} error={bonusError}>
-          <MoneyInput value={bonus} parse={parseMoney} toText={amountText} onChange={setBonus} />
-        </Field>
-        {bonus === 0 ? null : (
-          <Field label={t('field_bonus_plan')} hint={t('bonus_plan_hint')}>
-            <Select
-              value={bonusPlan}
-              onChange={(event) => choosePlan('bonusPlan', event.target.value)}
-              options={[{ value: '', label: t('plan_none') }, ...planOptions(bonusPlan, false)]}
-            />
-          </Field>
-        )}
-        <Checkbox
-          label={t('field_active')}
-          checked={active}
-          onChange={(event) => setActive(event.target.checked)}
-        />
+          {bonus === 0 ? null : (
+            <Field label={t('field_bonus_plan')} hint={t('bonus_plan_hint')}>
+              <Select
+                value={bonusPlan}
+                onChange={(event) => choosePlan('bonusPlan', event.target.value)}
+                options={[{ value: '', label: t('plan_none') }, ...planOptions(bonusPlan, false)]}
+              />
+            </Field>
+          )}
+        </div>
+        <div className={styles.group}>
+          <Checkbox
+            label={t('field_active')}
+            checked={active}
+            onChange={(event) => setActive(event.target.checked)}
+          />
+        </div>
         {conflictOnEdit ? <Notice tone="error">{t('locked_terms')}</Notice> : null}
         {save.error && !conflictOnEdit && !periodRefused ? (
           <Notice tone="error">{errorMessage(tErrors, save.error)}</Notice>

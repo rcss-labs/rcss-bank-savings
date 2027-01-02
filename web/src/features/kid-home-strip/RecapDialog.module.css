@@ -1,0 +1,25 @@
+/* The recap is an event: a green head, and the month's total sitting across its edge. The selectors follow the
+   shared Dialog's head, body and footer. */
+.recap > div > div:first-child {
+  background: var(--brand);
+  color: #fff;
+  padding-block: var(--space-4);
+}
+
+.recap h2 {
+  font-size: var(--text-xl);
+}
+
+.recap > div > div:first-child button {
+  color: #fff;
+}
+
+.recap > div > div:first-child button:focus-visible {
+  outline-color: #fff;
+}
+
+/* Painted with the content (`local`), so the green scrolls away together with the total. */
+.recap > div > div:nth-child(2) {
+  padding-block-start: 0;
+  background: linear-gradient(var(--brand) 3.5rem, transparent 3.5rem) local;
+}

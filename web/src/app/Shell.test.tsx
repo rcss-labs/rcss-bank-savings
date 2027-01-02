@@ -2,6 +2,7 @@ import { cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Lang } from '@/lib/i18n';
 import { translate } from '@/lib/i18n';
+import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_KID, TEST_PARENT } from '@/test/render';
 import { app } from './messages';
 import { navItems } from './nav';
@@ -212,6 +213,66 @@ describe('Shell on a phone', () => {
     });
     await screen.findByText('Bike'); // the plan has loaded
     expect(screen.getByRole('heading', { name: 'Deposit' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation')).toBeInTheDocument();
+  });
+});
+
+describe('Shell header', () => {
+  const header = () => within(screen.getByRole('banner'));
+
+  describe.each(viewports)('on a %s', (viewport) => {
+    it('signs out from any page', async () => {
+      const { user, api } = renderApp({
+        path: '/parent',
+        me: TEST_PARENT,
+        lang: 'en',
+        viewport,
+        api: { ...overviewRoute, 'POST /api/v1/auth/logout': { status: 204 } },
+      });
+      await ready('en');
+      await user.click(header().getByRole('button', { name: 'Sign out' }));
+      expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+      expect(api.calls.some((call) => call.path === '/api/v1/auth/logout')).toBe(true);
+    });
+
+    it('switches the language and saves it to the account', async () => {
+      const { user, api } = renderApp({
+        path: '/parent',
+        me: TEST_PARENT,
+        lang: 'en',
+        viewport,
+        api: { ...overviewRoute, 'PATCH /api/v1/me': { body: { language: 'he' } } },
+      });
+      await ready('en');
+      await user.click(header().getByRole('button', { name: 'עברית' }));
+      expect(document.documentElement).toHaveAttribute('dir', 'rtl');
+      expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({ language: 'he' });
+    });
+  });
+
+  it('flips back and says why when the language cannot be saved', async () => {
+    const { user } = renderApp({
+      path: '/parent',
+      me: TEST_PARENT,
+      lang: 'en',
+      api: { ...overviewRoute, 'PATCH /api/v1/me': 'network-error' },
+    });
+    await ready('en');
+    await user.click(header().getByRole('button', { name: 'עברית' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('There was no answer from the server');
+    expect(document.documentElement).toHaveAttribute('dir', 'ltr');
+  });
+
+  it('shows why when sign out fails, and stays signed in', async () => {
+    const { user } = renderApp({
+      path: '/parent',
+      me: TEST_PARENT,
+      lang: 'en',
+      api: { ...overviewRoute, 'POST /api/v1/auth/logout': apiError(500, 'internal') },
+    });
+    await ready('en');
+    await user.click(header().getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByRole('navigation')).toBeInTheDocument();
   });
 });

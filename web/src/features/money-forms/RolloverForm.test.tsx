@@ -11,7 +11,7 @@ import {
   usersFixture,
 } from './fixtures';
 import { RolloverForm } from './RolloverForm';
-import { renderMoneyForm } from './testHelpers';
+import { renderMoneyForm, toReview } from './testHelpers';
 
 const SLOW = { timeout: 3000 };
 const AMOUNT_LABEL = 'Amount to move (₪)';
@@ -85,8 +85,11 @@ describe('RolloverForm', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(2); // amount and note
     expect(screen.getAllByRole('radio')).toHaveLength(2);
     expect(
-      screen.getByRole('button', { name: lang === 'en' ? 'Confirm rollover' : 'אישור העברה' }),
-    ).toBeDisabled();
+      screen.getByRole('button', { name: lang === 'en' ? 'Continue to review' : 'המשך לבדיקה' }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: lang === 'en' ? 'Confirm rollover' : 'אישור העברה' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: lang === 'en' ? 'Cancel' : 'ביטול' })).toHaveAttribute(
       'href',
       '/parent/plans/7',
@@ -149,30 +152,36 @@ describe('RolloverForm', () => {
     expect(taxChoices).toContain(false);
     expect(dry.every((call) => call.query === 'dry_run=true' && !call.headers['idempotency-key'])).toBe(true);
     expect(dry[0]?.body).toMatchObject({ target_plan_id: 8, amount_agorot: 40000, note: '' });
-    expect(screen.getByRole('button', { name: 'Confirm rollover' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    expect(screen.queryByRole('button', { name: 'Confirm rollover' })).not.toBeInTheDocument();
   });
 
   it('marks the chosen outcome and shows its figures in the preview', async () => {
     const { user } = renderForm();
     await fillTargetAndAmount(user);
     await user.click(await screen.findByRole('radio', { name: 'Charge tax' }));
+    await toReview(user);
     const heading = await screen.findByRole('heading', { name: 'Outcome for the selection: charge tax' });
     const panel = heading.closest('section') as HTMLElement;
     await within(panel).findByText('The new plan receives', undefined, SLOW);
     expect(within(panel).getByText('The new plan receives').closest('div')).toHaveTextContent('391.56');
     expect(within(panel).getByText('Stays in this plan').closest('div')).toHaveTextContent('600.00');
+    await user.click(screen.getByRole('button', { name: 'Back to details' }));
     expect(screen.getByRole('radio', { name: 'Charge tax' })).toBeChecked();
   });
 
   it('confirm needs a tax choice', async () => {
     const { user } = renderForm();
     await fillTargetAndAmount(user);
-    const confirm = screen.getByRole('button', { name: 'Confirm rollover' });
     await screen.findByRole('radio', { name: 'Charge tax' });
     await new Promise((resolve) => setTimeout(resolve, 450));
-    expect(confirm).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    expect(screen.getByRole('group', { name: 'One field needs fixing' })).toHaveTextContent(
+      'Choose what to do about the tax',
+    );
     await user.click(screen.getByRole('radio', { name: 'Waive the tax' }));
-    await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
+    await toReview(user);
+    expect(screen.getByRole('button', { name: 'Confirm rollover' })).toBeEnabled();
   });
 
   it.each([
@@ -183,6 +192,7 @@ describe('RolloverForm', () => {
     await fillTargetAndAmount(user);
     await user.type(screen.getByLabelText('Note (optional)'), 'To summer');
     await user.click(await screen.findByRole('radio', { name: label }));
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm rollover' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
@@ -210,12 +220,31 @@ describe('RolloverForm', () => {
     });
     await fillTargetAndAmount(user);
     await user.click(await screen.findByRole('radio', { name: 'Waive the tax' }));
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm rollover' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     const row = screen.getByText('Tax waived for good').closest('div') as HTMLElement;
     expect(row).toHaveTextContent('Calculating…');
     expect(row).not.toHaveTextContent('0.00');
     await waitFor(() => expect(row).toHaveTextContent('8.44'), SLOW);
+  });
+
+  it('leaves the waived-tax row off the receipt when the charge dry run failed', async () => {
+    const { user } = renderForm({
+      api: {
+        'POST /api/v1/plans/7/rollovers': (request: MockRequest) =>
+          (request.body as { charge_tax: boolean }).charge_tax
+            ? apiError(500, 'internal')
+            : { body: waiveResult },
+      },
+    });
+    await fillTargetAndAmount(user);
+    await user.click(await screen.findByRole('radio', { name: 'Waive the tax' }));
+    await toReview(user);
+    await user.click(screen.getByRole('button', { name: 'Confirm rollover' }));
+    await screen.findByRole('heading', { level: 2, name: 'Money moved' }, SLOW);
+    await waitFor(() => expect(screen.queryByText('Calculating…')).not.toBeInTheDocument(), SLOW);
+    expect(screen.queryByText('Tax waived for good')).not.toBeInTheDocument();
   });
 
   it('switching from charge to waive never shows the charge figures on the waive card', async () => {
@@ -243,9 +272,10 @@ describe('RolloverForm', () => {
   it('a tax-free plan hides the choice and shows one outcome', async () => {
     const { user, api } = renderForm({ plan: { tax_rate_bp: 0 } });
     await fillTargetAndAmount(user);
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm rollover' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
     expect(screen.getByText('The new plan receives')).toBeInTheDocument();
     const taxChoices = api.calls
       .filter((call) => call.method === 'POST')
@@ -259,7 +289,8 @@ describe('RolloverForm', () => {
     await fillTargetAndAmount(user);
     const alert = await screen.findByRole('alert', undefined, SLOW);
     expect(alert).toHaveTextContent('The plan \u2068Summer\u2069 cannot take this amount');
-    expect(screen.getByRole('button', { name: 'Confirm rollover' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Continue to review' }));
+    expect(screen.queryByRole('button', { name: 'Confirm rollover' })).not.toBeInTheDocument();
   });
 
   it('shows source_not_accepted in words once a tax choice is made', async () => {
@@ -297,7 +328,7 @@ describe('RolloverForm', () => {
     expect(await screen.findByRole('alert', undefined, SLOW)).toHaveTextContent('has not matured');
   });
 
-  it('returns to the plan with a notice naming the target', async () => {
+  it('shows a receipt naming the target', async () => {
     const { user } = renderApp({
       path: '/parent/plans/7/roll-over',
       me: {
@@ -321,12 +352,12 @@ describe('RolloverForm', () => {
     });
     await fillTargetAndAmount(user);
     await user.click(await screen.findByRole('radio', { name: 'Charge tax' }));
+    await toReview(user);
     const confirm = screen.getByRole('button', { name: 'Confirm rollover' });
     await waitFor(() => expect(confirm).toBeEnabled(), SLOW);
     await user.click(confirm);
     expect(
       await screen.findByText(/Moved .*391\.56.* into \u2068Summer\u2069/, undefined, SLOW),
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Bike' })).toBeInTheDocument();
   });
 });

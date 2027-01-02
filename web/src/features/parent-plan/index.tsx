@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { AppLink } from '@/app/AppLink';
 import { useFlash } from '@/app/flash';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
 import { Slot } from '@/app/slots';
-import { GrowthChart } from '@/charts';
+import { emblemFor, Stamp } from '@/art';
+import { GoalTrack, GrowthChart } from '@/charts';
 import {
   type Entry,
   getPlan,
@@ -20,8 +21,7 @@ import {
   updatePlan,
 } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
-import { orderEntries } from '@/lib/entries/entryOrder';
-import { amountText, type Formatter, parseMoney, useFormat } from '@/lib/format';
+import { amountText, type Formatter, goalPercent, parseMoney, useFormat } from '@/lib/format';
 import {
   common,
   entries as entriesCatalog,
@@ -35,11 +35,9 @@ import {
   useT,
 } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
+import { Statement } from '@/statement';
 import {
   Button,
-  Card,
-  type Column,
-  DataList,
   DefinitionList,
   Dialog,
   ErrorState,
@@ -124,6 +122,7 @@ export default function ParentPlan() {
 
 function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded) {
   const t = useT(parentPlanMessages);
+  const tEntries = useT(entriesCatalog);
   const entriesHeadingId = useId();
   const [savePending, setSavePending] = useState(false);
   const f = useFormat();
@@ -133,113 +132,139 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
   const plan = saved ?? loadedPlan;
   const kid = users.find((user) => user.id === plan.kid_id);
   const kidName = kid?.display_name ?? '';
-  const open = plan.status === 'active';
-  const hasCaps =
-    summary.monthly_cap_remaining_agorot !== null || summary.total_cap_remaining_agorot !== null;
+  const emblem = emblemFor(plan);
+  const goal = plan.goal_amount_agorot;
+  const termItems = useTermItems(plan, summary, f);
+  const names = new Map(users.map((user) => [user.id, user.display_name]));
+  const amounts = [
+    { term: t('deposits_total'), agorot: summary.deposits_total_agorot },
+    { term: t('profit'), agorot: summary.profit_agorot },
+    { term: t('interest_earned'), agorot: summary.interest_earned_agorot },
+    ...(summary.bonuses_earned_agorot > 0
+      ? [{ term: t('bonuses_earned'), agorot: summary.bonuses_earned_agorot }]
+      : []),
+    ...(summary.monthly_cap_remaining_agorot !== null
+      ? [{ term: t('monthly_cap_left'), agorot: summary.monthly_cap_remaining_agorot }]
+      : []),
+    ...(summary.total_cap_remaining_agorot !== null
+      ? [{ term: t('total_cap_left'), agorot: summary.total_cap_remaining_agorot }]
+      : []),
+  ];
 
   return (
     <Page
       title={plan.name}
       titleIsUserText
+      tone="brand"
       back={
         kid
           ? { to: paths.parentKid(plan.kid_id), label: t('back_kid', { name: isolate(kidName) }) }
           : { to: paths.parentOverview(), label: t('back_overview') }
       }
-    >
-      <div className={styles.tags}>
-        {kid ? (
-          <AppLink to={paths.parentKid(plan.kid_id)} className={styles.kidLink}>
-            {t('kid_link', { name: isolate(kidName) })}
-          </AppLink>
-        ) : null}
-        <Tag tone={STATUS_TONE[plan.status]}>{t(`status_${plan.status}`)}</Tag>
-      </div>
-
-      <div className={styles.layout}>
-        <Card>
-          <h2 className={styles.heading}>{t('summary_title')}</h2>
-          <div className={styles.stats}>
-            <Stat label={t('balance')} agorot={summary.balance_agorot} f={f} large />
-            <Stat label={t('deposits_total')} agorot={summary.deposits_total_agorot} f={f} />
-            <Stat label={t('profit')} agorot={summary.profit_agorot} f={f} />
-            <Stat label={t('interest_earned')} agorot={summary.interest_earned_agorot} f={f} />
-            {summary.bonuses_earned_agorot > 0 ? (
-              <Stat label={t('bonuses_earned')} agorot={summary.bonuses_earned_agorot} f={f} />
+      band={
+        <div className={styles.band}>
+          <div className={styles.lead}>
+            <div className={styles.identity}>
+              <Stamp emblem={emblem} size={72} />
+              <div className={styles.tags}>
+                {kid ? (
+                  <AppLink to={paths.parentKid(plan.kid_id)} className={styles.kidLink}>
+                    {t('kid_link', { name: isolate(kidName) })}
+                  </AppLink>
+                ) : null}
+                <Tag tone={STATUS_TONE[plan.status]}>{t(`status_${plan.status}`)}</Tag>
+              </div>
+            </div>
+            <p className={styles.balance}>
+              <span className="sr-only">{t('balance')} </span>
+              <Money agorot={summary.balance_agorot} format={f.money} tone="plain" figure />
+            </p>
+            {goal !== null ? (
+              <div className={styles.goal}>
+                <GoalTrack balance={summary.balance_agorot} goal={goal} />
+                <p>
+                  {summary.goal_reached
+                    ? t('goal_reached')
+                    : t('goal_line', {
+                        percent: f.percent(goalPercent(summary.balance_agorot, goal) * 100),
+                        goal: isolate(f.money(goal)),
+                        left: isolate(f.money(summary.goal_remaining_agorot ?? 0)),
+                      })}
+                </p>
+              </div>
             ) : null}
             {plan.status !== 'closed' ? (
-              <Stat label={t('net_if_ended')} agorot={summary.net_if_ended_today_agorot} f={f} />
+              <p className={styles.net}>
+                {t('net_if_ended')}{' '}
+                <Money agorot={summary.net_if_ended_today_agorot} format={f.money} tone="plain" />
+              </p>
             ) : null}
+            <Actions plan={plan} summary={summary} onRename={() => setRenaming(true)} f={f} />
           </div>
-          {hasCaps ? (
-            <DefinitionList
-              className={styles.caps}
-              items={[
-                ...(summary.monthly_cap_remaining_agorot !== null
-                  ? [
-                      {
-                        term: t('monthly_cap_left'),
-                        description: (
-                          <Money
-                            agorot={summary.monthly_cap_remaining_agorot}
-                            format={f.money}
-                            tone="plain"
-                          />
-                        ),
-                      },
-                    ]
-                  : []),
-                ...(summary.total_cap_remaining_agorot !== null
-                  ? [
-                      {
-                        term: t('total_cap_left'),
-                        description: (
-                          <Money agorot={summary.total_cap_remaining_agorot} format={f.money} tone="plain" />
-                        ),
-                      },
-                    ]
-                  : []),
-              ]}
+          <div className={styles.chart}>
+            <GrowthChart
+              history={series.history}
+              projection={plan.status === 'active' ? series.projection : []}
+              goal={goal ?? undefined}
+              maturesOn={plan.matures_on}
+              tone="band"
+              emblem={emblem}
             />
-          ) : null}
-        </Card>
-
-        <Card>
-          <h2 className={styles.heading}>{t('terms_title')}</h2>
-          <DefinitionList items={useTermItems(plan, summary, f)} />
-        </Card>
-
-        <Card className={styles.wide}>
-          <h2 className={styles.heading}>{t('chart_title')}</h2>
-          <GrowthChart
-            history={series.history}
-            projection={open ? series.projection : []}
-            goal={plan.goal_amount_agorot ?? undefined}
-            maturesOn={plan.matures_on}
-          />
-        </Card>
-
-        <Card className={styles.wide}>
-          <h2 className={styles.heading}>{t('actions_title')}</h2>
-          <Actions plan={plan} summary={summary} onRename={() => setRenaming(true)} f={f} />
-        </Card>
-
-        <div className={styles.wide}>
-          <Slot name="parent-plan-requests" props={{ plan, summary }} />
+          </div>
         </div>
+      }
+    >
+      <div className={styles.requests}>
+        <Slot name="parent-plan-requests" props={{ plan, summary }} />
+      </div>
 
-        <section className={styles.wide} aria-labelledby={entriesHeadingId}>
+      <div className={styles.columns}>
+        <section className={styles.column} aria-labelledby={entriesHeadingId}>
           <h2 id={entriesHeadingId} className={styles.heading}>
             {t('entries_title')}
           </h2>
-          <EntriesList entries={entries} users={users} f={f} />
+          <Statement
+            entries={entries}
+            audience="parent"
+            nameOf={(userId) => names.get(userId)}
+            actionFor={(entry) =>
+              canReverse(entry) ? (
+                <LinkButton
+                  className={styles.reverse}
+                  variant="secondary"
+                  to={paths.parentReverse(entry.plan_id, entry.id)}
+                  aria-label={t('reverse_label', {
+                    kind: tEntries(entryKindKey(entry.kind)),
+                    date: f.date(entry.effective_date),
+                  })}
+                >
+                  {t('reverse')}
+                </LinkButton>
+              ) : null
+            }
+          />
         </section>
+        <div className={styles.side}>
+          <section>
+            <h2 className={styles.heading}>{t('terms_title')}</h2>
+            <DefinitionList items={termItems} />
+          </section>
+          <section>
+            <h2 className={styles.heading}>{t('summary_title')}</h2>
+            <DefinitionList
+              items={amounts.map(({ term, agorot }) => ({
+                term,
+                description: <Money agorot={agorot} format={f.money} tone="plain" />,
+              }))}
+            />
+          </section>
+        </div>
       </div>
 
       <Dialog
         open={renaming}
         onClose={() => setRenaming(false)}
-        title={t('rename_title')}
+        title={t(plan.is_goal ? 'rename_title_goal' : 'rename_title')}
         closeLabel={t('close')}
         footer={<RenameFooter onCancel={() => setRenaming(false)} pending={savePending} />}
       >
@@ -257,21 +282,6 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
 }
 
 const RENAME_FORM_ID = 'rename-plan-form';
-
-function Stat({ label, agorot, f, large }: { label: string; agorot: number; f: Formatter; large?: boolean }) {
-  return (
-    <div className={styles.stat}>
-      <span className={styles.label}>{label}</span>
-      <Money
-        className={large ? styles.figureLarge : styles.figure}
-        agorot={agorot}
-        format={f.money}
-        tone="plain"
-        figure={large ?? false}
-      />
-    </div>
-  );
-}
 
 type ActionState = { enabled: true } | { enabled: false; reason: string };
 
@@ -308,70 +318,69 @@ function Actions({
         : { enabled: true };
   const matured: ActionState = plan.status === 'matured' ? { enabled: true } : notMatured();
 
-  const items: { key: string; label: string; to: string; state: ActionState; primary: boolean }[] = [
+  const items: { key: string; label: string; to: string; state: ActionState }[] = [
     {
       key: 'deposit',
       label: t('action_deposit'),
       to: paths.parentDeposit(plan.id),
       state: deposit,
-      primary: true,
     },
     {
       key: 'withdraw',
       label: t('action_withdraw'),
       to: paths.parentWithdraw(plan.id),
       state: withdraw,
-      primary: false,
     },
     {
       key: 'pay-out',
       label: t('action_pay_out'),
       to: paths.parentPayOut(plan.id),
       state: matured,
-      primary: true,
     },
     {
       key: 'roll-over',
       label: t('action_roll_over'),
       to: paths.parentRollOver(plan.id),
       state: matured,
-      primary: false,
     },
   ];
+
+  const available = items.filter((item) => item.state.enabled);
 
   return (
     // biome-ignore lint/a11y/noRedundantRoles: list-style: none makes WebKit drop the implicit list role
     <ul className={styles.actions} role="list">
-      {items.map(({ key, label, to, state, primary }) => (
+      {available.map(({ key, label, to }, index) => (
         <li key={key} className={styles.action}>
-          {state.enabled ? (
-            <LinkButton to={to} variant={primary ? 'primary' : 'secondary'}>
-              {label}
-            </LinkButton>
-          ) : (
-            <>
-              <Button
-                variant="secondary"
-                aria-disabled="true"
-                aria-describedby={`${reasonId}-${key}`}
-                onClick={(event) => event.preventDefault()}
-              >
-                {label}
-              </Button>
-              <span id={`${reasonId}-${key}`} className={styles.reason}>
-                {state.reason}
-              </span>
-            </>
-          )}
+          <LinkButton to={to} variant={index === 0 ? 'primary' : 'secondary'}>
+            {label}
+          </LinkButton>
         </li>
       ))}
+      <li className={styles.slot}>
+        <Slot name="parent-plan-actions" props={{ plan, summary }} />
+      </li>
+      {items.map(({ key, label, state }) =>
+        state.enabled ? null : (
+          <li key={key} className={styles.action}>
+            <Button
+              variant="secondary"
+              aria-disabled="true"
+              aria-describedby={`${reasonId}-${key}`}
+              onClick={(event) => event.preventDefault()}
+            >
+              {label}
+            </Button>
+            <span id={`${reasonId}-${key}`} className={styles.reason}>
+              {state.reason}
+            </span>
+          </li>
+        ),
+      )}
       <li className={styles.action}>
         <Button variant="quiet" onClick={onRename}>
           {t('action_rename')}
         </Button>
-      </li>
-      <li className={styles.slot}>
-        <Slot name="parent-plan-actions" props={{ plan, summary }} />
       </li>
     </ul>
   );
@@ -545,98 +554,4 @@ function useTermItems(plan: Plan, summary: PlanSummary, f: Formatter) {
     });
   }
   return items;
-}
-
-function EntriesList({ entries, users, f }: { entries: Entry[]; users: User[]; f: Formatter }) {
-  const t = useT(parentPlanMessages);
-  const tEntries = useT(entriesCatalog);
-  const rows = useMemo(() => orderEntries(entries), [entries]);
-  const names = useMemo(() => new Map(users.map((user) => [user.id, user.display_name])), [users]);
-
-  const struck = (entry: Entry, content: React.ReactNode) =>
-    entry.reversed || entry.kind === 'reversal' ? <s className={styles.struck}>{content}</s> : content;
-
-  const author = (entry: Entry) => {
-    if (entry.created_by === null) return t('by_bank');
-    const name = names.get(entry.created_by);
-    return name ? <UserText>{name}</UserText> : t('by_unknown');
-  };
-
-  const columns: Column<Entry>[] = [
-    { key: 'date', header: t('col_date'), cell: (entry) => struck(entry, f.date(entry.effective_date)) },
-    {
-      key: 'kind',
-      header: t('col_kind'),
-      primary: true,
-      cell: (entry) => (
-        <span className={styles.kind}>
-          {struck(
-            entry,
-            <>
-              {tEntries(entryKindKey(entry.kind))}
-              {entry.kind === 'deposit' && entry.source ? (
-                <span className={styles.sub}>{` ·\u00a0${tEntries(sourceKey(entry.source))}`}</span>
-              ) : null}
-            </>,
-          )}
-          {entry.reversed || entry.kind === 'reversal' || entry.tax_waived ? (
-            <span className={styles.tagRow}>
-              {entry.reversed || entry.kind === 'reversal' ? (
-                <Tag tone="neutral">{tEntries('reversed')}</Tag>
-              ) : null}
-              {entry.tax_waived ? <Tag tone="accent">{tEntries('tax_waived')}</Tag> : null}
-            </span>
-          ) : null}
-        </span>
-      ),
-    },
-    {
-      key: 'amount',
-      header: t('col_amount'),
-      align: 'end',
-      cell: (entry) => struck(entry, <Money agorot={entry.amount_agorot} format={f.signedMoney} />),
-    },
-    {
-      key: 'note',
-      header: t('col_note'),
-      cell: (entry) => (entry.note ? struck(entry, <UserText>{entry.note}</UserText>) : null),
-    },
-    {
-      key: 'recorded',
-      header: t('col_recorded'),
-      cell: (entry) => (
-        <span className={styles.recorded}>
-          <span>{author(entry)}</span>
-          <span className={styles.sub}>{f.dateTime(entry.created_at)}</span>
-        </span>
-      ),
-    },
-  ];
-
-  return (
-    <DataList
-      className={styles.entriesList}
-      columns={columns}
-      rows={rows}
-      rowKey={(entry) => entry.id}
-      caption={t('entries_caption')}
-      headingLevel={3}
-      empty={<p className={styles.hint}>{t('entries_empty')}</p>}
-      actionsHeader={t('entries_actions')}
-      rowAction={(entry) =>
-        canReverse(entry) ? (
-          <LinkButton
-            variant="secondary"
-            to={paths.parentReverse(entry.plan_id, entry.id)}
-            aria-label={t('reverse_label', {
-              kind: tEntries(entryKindKey(entry.kind)),
-              date: f.date(entry.effective_date),
-            })}
-          >
-            {t('reverse')}
-          </LinkButton>
-        ) : null
-      }
-    />
-  );
 }

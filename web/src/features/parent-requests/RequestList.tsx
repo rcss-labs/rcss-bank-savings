@@ -61,6 +61,8 @@ export function RequestList({ planId, heading, caption, showWho, backTo, onChang
   }
   const requests = loaded.data ? oldestFirst(loaded.data) : [];
   if (requests.length === 0 && outcome === null) return null;
+  // The overview's queue has its own h2; on a plan this list is a section of the page.
+  const Heading = showWho ? 'h3' : 'h2';
 
   return (
     <section className={styles.section} aria-labelledby={requests.length > 0 ? headingId : undefined}>
@@ -71,9 +73,9 @@ export function RequestList({ planId, heading, caption, showWho, backTo, onChang
       ) : null}
       {requests.length > 0 ? (
         <>
-          <h2 id={headingId} ref={headingRef} tabIndex={-1}>
+          <Heading id={headingId} ref={headingRef} tabIndex={-1}>
             {heading(requests.length)}
-          </h2>
+          </Heading>
           <RequestRows
             requests={requests}
             showWho={showWho}

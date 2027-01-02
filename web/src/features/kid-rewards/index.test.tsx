@@ -309,6 +309,12 @@ describe('kid rewards', () => {
     expect(within(row as HTMLElement).queryByText(/None|Not paid/)).not.toBeInTheDocument();
   });
 
+  it('the band counts the earned achievements', async () => {
+    screenWith(rewards, { lang: 'en' });
+
+    expect(await screen.findByText('1 of 2 achievements earned')).toBeInTheDocument();
+  });
+
   it('achievements show the earned ones first', async () => {
     screenWith(rewards, { lang: 'en' });
 

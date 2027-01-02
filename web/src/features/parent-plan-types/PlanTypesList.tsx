@@ -7,8 +7,6 @@ import { common, errorMessage, errors, type Translator, terms as termsCatalog, u
 import { isolate } from '@/lib/i18n/isolate';
 import {
   Button,
-  type Column,
-  DataList,
   Dialog,
   EmptyState,
   ErrorState,
@@ -20,26 +18,32 @@ import {
   Tag,
   UserText,
 } from '@/ui';
+import { cx } from '@/ui/cx';
 import { type PlanTypesKey, planTypesMessages } from './messages';
 import styles from './PlanTypesList.module.css';
 
 type T = Translator<PlanTypesKey>;
 
-function RatesCell({ type, t, f }: { type: PlanType; t: T; f: Formatter }) {
+/** The rate that applies today, large, with the whole rate sentence and the term under it. */
+function Rate({ type, t, f }: { type: PlanType; t: T; f: Formatter }) {
   const hasBonus = type.bonus_months > 0;
   return (
-    <>
-      <div>
-        {hasBonus
-          ? t('rates_bonus', {
-              rate: f.percent(type.bonus_rate_bp),
-              base: f.percent(type.base_rate_bp),
-              count: type.bonus_months,
-            })
-          : t('rates_flat', { rate: f.percent(type.base_rate_bp) })}
+    <div>
+      <div className={styles.figure} data-figure="">
+        {f.percent(hasBonus ? type.bonus_rate_bp : type.base_rate_bp)}
       </div>
+      {/* Without bonus months the figure is the whole sentence, so it is not repeated. */}
+      {hasBonus ? (
+        <div className={styles.secondary}>
+          {t('rates_bonus', {
+            rate: f.percent(type.bonus_rate_bp),
+            base: f.percent(type.base_rate_bp),
+            count: type.bonus_months,
+          })}
+        </div>
+      ) : null}
       <div className={styles.secondary}>{f.months(type.term_months)}</div>
-    </>
+    </div>
   );
 }
 
@@ -121,91 +125,76 @@ export function PlanTypesList() {
     );
   }
 
-  const columns: Column<PlanType>[] = [
-    {
-      key: 'name',
-      header: t('col_name'),
-      primary: true,
-      cell: (type) => (
-        <UserText as="strong" className={styles.name}>
-          {type.name}
-        </UserText>
-      ),
-    },
-    { key: 'rates', header: t('col_rates'), cell: (type) => <RatesCell type={type} t={t} f={f} /> },
-    {
-      key: 'caps',
-      header: t('col_limits'),
-      cell: (type) => (
-        <>
-          <CapLine
-            label={t('limit_monthly')}
-            noCap={t('no_monthly_cap_line')}
-            agorot={type.monthly_cap_agorot}
-            f={f}
-          />
-          <CapLine
-            label={t('limit_total')}
-            noCap={t('no_total_cap_line')}
-            agorot={type.total_cap_agorot}
-            f={f}
-          />
-        </>
-      ),
-    },
-    {
-      key: 'withdrawal',
-      header: t('col_withdrawal'),
-      cell: (type) => <WithdrawalCell type={type} t={t} f={f} />,
-    },
-    {
-      key: 'status',
-      header: t('col_status'),
-      cell: (type) => (
-        <div className={styles.tags}>
-          <Tag tone="accent">{type.is_goal ? t('kind_goal') : t('kind_long_term')}</Tag>
-          <Tag tone={type.offered ? 'positive' : 'neutral'}>
-            {type.offered ? t('offered') : t('not_offered')}
-          </Tag>
-        </div>
-      ),
-    },
-  ];
-
   return (
     <Page title={t('title_list')} actions={newButton}>
       <p className={styles.hint}>{t('list_hint')}</p>
-      <div className={styles.list}>
-        <DataList
-          caption={t('list_caption')}
-          columns={columns}
-          rows={state.data}
-          rowKey={(type) => type.id}
-          headingLevel={2}
-          actionsHeader={t('actions_header')}
-          rowAction={(type) => (
-            <>
-              <LinkButton
-                variant="secondary"
-                to={paths.parentPlanType(type.id)}
-                aria-label={t('edit_named', { name: isolate(type.name) })}
-              >
-                {t('edit')}
-              </LinkButton>
-              <Button
-                variant="secondary"
-                aria-label={t(type.offered ? 'stop_offering_named' : 'offer_again_named', {
-                  name: isolate(type.name),
-                })}
-                onClick={() => setConfirming(type)}
-              >
-                {t(type.offered ? 'stop_offering' : 'offer_again')}
-              </Button>
-            </>
-          )}
-          empty={<EmptyState title={t('empty_title')}>{t('empty_hint')}</EmptyState>}
-        />
-      </div>
+      {state.data.length === 0 ? (
+        <EmptyState title={t('empty_title')}>{t('empty_hint')}</EmptyState>
+      ) : (
+        // biome-ignore lint/a11y/noRedundantRoles: list-style: none makes WebKit drop the implicit list role
+        <ul role="list" aria-label={t('list_caption')}>
+          {state.data.map((type) => (
+            <li key={type.id} className={cx(styles.type, !type.offered && styles.off)}>
+              <Rate type={type} t={t} f={f} />
+              <div className={styles.about}>
+                <h2>
+                  <UserText>{type.name}</UserText>
+                </h2>
+                {type.description ? <UserText as="p">{type.description}</UserText> : null}
+                <div className={styles.tags}>
+                  <Tag tone="accent">{type.is_goal ? t('kind_goal') : t('kind_long_term')}</Tag>
+                  <Tag tone={type.offered ? 'positive' : 'neutral'}>
+                    {type.offered ? t('offered') : t('not_offered')}
+                  </Tag>
+                </div>
+              </div>
+              <dl className={styles.facts}>
+                <div>
+                  <dt>{t('col_limits')}</dt>
+                  <dd>
+                    <CapLine
+                      label={t('limit_monthly')}
+                      noCap={t('no_monthly_cap_line')}
+                      agorot={type.monthly_cap_agorot}
+                      f={f}
+                    />
+                    <CapLine
+                      label={t('limit_total')}
+                      noCap={t('no_total_cap_line')}
+                      agorot={type.total_cap_agorot}
+                      f={f}
+                    />
+                  </dd>
+                </div>
+                <div>
+                  <dt>{t('col_withdrawal')}</dt>
+                  <dd>
+                    <WithdrawalCell type={type} t={t} f={f} />
+                  </dd>
+                </div>
+              </dl>
+              <div className={styles.actions}>
+                <LinkButton
+                  variant="secondary"
+                  to={paths.parentPlanType(type.id)}
+                  aria-label={t('edit_named', { name: isolate(type.name) })}
+                >
+                  {t('edit')}
+                </LinkButton>
+                <Button
+                  variant="secondary"
+                  aria-label={t(type.offered ? 'stop_offering_named' : 'offer_again_named', {
+                    name: isolate(type.name),
+                  })}
+                  onClick={() => setConfirming(type)}
+                >
+                  {t(type.offered ? 'stop_offering' : 'offer_again')}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
       <Dialog
         open={confirming !== null}
         onClose={closeDialog}

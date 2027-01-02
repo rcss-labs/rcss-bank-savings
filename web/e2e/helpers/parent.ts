@@ -1,7 +1,10 @@
-import { type APIRequestContext, expect, type Page, request } from '@playwright/test';
+import { type APIRequestContext, expect, type Locator, type Page, request } from '@playwright/test';
+import { moneyFormMessages } from '@/features/money-forms/messages';
+import { overviewMessages } from '@/features/parent-overview/messages';
 import { type Catalog, type Lang, type Params, translate } from '@/lib/i18n/messages';
 import { baseUrl } from '../seed/seed';
-import { normalize } from './checks';
+import { expectNormalizedText } from './app';
+import { money, normalize } from './checks';
 
 /**
  * Looks up the app's own words for a screen, so the specs name controls and messages the way the
@@ -235,3 +238,38 @@ export async function createPlanTypeVia(api: APIRequestContext, name: string): P
   });
   return created.id;
 }
+
+/** A money flow's Details step is left the way a person leaves it: Continue, then Review is on the screen. */
+export async function continueToReview(page: Page, lang: Lang): Promise<void> {
+  const t = translator(moneyFormMessages, lang);
+  await page.getByRole('button', { name: t('continue'), exact: true }).click();
+  await expect(page.getByRole('button', { name: t('back_to_details'), exact: true })).toBeVisible();
+}
+
+/** After a confirm: the receipt is on the screen, and its own link is the way out. Nothing redirects. */
+export async function leaveReceipt(page: Page, title: string, linkName: string): Promise<void> {
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await page.getByRole('link', { name: linkName, exact: true }).click();
+}
+
+/** The entries of the plan's statement, newest first, at every width. The month heading rows are left out. */
+export function entryRows(page: Page, title: string): Locator {
+  const section = page.getByRole('region', { name: title, exact: true });
+  return section.locator('tbody tr').filter({ hasNot: page.locator('th') });
+}
+
+/** The statement's columns, by position. */
+export const COLUMN = { in: 2, out: 3, balance: 4 } as const;
+
+/** The amount stands in the money-in or the money-out column, which is what says which way it went. */
+export async function expectEntryAmount(row: Locator, agorot: number, lang: Lang): Promise<void> {
+  const cell = row.locator('td').nth(agorot < 0 ? COLUMN.out : COLUMN.in);
+  await expectNormalizedText(cell, money(agorot, lang));
+}
+
+/** One kid's row in the overview's list of kids (the rows of the kid's plans are nested inside it). */
+export const kidRow = (page: Page, kidId: number, lang: Lang): Locator =>
+  page
+    .getByRole('list', { name: translator(overviewMessages, lang)('kids_caption'), exact: true })
+    .getByRole('listitem')
+    .filter({ has: page.locator(`a[href="/parent/kids/${kidId}"]`) });

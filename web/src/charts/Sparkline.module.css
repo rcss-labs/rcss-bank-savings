@@ -1,0 +1,24 @@
+/* Without a data-emblem here, the plan colours are inherited. :where() lets that attribute win. */
+:where(.spark) {
+  --plan-mid: inherit;
+}
+
+.spark {
+  --line: var(--plan-mid, var(--color-accent));
+  flex: none;
+  max-inline-size: 100%;
+  /* Time runs left to right in both languages. */
+  direction: ltr;
+}
+
+.line {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.end {
+  fill: var(--line);
+}

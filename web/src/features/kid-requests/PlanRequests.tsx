@@ -50,9 +50,8 @@ export function PlanRequests({ plan }: { plan: Plan; summary: PlanSummary }) {
                 <div className={styles.itemBody}>
                   <div className={styles.itemLine}>
                     <Money agorot={request.amount_agorot} format={format.money} tone="plain" />
-                    <span className={styles.muted}>
-                      {t(sourceMessageKey(request.source))} · {format.date(request.created_on)}
-                    </span>
+                    <span className={styles.muted}>{t(sourceMessageKey(request.source))}</span>
+                    <span className={styles.muted}>{format.date(request.created_on)}</span>
                   </div>
                   {request.note ? (
                     <UserText as="p" className={styles.note}>

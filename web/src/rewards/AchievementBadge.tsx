@@ -4,7 +4,7 @@ import { useT } from '@/lib/i18n';
 import { Money, ProgressBar, Tag, UserText } from '@/ui';
 import styles from './AchievementBadge.module.css';
 import { BonusStatusTag } from './BonusStatusTag';
-import { RewardIcon } from './icons';
+import { Badge } from './icons';
 import { rewardMessages } from './messages';
 
 export type AchievementBadgeProps = {
@@ -14,7 +14,7 @@ export type AchievementBadgeProps = {
   bonusStatus?: KidBonusStatus;
 };
 
-/** A badge: icon tile, name, description and a state told in words (solid tile = earned, dashed = not yet). */
+/** A badge: drawn seal, name, description and a state told in words (coloured = earned, grey = not yet). */
 export function AchievementBadge({
   achievement,
   size = 'large',
@@ -33,12 +33,8 @@ export function AchievementBadge({
         : String(value);
   const showBonus = earned && achievement.bonus_agorot > 0;
   return (
-    <div
-      className={`${styles.badge} ${earned ? styles.earned : styles.open} ${size === 'small' ? styles.small : ''}`}
-    >
-      <span className={styles.tile}>
-        <RewardIcon id={achievement.icon} />
-      </span>
+    <div className={styles.badge}>
+      <Badge icon={achievement.icon} earned={earned} size={size === 'small' ? 48 : 64} />
       <div className={styles.body}>
         <strong>
           <UserText>{achievement.name}</UserText>

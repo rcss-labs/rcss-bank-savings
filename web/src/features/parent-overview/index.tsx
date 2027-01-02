@@ -1,25 +1,16 @@
 import { paths } from '@/app/paths';
 import { Slot } from '@/app/slots';
-import { getOverview, type Overview, type OverviewKid } from '@/lib/api';
+import { Monogram } from '@/art';
+import { getOverview, type Overview } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
-import {
-  type Column,
-  DataList,
-  EmptyState,
-  ErrorState,
-  LinkButton,
-  LoadingState,
-  Money,
-  Page,
-  Tag,
-  UserText,
-} from '@/ui';
+import { isolate } from '@/lib/i18n/isolate';
+import { EmptyState, ErrorState, LinkButton, LoadingState, Money, Page, UserText } from '@/ui';
+import { Accounts } from './Accounts';
 import { overviewMessages } from './messages';
 import styles from './parent-overview.module.css';
-
-type ReadyPlan = OverviewKid['matured'][number] & { kid: OverviewKid };
+import rows from './rows.module.css';
 
 export default function ParentOverview() {
   const t = useT(overviewMessages);
@@ -30,6 +21,8 @@ export default function ParentOverview() {
   return (
     <Page
       title={t('title')}
+      tone="brand"
+      band={overview.data?.kids.length ? <Held overview={overview.data} /> : undefined}
       actions={
         <LinkButton to={paths.parentOpenPlan()} variant="primary">
           {t('open_plan')}
@@ -49,10 +42,39 @@ export default function ParentOverview() {
   );
 }
 
+/** The key figure of the band: everything saved, then each kid's share. */
+function Held({ overview }: { overview: Overview }) {
+  const t = useT(overviewMessages);
+  const { money } = useFormat();
+  const total = overview.kids.reduce((sum, kid) => sum + kid.total_saved, 0);
+  return (
+    <div className={styles.held}>
+      <div>
+        <p className={styles.soft}>{t('held')}</p>
+        <p className={styles.figure}>
+          <Money agorot={total} format={money} figure />
+        </p>
+      </div>
+      <ul className={styles.legend}>
+        {overview.kids.map((kid) => (
+          <li key={kid.kid_id}>
+            {/* The ink circle needs the light tokens to stay readable on the green band. */}
+            <span data-surface="light">
+              <Monogram name={kid.display_name} size={28} />
+            </span>
+            <span className={styles.soft}>
+              <UserText>{kid.display_name}</UserText>
+            </span>
+            <Money agorot={kid.total_saved} format={money} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function OverviewBody({ overview, onChanged }: { overview: Overview; onChanged: () => void }) {
   const t = useT(overviewMessages);
-  const tCommon = useT(common);
-  const { money, date } = useFormat();
 
   if (overview.kids.length === 0) {
     return (
@@ -69,130 +91,82 @@ function OverviewBody({ overview, onChanged }: { overview: Overview; onChanged: 
     );
   }
 
-  const readyPlans: ReadyPlan[] = overview.kids.flatMap((kid) =>
-    kid.matured.map((plan) => ({ ...plan, kid })),
-  );
-
-  const kidColumns: Column<OverviewKid>[] = [
-    {
-      key: 'kid',
-      header: t('col_name'),
-      primary: true,
-      cell: (kid) => (
-        <LinkButton
-          to={paths.parentKid(kid.kid_id)}
-          variant="quiet"
-          className={`${styles.kidLink} ${styles.nameLink}`}
-        >
-          <UserText>{kid.display_name}</UserText>
-        </LinkButton>
-      ),
-    },
-    {
-      key: 'total',
-      header: t('col_total'),
-      cell: (kid) => <Money agorot={kid.total_saved} format={money} />,
-    },
-    {
-      key: 'month',
-      header: t('col_month'),
-      cell: (kid) => (
-        <>
-          <Money agorot={kid.pocket_money_deposited} format={money} /> {tCommon('of')}{' '}
-          <Money agorot={kid.min_saving} format={money} />
-        </>
-      ),
-    },
-    {
-      key: 'status',
-      header: t('col_status'),
-      cell: (kid) =>
-        kid.shortfall ? (
-          <Tag tone="warning">{t('status_below')}</Tag>
-        ) : (
-          <Tag tone="positive">{t('status_met')}</Tag>
-        ),
-    },
-    {
-      key: 'ready',
-      header: t('col_ready'),
-      cell: (kid) =>
-        kid.matured.length === 0 ? (
-          tCommon('none')
-        ) : (
-          <ul className={styles.readyList}>
-            {kid.matured.map((plan) => (
-              <li key={plan.plan_id}>
-                <LinkButton to={paths.parentPlan(plan.plan_id)} variant="quiet" className={styles.nameLink}>
-                  <UserText>{plan.name}</UserText>
-                </LinkButton>
-                <span className={styles.readyLine}>
-                  <Money agorot={plan.balance} format={money} />
-                </span>
-                <span className={styles.readyLine}>{date(plan.matures_on)}</span>
-              </li>
-            ))}
-          </ul>
-        ),
-    },
-  ];
-
-  const readyColumns: Column<ReadyPlan>[] = [
-    {
-      key: 'kid',
-      header: t('col_name'),
-      primary: true,
-      cell: (plan) => (
-        <LinkButton
-          to={paths.parentKid(plan.kid.kid_id)}
-          variant="quiet"
-          className={`${styles.kidLink} ${styles.nameLink}`}
-        >
-          <UserText>{plan.kid.display_name}</UserText>
-        </LinkButton>
-      ),
-    },
-    {
-      key: 'plan',
-      header: t('col_plan'),
-      cell: (plan) => (
-        <LinkButton to={paths.parentPlan(plan.plan_id)} variant="quiet" className={styles.nameLink}>
-          <UserText>{plan.name}</UserText>
-        </LinkButton>
-      ),
-    },
-    {
-      key: 'balance',
-      header: t('col_balance'),
-      cell: (plan) => <Money agorot={plan.balance} format={money} />,
-    },
-    { key: 'matured', header: t('col_matured'), cell: (plan) => date(plan.matures_on) },
-  ];
-
   return (
     <div className={styles.body}>
-      {readyPlans.length > 0 ? (
-        <section className={styles.section} aria-labelledby="ready-heading">
-          <h2 id="ready-heading">{t('ready_heading')}</h2>
-          <DataList
-            caption={t('ready_caption')}
-            columns={readyColumns}
-            rows={readyPlans}
-            rowKey={(plan) => plan.plan_id}
-          />
-        </section>
-      ) : null}
-      <Slot name="parent-overview-requests" props={{ overview, onChanged }} />
-      <section className={styles.section} aria-labelledby="kids-heading">
-        <h2 id="kids-heading">{t('kids_heading')}</h2>
-        <DataList
-          caption={t('kids_caption')}
-          columns={kidColumns}
-          rows={overview.kids}
-          rowKey={(kid) => kid.kid_id}
-        />
-      </section>
-      <Slot name="parent-overview-extras" props={{ overview }} />
+      {/* Hidden by CSS while none of its parts has anything to show. */}
+      <div className={styles.queue}>
+        <h2>{t('queue_title')}</h2>
+        <div className={styles.items}>
+          <ReadyPlans overview={overview} />
+          <Slot name="parent-overview-requests" props={{ overview, onChanged }} />
+          <Slot name="parent-overview-extras" props={{ overview }} />
+          <Shortfalls overview={overview} />
+        </div>
+      </div>
+      <Accounts kids={overview.kids} />
     </div>
+  );
+}
+
+function ReadyPlans({ overview }: { overview: Overview }) {
+  const t = useT(overviewMessages);
+  const { money, date } = useFormat();
+  const plans = overview.kids.flatMap((kid) => kid.matured.map((plan) => ({ ...plan, kid })));
+  if (plans.length === 0) return null;
+  return (
+    <section className={styles.part} aria-labelledby="ready-heading">
+      <h3 id="ready-heading">{t('ready_heading')}</h3>
+      <ul className={rows.rows} aria-label={t('ready_caption')}>
+        {plans.map((plan) => (
+          <li key={plan.plan_id} className={rows.row}>
+            <Monogram name={plan.kid.display_name} size={36} />
+            <div className={rows.main}>
+              <p className={rows.title}>
+                <LinkButton to={paths.parentPlan(plan.plan_id)} variant="quiet" className={rows.link}>
+                  <UserText>{plan.name}</UserText>
+                </LinkButton>
+              </p>
+              <p className={rows.title}>
+                <LinkButton to={paths.parentKid(plan.kid.kid_id)} variant="quiet" className={rows.link}>
+                  <UserText>{plan.kid.display_name}</UserText>
+                </LinkButton>
+                <span className={rows.sub}>{date(plan.matures_on)}</span>
+              </p>
+            </div>
+            <Money agorot={plan.balance} format={money} className={rows.amount} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Shortfalls({ overview }: { overview: Overview }) {
+  const t = useT(overviewMessages);
+  const { money } = useFormat();
+  const short = overview.kids.filter((kid) => kid.shortfall);
+  if (short.length === 0) return null;
+  return (
+    <ul className={rows.rows}>
+      {short.map((kid) => (
+        <li key={kid.kid_id} className={rows.row}>
+          <Monogram name={kid.display_name} size={36} />
+          <div className={rows.main}>
+            <p className={rows.title}>
+              {t('short_line', {
+                name: isolate(kid.display_name),
+                amount: isolate(money(kid.min_saving - kid.pocket_money_deposited)),
+              })}
+            </p>
+            <p className={rows.sub}>
+              {t('short_detail', {
+                done: isolate(money(kid.pocket_money_deposited)),
+                min: isolate(money(kid.min_saving)),
+              })}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

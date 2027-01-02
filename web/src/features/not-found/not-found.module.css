@@ -1,0 +1,5 @@
+.lead {
+  margin-block-end: var(--space-6);
+  font-size: 1.25rem;
+  color: var(--color-secondary);
+}

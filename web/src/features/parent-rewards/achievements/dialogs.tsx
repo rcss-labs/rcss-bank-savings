@@ -1,4 +1,5 @@
 import { type ReactNode, useId, useRef, useState } from 'react';
+import { Monogram } from '@/art';
 import {
   type Achievement,
   ApiError,
@@ -135,9 +136,12 @@ export function AwardDialog({
             }
             return (
               <fieldset key={kid.id} aria-labelledby={nameId} className={styles.kidRow}>
-                <UserText id={nameId} className={styles.strong}>
-                  {kid.display_name}
-                </UserText>
+                <span className={styles.kidName}>
+                  <Monogram name={kid.display_name} size={36} />
+                  <UserText id={nameId} className={styles.strong}>
+                    {kid.display_name}
+                  </UserText>
+                </span>
                 {action}
               </fieldset>
             );

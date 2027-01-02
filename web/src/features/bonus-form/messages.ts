@@ -3,6 +3,8 @@ import { defineMessages } from '@/lib/i18n';
 export const bonusFormMessages = defineMessages({
   he: {
     title: 'רישום בונוס',
+    recorded: 'הבונוס נרשם',
+    again: 'בונוס נוסף',
     amount: 'סכום (₪)',
     note_label: 'הערה (לא חובה)',
     note_hint: 'הילד רואה את ההערה ליד התנועה. עד 500 תווים.',
@@ -10,7 +12,6 @@ export const bonusFormMessages = defineMessages({
     notice:
       'בונוס הוא כסף מהבנק. הוא נחשב רווח וחייב במס כשמוציאים אותו, ולא נספר במינימום החודשי, ברצפים, באתגרים או בתקרות ההפקדה. בונוס שנרשם ביד משולם מיד ונספר במגבלת הבונוס החודשית של {kid}.',
     notice_unnamed_kid: 'הילד',
-    preview_empty: 'אחרי שמקלידים סכום תופיע כאן היתרה החדשה.',
     balance_today: 'יתרה היום',
     bonus: 'בונוס',
     new_balance: 'יתרה חדשה',
@@ -20,6 +21,8 @@ export const bonusFormMessages = defineMessages({
   },
   en: {
     title: 'Record a bonus',
+    recorded: 'Bonus recorded',
+    again: 'Record another bonus',
     amount: 'Amount (₪)',
     note_label: 'Note (optional)',
     note_hint: 'The kid sees this on the entry. Up to 500 characters.',
@@ -27,7 +30,6 @@ export const bonusFormMessages = defineMessages({
     notice:
       'A bonus is money from the bank. It counts as profit and is taxed when taken out, and it does not count toward the monthly minimum, streaks, challenges or deposit limits. A bonus recorded by hand is paid at once and counts toward the monthly bonus limit of {kid}.',
     notice_unnamed_kid: 'the kid',
-    preview_empty: 'Type an amount to see the new balance here.',
     balance_today: 'Balance today',
     bonus: 'Bonus',
     new_balance: 'New balance',

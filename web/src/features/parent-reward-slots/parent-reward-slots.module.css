@@ -5,6 +5,19 @@
   gap: var(--space-1);
 }
 
+.awards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.awards h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
 /* The h2 above each table names it; the caption stays the accessible name but is not drawn. */
 .section caption {
   position: absolute;
@@ -64,9 +77,9 @@
 
 .figures {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: var(--space-4);
-  margin: 0;
+  margin: 0 0 var(--space-3);
 }
 
 .stat {
@@ -102,10 +115,4 @@
   color: var(--color-secondary);
   font-size: var(--text-sm);
   margin-inline-end: var(--space-2);
-}
-
-@media (min-width: 1024px) {
-  .figures {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
 }

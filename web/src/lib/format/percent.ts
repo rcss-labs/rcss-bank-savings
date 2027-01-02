@@ -19,3 +19,8 @@ export function parsePercentToBP(raw: string): number | null {
   if (!match) return null;
   return Number((match[1] ?? '') + (match[2] ?? '').padEnd(2, '0'));
 }
+
+/** Whole percent of the goal, rounded down as in GoalTrack, so a goal never reads as reached early. */
+export function goalPercent(balance: number, goal: number): number {
+  return Math.floor((Math.min(Math.max(balance, 0), goal) * 100) / goal);
+}

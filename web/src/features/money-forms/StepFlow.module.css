@@ -1,0 +1,287 @@
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.steps [aria-current] {
+  color: var(--color-text);
+  font-weight: var(--weight-strong);
+}
+
+/* Done and current circles are filled. */
+.mark:has(svg),
+.steps [aria-current] .mark {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: none;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-8);
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 35rem) minmax(0, 27.5rem);
+    justify-content: space-between;
+    gap: var(--space-12);
+  }
+}
+
+.step {
+  min-inline-size: 0;
+  animation: enter var(--duration-enter) var(--ease);
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-inline-size: 0;
+}
+
+.alerts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.alerts:empty {
+  display: none;
+}
+
+/* Scrolled into view, it stops above the fixed bar instead of under it. */
+.atBar {
+  scroll-margin-block-end: calc(var(--bar-height) + var(--space-8));
+}
+
+.summary {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-negative-soft);
+  border-inline-start: 4px solid var(--color-negative);
+}
+
+.goTo {
+  min-block-size: var(--target-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-negative);
+  font-weight: var(--weight-medium);
+  text-align: start;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.retry {
+  margin-block-start: var(--space-2);
+}
+
+.note {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+}
+
+.slip,
+.receipt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6) var(--space-5);
+  background: var(--color-surface);
+}
+
+.slip {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elev-dialog);
+}
+
+.rows {
+  margin: 0;
+}
+
+.row,
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.row dt {
+  color: var(--color-secondary);
+}
+
+.rows dd {
+  margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.total {
+  border-block-start: 3px double var(--color-border-strong);
+  font-weight: var(--weight-strong);
+  font-size: var(--text-md);
+}
+
+.hint {
+  display: block;
+  font-size: var(--text-sm);
+}
+
+.receiptShadow {
+  max-inline-size: 27.5rem;
+  filter: drop-shadow(0 1px 1px rgb(20 32 27 / 0.12)) drop-shadow(0 14px 28px rgb(20 32 27 / 0.14));
+}
+
+.receipt {
+  position: relative;
+  padding-block-end: var(--space-10);
+  border-start-start-radius: var(--radius-sm);
+  border-start-end-radius: var(--radius-sm);
+  /* The torn edge. */
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 16px 100%;
+}
+
+.receipt h2 {
+  /* As tall as the stamp beside it, so that the first rule starts below the stamp. */
+  display: flex;
+  align-items: center;
+  min-block-size: 4.25rem;
+  max-inline-size: 75%;
+  font-size: var(--text-lg);
+}
+
+.receipt .row {
+  border-block-start: 1px dashed var(--color-border-strong);
+}
+
+.stamp {
+  position: absolute;
+  inset-block-start: var(--space-5);
+  inset-inline-end: var(--space-5);
+  transform: rotate(5deg);
+}
+
+.stamp:dir(rtl) {
+  transform: rotate(-5deg);
+}
+
+.end {
+  padding-block-start: var(--space-4);
+  border-block-start: 3px double var(--color-border-strong);
+}
+
+.small {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+  overflow-wrap: anywhere;
+}
+
+.figure,
+.receiptFigure {
+  display: block;
+  font-family: var(--disp);
+  font-size: var(--text-compare);
+  line-height: var(--leading-tight);
+  font-weight: var(--weight-medium);
+}
+
+.receiptFigure {
+  font-size: var(--text-receipt);
+}
+
+.after {
+  color: var(--plan-deep);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.planName {
+  font-size: var(--text-md);
+  font-family: var(--disp);
+  font-weight: var(--weight-strong);
+}
+
+.planName .small {
+  font-family: var(--text);
+  font-weight: var(--weight-regular);
+}
+
+.balances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+}
+
+.choiceError {
+  margin-block-start: calc(var(--space-3) * -1);
+  color: var(--color-negative);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+/* Two long labels share one phone bar. */
+.doneBar > * {
+  padding-inline: var(--space-2);
+}
+
+/* Beside the other content, the actions start where the slip, the receipt or the form starts. */
+@media (min-width: 1024px) {
+  .form .actions {
+    justify-content: flex-start;
+  }
+}

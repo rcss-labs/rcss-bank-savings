@@ -1,9 +1,15 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
   min-inline-size: 0;
-  max-inline-size: 56rem;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-inline-size: 0;
 }
 
 .section {
@@ -13,20 +19,47 @@
   min-inline-size: 0;
 }
 
-.section h2 {
-  margin: 0;
-}
-
 .intro {
   margin: 0;
   color: var(--color-secondary);
+}
+
+/* The one lifted object on the page: what is about to be opened. */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-6);
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--lift);
+}
+
+.plan {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  font-family: var(--disp);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.plan > svg {
+  flex: none;
 }
 
 .summary {
   display: grid;
   gap: var(--space-2);
   margin: 0;
-  padding-inline-start: var(--space-5);
+  padding: 0;
+}
+
+.summary li {
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--color-hairline);
 }
 
 .note {
@@ -39,4 +72,31 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
+}
+
+@media (min-width: 1000px) {
+  .form {
+    display: grid;
+    grid-template-columns: minmax(0, 35rem) minmax(0, 27.5rem);
+    justify-content: space-between;
+    align-items: start;
+    column-gap: var(--space-8);
+  }
+
+  .fields {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .sheet {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    position: sticky;
+    inset-block-start: var(--space-4);
+  }
+
+  .actions {
+    grid-column: 1;
+    grid-row: 2;
+  }
 }

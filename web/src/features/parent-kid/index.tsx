@@ -1,6 +1,9 @@
 import { type FormEvent, use, useState } from 'react';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
+import { emblemFor, Monogram, Stamp } from '@/art';
+import { GoalTrack } from '@/charts';
+import { ResetPasswordDialog, StatusDialog } from '@/features/parent-people/dialogs';
 import {
   getKidHome,
   type Home,
@@ -10,23 +13,17 @@ import {
   listUsers,
   type Plan,
   type Policy,
-  type PolicyRule,
-  resetPassword,
   type User,
   updateUser,
 } from '@/lib/api';
 import { useAction, useLoad } from '@/lib/async';
 import { amountText, type Formatter, parseMoney, useFormat } from '@/lib/format';
-import { common, errorMessage, errors, type Lang, policyRuleMessage, useT } from '@/lib/i18n';
+import { common, errorMessage, errors, type Lang, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
 import {
   Button,
-  Card,
-  CloseIcon,
   type Column,
-  ConfirmBar,
   DataList,
-  Dialog,
   ErrorState,
   Field,
   LinkButton,
@@ -36,13 +33,11 @@ import {
   MoneyInput,
   Notice,
   Page,
-  ProgressBar,
   Select,
   Tag,
   TextInput,
   UserText,
 } from '@/ui';
-import { applicableRules } from '../change-password/rules';
 import NotFound from '../not-found';
 import { parentKidMessages } from './messages';
 import styles from './ParentKid.module.css';
@@ -99,33 +94,80 @@ export default function ParentKid() {
 
 function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
   const t = useT(parentKidMessages);
-  const tErrors = useT(errors);
   const f = useFormat();
   // The saved account: it replaces the loaded one after each successful change.
   const [kid, setKid] = useState(loadedKid);
   const [resetDone, setResetDone] = useState(false);
-  const [confirmingActive, setConfirmingActive] = useState(false);
-  const [resetting, setResetting] = useState(false);
+  const [dialog, setDialog] = useState<'status' | 'reset' | null>(null);
+  // Bumped on every opening: each opening mounts a fresh dialog, so a typed password does not come back.
+  const [openings, setOpenings] = useState(0);
 
-  const toggleActive = useAction(async () => {
-    setKid(await updateUser(kid.id, { active: !kid.active }));
-    setConfirmingActive(false);
-  });
-
-  const closeConfirm = () => {
-    setConfirmingActive(false);
-    toggleActive.reset();
+  const openDialog = (kind: 'status' | 'reset') => {
+    setDialog(kind);
+    setOpenings((count) => count + 1);
   };
+  const close = () => setDialog(null);
 
   return (
     <Page
+      tone="brand"
       title={kid.display_name}
       titleIsUserText
       back={{ to: paths.parentOverview(), label: t('back') }}
       actions={
-        <LinkButton to={paths.parentOpenPlan(kid.id)} variant="secondary">
+        <LinkButton to={paths.parentOpenPlan(kid.id)}>
           {t('open_plan', { name: isolate(kid.display_name) })}
         </LinkButton>
+      }
+      band={
+        <div className={styles.band}>
+          {/* The monogram and the tag are light objects on the green band. */}
+          <div className={styles.who}>
+            <span data-surface="light">
+              <Monogram name={kid.display_name} size={56} />
+            </span>
+            <span data-surface="light">
+              <Tag tone={kid.active ? 'positive' : 'neutral'}>
+                {kid.active ? t('status_active') : t('status_inactive')}
+              </Tag>
+            </span>
+            <span className={styles.username}>
+              {t('username')}: <bdi dir="ltr">{kid.username}</bdi>
+            </span>
+          </div>
+          <div className={styles.figures}>
+            <div className={styles.stat}>
+              <span className={styles.label}>{t('total_saved')}</span>
+              <Money
+                figure
+                className={styles.figure}
+                agorot={home.total_saved}
+                format={f.money}
+                tone="plain"
+              />
+            </div>
+            <div className={styles.stat}>
+              <span className={styles.label}>{t('interest_earned')}</span>
+              <Money
+                className={styles.smallFigure}
+                agorot={home.total_interest_earned}
+                format={f.money}
+                tone="plain"
+              />
+            </div>
+            {home.total_bonuses_earned > 0 ? (
+              <div className={styles.stat}>
+                <span className={styles.label}>{t('bonuses_earned')}</span>
+                <Money
+                  className={styles.smallFigure}
+                  agorot={home.total_bonuses_earned}
+                  format={f.money}
+                  tone="plain"
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
       }
     >
       {resetDone ? (
@@ -133,52 +175,17 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
           {t('reset_done', { name: isolate(kid.display_name) })}
         </Notice>
       ) : null}
-      <div className={styles.tags}>
-        <Tag tone={kid.active ? 'positive' : 'neutral'}>
-          {kid.active ? t('status_active') : t('status_inactive')}
-        </Tag>
-        <span className={styles.muted}>
-          {t('username')}: <bdi dir="ltr">{kid.username}</bdi>
-        </span>
-      </div>
-
-      <Card className={styles.stats}>
-        <div className={styles.stat}>
-          <span className={styles.label}>{t('total_saved')}</span>
-          <Money figure className={styles.figure} agorot={home.total_saved} format={f.money} tone="plain" />
-        </div>
-        <div className={styles.stat}>
-          <span className={styles.label}>{t('interest_earned')}</span>
-          <Money
-            className={styles.figure}
-            agorot={home.total_interest_earned}
-            format={f.money}
-            tone="plain"
-          />
-        </div>
-        {home.total_bonuses_earned > 0 ? (
-          <div className={styles.stat}>
-            <span className={styles.label}>{t('bonuses_earned')}</span>
-            <Money
-              className={styles.figure}
-              agorot={home.total_bonuses_earned}
-              format={f.money}
-              tone="plain"
-            />
-          </div>
-        ) : null}
-      </Card>
 
       <section className={styles.section} aria-labelledby="kid-plans">
         <h2 id="kid-plans">{t('plans_title')}</h2>
         {home.plans.length === 0 ? (
           <p className={styles.muted}>{t('plans_empty')}</p>
         ) : (
-          <div className={styles.plans}>
+          <ul className={styles.plans}>
             {home.plans.map((plan) => (
-              <PlanCard key={plan.plan_id} plan={plan} f={f} />
+              <PlanRow key={plan.plan_id} plan={plan} f={f} />
             ))}
-          </div>
+          </ul>
         )}
       </section>
 
@@ -191,64 +198,45 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
 
       <div className={styles.columns}>
         <SettingsForm kid={kid} onSaved={setKid} />
-        <Card className={styles.stack}>
-          <h2>{t('account_title')}</h2>
-          <div className={styles.actionRow}>
-            <Button variant="secondary" onClick={() => setConfirmingActive(true)}>
-              {kid.active ? t('deactivate') : t('reactivate')}
-            </Button>
-          </div>
-          <h2 className={styles.cardTitle}>{t('password_title')}</h2>
+        <section className={styles.account} aria-labelledby="kid-account">
+          <h2 id="kid-account">{t('account_title')}</h2>
+          <Button variant="secondary" onClick={() => openDialog('status')}>
+            {kid.active ? t('deactivate') : t('reactivate')}
+          </Button>
+          <h3>{t('password_title')}</h3>
           <p className={styles.muted}>{t('password_hint', { name: isolate(kid.display_name) })}</p>
-          <div className={styles.actionRow}>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setResetDone(false);
-                setResetting(true);
-              }}
-            >
-              {t('reset')}
-            </Button>
-          </div>
-        </Card>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setResetDone(false);
+              openDialog('reset');
+            }}
+          >
+            {t('reset')}
+          </Button>
+        </section>
       </div>
 
-      <Dialog
-        open={confirmingActive}
-        onClose={closeConfirm}
-        title={t(kid.active ? 'deactivate_title' : 'reactivate_title', { name: isolate(kid.display_name) })}
+      <StatusDialog
+        key={`status-${openings}`}
+        open={dialog === 'status'}
+        user={kid}
         closeLabel={t('close')}
-        footer={
-          <ConfirmBar>
-            <Button variant="secondary" onClick={closeConfirm}>
-              {t('cancel')}
-            </Button>
-            <Button
-              variant={kid.active ? 'danger' : 'primary'}
-              pending={toggleActive.pending}
-              onClick={() => void toggleActive.run()}
-            >
-              {kid.active ? t('deactivate') : t('reactivate')}
-            </Button>
-          </ConfirmBar>
-        }
-      >
-        {toggleActive.error ? (
-          <Notice tone="error" className={styles.notice}>
-            {errorMessage(tErrors, toggleActive.error)}
-          </Notice>
-        ) : null}
-        <p>{t(kid.active ? 'deactivate_body' : 'reactivate_body', { name: isolate(kid.display_name) })}</p>
-      </Dialog>
-
-      <ResetDialog
-        open={resetting}
-        kid={kid}
+        onClose={close}
+        onChanged={(saved) => {
+          setKid(saved);
+          close();
+        }}
+      />
+      <ResetPasswordDialog
+        key={`reset-${openings}`}
+        open={dialog === 'reset'}
+        user={kid}
         policy={kidPolicy}
-        onClose={() => setResetting(false)}
-        onDone={() => {
-          setResetting(false);
+        closeLabel={t('close')}
+        onClose={close}
+        onReset={() => {
+          close();
           setResetDone(true);
         }}
       />
@@ -256,58 +244,51 @@ function KidView({ kid: loadedKid, home, closedPlans, kidPolicy }: Loaded) {
   );
 }
 
-function PlanCard({ plan, f }: { plan: HomePlan; f: Formatter }) {
+function PlanRow({ plan, f }: { plan: HomePlan; f: Formatter }) {
   const t = useT(parentKidMessages);
   const Link = use(LinkContext);
   const goal = plan.goal_amount;
+  const emblem = emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: goal !== undefined });
   return (
-    <Card className={styles.planCard}>
-      <div className={styles.planHead}>
-        <h3>
-          <Link to={paths.parentPlan(plan.plan_id)} className={styles.planLink}>
-            <UserText>{plan.name}</UserText>
-          </Link>
-        </h3>
-        {goal !== undefined ? <Tag tone="accent">{t('plan_goal_tag')}</Tag> : null}
-        {plan.status === 'matured' ? <Tag tone="warning">{t('plan_ready_tag')}</Tag> : null}
+    <li>
+      <Stamp emblem={emblem} size={44} />
+      <div className={styles.planText}>
+        <div className={styles.planHead}>
+          <h3>
+            <Link to={paths.parentPlan(plan.plan_id)} className={styles.planLink}>
+              <UserText>{plan.name}</UserText>
+            </Link>
+          </h3>
+          {goal !== undefined ? <Tag tone="accent">{t('plan_goal_tag')}</Tag> : null}
+          {plan.status === 'matured' ? <Tag tone="warning">{t('plan_ready_tag')}</Tag> : null}
+        </div>
+        <p className={styles.muted}>
+          {t('plan_rate_until', {
+            rate: f.percent(plan.current_rate_bp),
+            date: f.date(plan.matures_on, 'month'),
+          })}
+        </p>
+        <p className={styles.muted}>{t('plan_net', { amount: f.money(plan.net_if_ended_today) })}</p>
       </div>
       <div className={styles.balance}>
         <Money agorot={plan.balance} format={f.money} tone="plain" />
         {goal !== undefined ? (
-          <>
-            {' '}
-            <span className={styles.of}>{t('plan_goal_of', { goal: f.money(goal) })}</span>
-          </>
+          <span className={styles.of}>{t('plan_goal_of', { goal: f.money(goal) })}</span>
         ) : null}
       </div>
       {goal !== undefined ? (
-        <>
-          <ProgressBar
-            value={plan.balance}
-            max={goal}
-            label={t('plan_goal_progress')}
-            tone={plan.goal_reached ? 'done' : 'goal'}
-          />
-          <div className={styles.line}>
-            {plan.goal_reached ? (
-              <Tag tone="positive">{t('plan_goal_reached')}</Tag>
-            ) : (
-              <span>
-                {t('plan_goal_left')}:{' '}
-                <Money agorot={plan.goal_remaining ?? 0} format={f.money} tone="plain" />
-              </span>
-            )}
-          </div>
-        </>
+        <div className={styles.goal}>
+          <GoalTrack balance={plan.balance} goal={goal} emblem={emblem} />
+          {plan.goal_reached ? (
+            <Tag tone="positive">{t('plan_goal_reached')}</Tag>
+          ) : (
+            <p className={styles.muted}>
+              {t('plan_goal_left')}: <Money agorot={plan.goal_remaining ?? 0} format={f.money} tone="plain" />
+            </p>
+          )}
+        </div>
       ) : null}
-      <p className={styles.muted}>
-        {t('plan_rate_until', {
-          rate: f.percent(plan.current_rate_bp),
-          date: f.date(plan.matures_on, 'month'),
-        })}
-      </p>
-      <p className={styles.muted}>{t('plan_net', { amount: f.money(plan.net_if_ended_today) })}</p>
-    </Card>
+    </li>
   );
 }
 
@@ -402,8 +383,8 @@ function SettingsForm({ kid, onSaved }: { kid: User; onSaved: (kid: User) => voi
   };
 
   return (
-    <Card>
-      <h2 className={styles.cardTitle}>{t('settings_title')}</h2>
+    <section className={styles.settings} aria-labelledby="kid-settings">
+      <h2 id="kid-settings">{t('settings_title')}</h2>
       <form className={styles.form} onSubmit={submit} noValidate>
         {save.error ? <Notice tone="error">{errorMessage(tErrors, save.error)}</Notice> : null}
         {saved ? <Notice tone="success">{t('saved')}</Notice> : null}
@@ -454,106 +435,6 @@ function SettingsForm({ kid, onSaved }: { kid: User; onSaved: (kid: User) => voi
           </Button>
         </div>
       </form>
-    </Card>
-  );
-}
-
-function ResetDialog({
-  open,
-  kid,
-  policy,
-  onClose,
-  onDone,
-}: {
-  open: boolean;
-  kid: User;
-  policy: Policy;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const t = useT(parentKidMessages);
-  const tErrors = useT(errors);
-  const [password, setPassword] = useState('');
-  const [submitted, setSubmitted] = useState(false);
-
-  const reset = useAction(async () => {
-    await resetPassword(kid.id, password);
-    setPassword('');
-    setSubmitted(false);
-    onDone();
-  });
-
-  const close = () => {
-    setPassword('');
-    setSubmitted(false);
-    reset.reset();
-    onClose();
-  };
-
-  const failure = reset.error;
-  const failedRules: PolicyRule[] = failure?.code === 'password_policy_failed' ? (failure.rules ?? []) : [];
-  const missing = submitted && password === '';
-  const formId = 'reset-password-form';
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setSubmitted(true);
-    if (password === '') return;
-    await reset.run();
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onClose={close}
-      title={t('reset_title', { name: isolate(kid.display_name) })}
-      closeLabel={t('close')}
-      footer={
-        <ConfirmBar>
-          <Button variant="secondary" onClick={close}>
-            {t('cancel')}
-          </Button>
-          <Button type="submit" form={formId} variant="danger" pending={reset.pending}>
-            {t('reset_submit')}
-          </Button>
-        </ConfirmBar>
-      }
-    >
-      <form id={formId} className={styles.form} onSubmit={submit} noValidate>
-        {failure ? <Notice tone="error">{errorMessage(tErrors, failure)}</Notice> : null}
-        <p>{t('reset_note', { name: isolate(kid.display_name) })}</p>
-        <Field label={t('reset_field')} {...(missing ? { error: t('reset_required') } : {})}>
-          <TextInput
-            className={styles.temporary}
-            value={password}
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            onChange={(event) => {
-              reset.reset();
-              setPassword(event.target.value);
-            }}
-          />
-        </Field>
-        <div>
-          <h3 className={styles.rulesTitle}>{t('reset_rules_title')}</h3>
-          <ul className={styles.rules}>
-            {applicableRules(policy).map((rule) => {
-              const failed = failedRules.includes(rule);
-              return (
-                <li key={rule} className={failed ? styles.failed : styles.ok}>
-                  {failed ? <CloseIcon /> : <span aria-hidden="true">•</span>}
-                  <span>
-                    {policyRuleMessage(tErrors, rule, policy)}
-                    {failed ? <span className="sr-only"> {t('rule_not_met')}</span> : null}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          {policy.require_lower ? <p className={styles.muted}>{t('reset_keyboard_note')}</p> : null}
-        </div>
-      </form>
-    </Dialog>
+    </section>
   );
 }

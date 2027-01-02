@@ -1,19 +1,65 @@
+/* A ring beside the words; no frame and no background of its own. */
 .card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.ring,
+.flag {
+  inline-size: 4.5rem;
+  block-size: 4.5rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.ring {
+  --share: 0;
+  position: relative;
+  font: var(--weight-strong) var(--text-base) var(--disp);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--color-accent) calc(var(--share) * 1%), var(--color-hairline) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+  forced-color-adjust: none;
+}
+
+.flag {
+  background: var(--mint);
+  color: var(--color-accent);
+}
+
+.flag :global(svg.icon) {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.body {
   display: flex;
   flex-direction: column;
+  gap: var(--space-1);
+  min-inline-size: 0;
 }
 
 .head {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2);
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
 }
 
 .name {
   margin: 0;
   min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .description,
@@ -30,17 +76,14 @@
 .progressLine {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
   gap: 0 var(--space-3);
   font-size: var(--text-sm);
 }
 
 .finished {
   display: flex;
-  flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
+  gap: var(--space-1) var(--space-3);
   font-size: var(--text-sm);
 }

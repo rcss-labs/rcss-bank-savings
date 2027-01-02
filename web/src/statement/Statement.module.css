@@ -1,0 +1,253 @@
+/* Rows are stacked on a narrow statement and a table on a wide one, whatever the screen around it. */
+.statement {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.table th,
+.table td {
+  padding: 0;
+  text-align: start;
+  font-weight: var(--weight-regular);
+  overflow-wrap: anywhere;
+}
+
+.table .end {
+  text-align: end;
+}
+
+/* Amounts read left to right in Hebrew too, so the box sets that direction and "end" is the right side. */
+.figure {
+  display: inline-block;
+  min-inline-size: 7rem;
+  direction: ltr;
+  text-align: end;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* One size for every amount, or their decimal points drift apart; weight alone sets the balance out. */
+.figure bdi {
+  font-size: var(--text-base);
+}
+
+.table,
+.table caption,
+.table tbody,
+.table tfoot {
+  display: block;
+}
+
+.table thead {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.table tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.table .month {
+  align-items: baseline;
+  padding-block: var(--space-6) var(--space-2);
+  border: 0;
+  color: var(--color-secondary);
+}
+
+.table .month th {
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  color: var(--color-text);
+}
+
+.table .description {
+  grid-area: 1 / 1;
+  font-size: var(--text-base);
+}
+
+.table .in,
+.table .out {
+  grid-area: 1 / 2;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.table .action {
+  grid-column: 1 / -1;
+}
+
+.table .in:empty,
+.table .out:empty,
+.table .action:empty,
+.table tfoot td:empty {
+  display: none;
+}
+
+.table .date,
+.table .balance {
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+/* The balance is the figure that counts. */
+.table .balance bdi {
+  font-weight: var(--weight-medium);
+  color: var(--color-text);
+}
+
+/* A bolder weight widens the digits and moves the decimal point, so the total goes no heavier than this. */
+.table tfoot .total bdi {
+  font-weight: var(--weight-medium);
+}
+
+.table .date {
+  grid-area: 2 / 1;
+}
+
+.table .balance {
+  grid-area: 2 / 2;
+  text-align: end;
+}
+
+.balance::before {
+  content: attr(data-label) " ";
+}
+
+.table tfoot tr {
+  padding-block: var(--space-1);
+  border: 0;
+}
+
+.table tfoot tr:first-child {
+  margin-block-start: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 3px double var(--color-border-strong);
+}
+
+.table tfoot .total > * {
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+
+.moment {
+  white-space: nowrap;
+}
+
+.sub {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-muted);
+}
+
+.note,
+.empty {
+  margin-block: var(--space-3) 0;
+  font-size: var(--text-sm);
+  color: var(--color-secondary);
+}
+
+@container (min-width: 48rem) {
+  .table {
+    display: table;
+  }
+
+  .table tbody {
+    display: table-row-group;
+  }
+
+  .table tfoot {
+    display: table-footer-group;
+  }
+
+  .table thead {
+    display: table-header-group;
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+
+  .table tr,
+  .table tfoot tr,
+  .table tfoot tr:first-child,
+  .table .month {
+    display: table-row;
+  }
+
+  .table th,
+  .table td,
+  .table .month th,
+  .table .month td {
+    display: table-cell;
+    padding: var(--space-3) var(--space-2);
+    border-block-start: 1px solid var(--color-hairline);
+    vertical-align: top;
+  }
+
+  .table .month th,
+  .table .month td {
+    padding-block-start: var(--space-6);
+    border: 0;
+    vertical-align: baseline;
+  }
+
+  .statement .table thead th {
+    border: 0;
+    font-size: var(--text-xs);
+    color: var(--color-secondary);
+    white-space: nowrap;
+  }
+
+  .table .in:empty,
+  .table .out:empty,
+  .table .action:empty,
+  .table tfoot td:empty {
+    display: table-cell;
+  }
+
+  .table .date,
+  .table .balance {
+    font-size: var(--text-sm);
+    color: inherit;
+    white-space: nowrap;
+  }
+
+  .balance::before {
+    content: none;
+  }
+
+  .table tfoot tr > * {
+    padding-block: var(--space-1);
+    border: 0;
+    text-align: end;
+  }
+
+  .table tfoot tr:first-child > * {
+    padding-block-start: var(--space-3);
+    border-block-start: 3px double var(--color-border-strong);
+  }
+}
+
+/* A reversed entry is dimmed, not struck out. */
+table.table tbody .cancelled td,
+table.table tbody .cancelled td bdi {
+  color: var(--color-muted);
+}
+
+/* Left to right, the balance already ends on the edge; a fixed box would only push its label away. */
+.table tbody .balance:dir(ltr) .figure {
+  min-inline-size: 0;
+}

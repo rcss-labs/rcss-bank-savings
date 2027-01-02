@@ -19,6 +19,7 @@ import { useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { RewardIcon } from '@/rewards';
+import { Badge } from '@/rewards/icons';
 import { Button, type Column, DataList, ErrorState, LoadingState, Money, Notice, Tag, UserText } from '@/ui';
 import { AchievementDialog } from './AchievementDialog';
 import styles from './Achievements.module.css';
@@ -125,8 +126,17 @@ export default function AchievementsTab() {
       primary: true,
       cell: (achievement) => (
         <span className={styles.nameCell}>
-          <RewardIcon id={achievement.icon} />
-          <UserText>{achievement.name}</UserText>
+          <Badge icon={achievement.icon} earned={achievement.active} size={56} />
+          <span className={styles.nameText}>
+            <strong>
+              <UserText>{achievement.name}</UserText>
+            </strong>
+            {achievement.description ? (
+              <span className={styles.description}>
+                <UserText>{achievement.description}</UserText>
+              </span>
+            ) : null}
+          </span>
         </span>
       ),
     },

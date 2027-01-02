@@ -1,25 +1,26 @@
-import { useMemo } from 'react';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
 import { Slot } from '@/app/slots';
-import { GrowthChart } from '@/charts';
+import { emblemFor, Stamp } from '@/art';
+import { GoalTrack, GrowthChart } from '@/charts';
 import {
   type Entry,
+  getForecast,
   getPlan,
   getSeries,
+  getSimulation,
   getSummary,
   listEntries,
   type Plan,
   type PlanSummary,
+  type Point,
   type Source,
 } from '@/lib/api';
 import { useLoad } from '@/lib/async';
-import { orderEntries } from '@/lib/entries/entryOrder';
-import { type Formatter, useFormat } from '@/lib/format';
+import { type Formatter, goalPercent, useFormat } from '@/lib/format';
 import {
   common,
   entries as entriesCatalog,
-  entryKindKey,
   errorMessage,
   errors,
   LOCALE,
@@ -29,20 +30,10 @@ import {
   useT,
   withdrawalRuleSentenceKey,
 } from '@/lib/i18n';
-import {
-  Card,
-  type Column,
-  DataList,
-  DefinitionList,
-  ErrorState,
-  LoadingState,
-  Money,
-  Page,
-  ProgressBar,
-  Tag,
-  type TagTone,
-  UserText,
-} from '@/ui';
+import { isolate } from '@/lib/i18n/isolate';
+import { Statement } from '@/statement';
+import { DefinitionList, ErrorState, LoadingState, Money, Page, Tag, type TagTone, UserText } from '@/ui';
+import { wholeMonthsLeft } from '../kid-plan-extras/monthsLeft';
 import NotFound from '../not-found';
 import styles from './KidPlan.module.css';
 import { kidPlanMessages } from './messages';
@@ -107,68 +98,121 @@ type PlanViewProps = {
   entries: Entry[];
 };
 
+/**
+ * Where the money goes if the kid keeps depositing as before: the server's simulation at the forecast's average.
+ * The line is extra, so it is left out when there is nothing to draw or the server will not say (a switched-off
+ * feature, say); the extras cards below report their own errors.
+ */
+function usePace(plan: Plan, summary: PlanSummary): Point[] | undefined {
+  const applies = plan.status === 'active' && plan.is_goal && plan.goal_amount_agorot !== null;
+  const pace = useLoad(
+    async (signal) => {
+      if (!applies) return undefined;
+      const { average_monthly_deposit: average } = await getForecast(plan.id, signal);
+      if (!(average > 0)) return undefined;
+      const months = wholeMonthsLeft(summary.today, plan.matures_on);
+      return (await getSimulation(plan.id, average, months, signal)).points;
+    },
+    [plan.id, applies],
+  );
+  return pace.data;
+}
+
 function PlanView({ plan, summary, series, entries }: PlanViewProps) {
   const t = useT(kidPlanMessages);
   const f = useFormat();
-  const hasGoal = plan.goal_amount_agorot !== null;
+  const emblem = emblemFor(plan);
+  const goal = plan.goal_amount_agorot;
   const open = plan.status === 'active';
   const taxPaid = summary.balance_agorot - summary.net_if_ended_today_agorot;
+  const pace = usePace(plan, summary);
+  const termItems = useTermItems(plan, summary, f);
 
   return (
-    <Page title={plan.name} titleIsUserText back={{ to: paths.kidHome(), label: t('back_home') }}>
-      <div className={styles.tags}>
-        {hasGoal ? <Tag tone="accent">{t('tag_goal')}</Tag> : null}
-        <Tag tone={STATUS_TONE[plan.status]}>{t(`status_${plan.status}`)}</Tag>
-      </div>
-      {plan.status === 'matured' ? <p className={styles.hint}>{t('matured_hint')}</p> : null}
-      {plan.status === 'closed' ? <p className={styles.hint}>{t('closed_hint')}</p> : null}
-
-      <div className={styles.layout}>
-        <div className={styles.stack}>
-          <Card>
-            <div className={styles.stat}>
-              <span className={styles.label}>{t('balance')}</span>
-              <Money
-                className={styles.figureLarge}
-                agorot={summary.balance_agorot}
-                format={f.money}
-                tone="plain"
-                figure
-              />
+    <Page
+      title={plan.name}
+      titleIsUserText
+      tone={emblem}
+      back={{ to: paths.kidHome(), label: t('back_home') }}
+      band={
+        <div className={styles.band}>
+          <div className={styles.lead}>
+            <div className={styles.identity}>
+              <Stamp emblem={emblem} size={88} />
+              <div className={styles.tags}>
+                {goal !== null ? <Tag tone="accent">{t('tag_goal')}</Tag> : null}
+                <Tag tone={STATUS_TONE[plan.status]}>{t(`status_${plan.status}`)}</Tag>
+              </div>
             </div>
-            <div className={styles.putIn}>
-              <span className={styles.label}>{t('deposits_total')}</span>
+            {plan.status === 'matured' ? <p className={styles.hint}>{t('matured_hint')}</p> : null}
+            {plan.status === 'closed' ? <p className={styles.hint}>{t('closed_hint')}</p> : null}
+            <p className={styles.balance}>
+              <span className="sr-only">{t('balance')} </span>
+              <Money agorot={summary.balance_agorot} format={f.money} tone="plain" figure />
+            </p>
+            <p className={styles.hint}>
+              {t('deposits_total')}{' '}
               <Money agorot={summary.deposits_total_agorot} format={f.money} tone="plain" />
-            </div>
-            {hasGoal ? <GoalProgress plan={plan} summary={summary} f={f} /> : null}
-          </Card>
+            </p>
+            {goal !== null ? (
+              <div className={styles.goal}>
+                <GoalTrack balance={summary.balance_agorot} goal={goal} emblem={emblem} />
+                <p>
+                  {summary.goal_reached
+                    ? t('goal_reached')
+                    : t('goal_line', {
+                        percent: f.percent(goalPercent(summary.balance_agorot, goal) * 100),
+                        goal: isolate(f.money(goal)),
+                        left: isolate(f.money(summary.goal_remaining_agorot ?? 0)),
+                      })}
+                </p>
+                {plan.goal_name ? (
+                  <p>
+                    <UserText>{plan.goal_name}</UserText>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+          <div className={styles.requests}>
+            <Slot name="kid-plan-requests" props={{ plan, summary }} />
+          </div>
         </div>
-
-        <Card>
+      }
+    >
+      {series.history.length > 0 || (open && series.projection.length > 0) ? (
+        <section className={styles.sheet}>
           <h2 className={styles.heading}>{t('chart_title')}</h2>
           <GrowthChart
             history={series.history}
             projection={open ? series.projection : []}
-            goal={plan.goal_amount_agorot ?? undefined}
+            pace={pace}
+            goal={goal ?? undefined}
             maturesOn={plan.matures_on}
+            tone="sheet"
+            emblem={emblem}
           />
-        </Card>
+        </section>
+      ) : null}
 
-        <div className={styles.wide}>
-          <Slot name="kid-plan-requests" props={{ plan, summary }} />
-        </div>
+      <div className={styles.extras}>
+        <Slot name="kid-plan-extras" props={{ plan, summary }} />
+      </div>
 
-        <div className={styles.wide}>
-          <Slot name="kid-plan-extras" props={{ plan, summary }} />
-        </div>
-
-        <div className={styles.stack}>
-          <Card>
+      <div className={styles.columns}>
+        <section className={styles.column} aria-labelledby="entries-heading">
+          <h2 id="entries-heading" className={styles.heading}>
+            {t('entries_title')}
+          </h2>
+          <Statement entries={entries} audience="kid" />
+        </section>
+        <div className={styles.side}>
+          <section>
             <h2 className={styles.heading}>{t('terms_title')}</h2>
-            <DefinitionList items={useTermItems(plan, summary, f)} />
-          </Card>
+            <DefinitionList items={termItems} />
+          </section>
           {plan.status !== 'closed' ? (
-            <Card>
+            <section>
               <h2 className={styles.heading}>{t('ended_title')}</h2>
               <DefinitionList
                 items={[
@@ -195,56 +239,11 @@ function PlanView({ plan, summary, series, entries }: PlanViewProps) {
                   },
                 ]}
               />
-            </Card>
+            </section>
           ) : null}
         </div>
-
-        <section className={styles.entries} aria-labelledby="entries-heading">
-          <h2 id="entries-heading" className={styles.heading}>
-            {t('entries_title')}
-          </h2>
-          <EntriesList entries={entries} f={f} />
-        </section>
       </div>
     </Page>
-  );
-}
-
-function GoalProgress({ plan, summary, f }: { plan: Plan; summary: PlanSummary; f: Formatter }) {
-  const t = useT(kidPlanMessages);
-  const goal = plan.goal_amount_agorot ?? 0;
-  const reached = summary.goal_reached === true;
-  return (
-    <div className={styles.goal}>
-      <div className={styles.goalLine}>
-        <span>
-          {t('goal_progress')}
-          {plan.goal_name ? (
-            <>
-              {': '}
-              <UserText>{plan.goal_name}</UserText>
-            </>
-          ) : null}
-        </span>
-        <span>{t('goal_amounts', { saved: f.money(summary.balance_agorot), goal: f.money(goal) })}</span>
-      </div>
-      <ProgressBar
-        value={summary.balance_agorot}
-        max={goal}
-        label={t('goal_progress_bar')}
-        tone={summary.goal_reached ? 'done' : 'goal'}
-      />
-      <div className={styles.goalLine}>
-        {reached ? (
-          <Tag tone="positive">{t('goal_reached')}</Tag>
-        ) : (
-          <span>
-            {t('goal_left')}:{' '}
-            <Money agorot={summary.goal_remaining_agorot ?? 0} format={f.money} tone="plain" />
-          </span>
-        )}
-      </div>
-    </div>
   );
 }
 
@@ -302,65 +301,4 @@ function useTermItems(plan: Plan, summary: PlanSummary, f: Formatter) {
         : tTerms('sentence_no_tax'),
   });
   return items;
-}
-
-function EntriesList({ entries, f }: { entries: Entry[]; f: Formatter }) {
-  const t = useT(kidPlanMessages);
-  const tEntries = useT(entriesCatalog);
-  const rows = useMemo(() => orderEntries(entries), [entries]);
-
-  const struck = (entry: Entry, content: React.ReactNode) =>
-    entry.reversed || entry.kind === 'reversal' ? <s className={styles.struck}>{content}</s> : content;
-
-  const columns: Column<Entry>[] = [
-    { key: 'date', header: t('col_date'), cell: (entry) => struck(entry, f.date(entry.effective_date)) },
-    {
-      key: 'kind',
-      header: t('col_kind'),
-      primary: true,
-      cell: (entry) => (
-        <span className={styles.kind}>
-          {struck(
-            entry,
-            <>
-              <span>{tEntries(entryKindKey(entry.kind))}</span>
-              {entry.kind === 'deposit' && entry.source ? (
-                <span className={styles.sub}> · {tEntries(sourceKey(entry.source))}</span>
-              ) : null}
-            </>,
-          )}
-          {entry.reversed || entry.kind === 'reversal' || entry.tax_waived ? (
-            <span className={styles.tagRow}>
-              {entry.reversed || entry.kind === 'reversal' ? (
-                <Tag tone="neutral">{tEntries('reversed')}</Tag>
-              ) : null}
-              {entry.tax_waived ? <Tag tone="accent">{tEntries('tax_waived')}</Tag> : null}
-            </span>
-          ) : null}
-        </span>
-      ),
-    },
-    {
-      key: 'amount',
-      header: t('col_amount'),
-      align: 'end',
-      cell: (entry) => struck(entry, <Money agorot={entry.amount_agorot} format={f.signedMoney} />),
-    },
-    {
-      key: 'note',
-      header: t('col_note'),
-      cell: (entry) => (entry.note ? struck(entry, <UserText>{entry.note}</UserText>) : null),
-    },
-  ];
-
-  return (
-    <DataList
-      columns={columns}
-      rows={rows}
-      rowKey={(entry) => entry.id}
-      caption={t('entries_caption')}
-      headingLevel={3}
-      empty={<p className={styles.hint}>{t('entries_empty')}</p>}
-    />
-  );
 }

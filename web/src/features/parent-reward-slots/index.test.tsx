@@ -87,7 +87,7 @@ describe('OverviewAwards', () => {
       const en = lang === 'en';
       expect(
         screen.getByRole('heading', {
-          level: 2,
+          level: 3,
           name: en ? 'Bonuses waiting for you' : 'בונוסים שמחכים להחלטה',
         }),
       ).toBeInTheDocument();
@@ -150,9 +150,9 @@ const liability: Liability = {
   },
 };
 
-describe('OverviewAwards caption', () => {
+describe('LiabilityBonuses caption', () => {
   it('hides the table caption visually so the heading is not repeated', () => {
-    renderScreen(<OverviewAwards overview={waitingOverview} />, { lang: 'en', viewport: 'desktop' });
+    renderScreen(<LiabilityBonuses liability={liability} />, { lang: 'en', viewport: 'desktop' });
     const section = screen.getByRole('heading', { level: 2 }).closest('section');
     expect(section?.className).toContain('section');
     expect(section?.querySelector('caption')).toBeInTheDocument();

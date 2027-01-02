@@ -1,7 +1,8 @@
+import type { CSSProperties } from 'react';
 import type { StreakView } from '@/lib/api/types';
 import { useFormat } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { Card, UserText } from '@/ui';
+import { UserText } from '@/ui';
 import { rewardMessages } from './messages';
 import styles from './StreakProgress.module.css';
 
@@ -10,7 +11,7 @@ type MarkState = 'counted' | 'now' | 'nowCounts' | 'todo';
 const MARK_CLASS: Record<MarkState, string> = {
   counted: styles.counted ?? '',
   now: styles.now ?? '',
-  nowCounts: `${styles.now ?? ''} ${styles.full ?? ''}`,
+  nowCounts: styles.nowCounts ?? '',
   todo: styles.todo ?? '',
 };
 
@@ -19,6 +20,13 @@ const MARK_TEXT = {
   now: 'mark_now',
   nowCounts: 'mark_now_counts',
   todo: 'mark_todo',
+} as const;
+
+const KEY_TEXT = {
+  counted: 'key_counted',
+  now: 'key_now',
+  nowCounts: 'key_now_counts',
+  todo: 'key_todo',
 } as const;
 
 function Tick() {
@@ -37,7 +45,7 @@ export type StreakMarksProps = {
   current?: { share: number; counts: boolean };
 };
 
-/** One square per required month: counted, this month so far (when `current` is given) or still to go. */
+/** One round stamp per required month: counted, this month so far (when `current` is given) or still to go. */
 export function StreakMarks({ months, run, current }: StreakMarksProps) {
   const t = useT(rewardMessages);
   const states = Array.from({ length: months }, (_, index): MarkState => {
@@ -49,11 +57,15 @@ export function StreakMarks({ months, run, current }: StreakMarksProps) {
     <ol className={styles.marks}>
       {states.map((state, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: a fixed-length list that never reorders
-        <li key={index} className={`${styles.mark} ${MARK_CLASS[state]}`}>
-          {state === 'now' && (
-            <i className={styles.fill} style={{ blockSize: `${Math.round((current?.share ?? 0) * 100)}%` }} />
-          )}
-          {(state === 'counted' || state === 'nowCounts') && <Tick />}
+        <li key={index} className={MARK_CLASS[state]}>
+          <span
+            className={styles.dot}
+            style={
+              state === 'now' ? ({ '--share': (current?.share ?? 0) * 100 } as CSSProperties) : undefined
+            }
+          >
+            {(state === 'counted' || state === 'nowCounts') && <Tick />}
+          </span>
           <span className="sr-only">{t(MARK_TEXT[state], { n: index + 1 })}</span>
         </li>
       ))}
@@ -64,7 +76,7 @@ export function StreakMarks({ months, run, current }: StreakMarksProps) {
 /** A one-time rule that has paid is finished for this kid: nothing more to count. */
 export const isFinishedOnce = (streak: StreakView) => !streak.repeats && streak.completions > 0;
 
-/** One streak: the rule, a row of month marks and the sentence that says where it stands. `compact` drops the card and the bonus line. */
+/** One streak: the rule, a row of month marks and the sentence that says where it stands. `compact` shrinks the marks and drops the bonus line. */
 export function StreakProgress({ streak, compact = false }: { streak: StreakView; compact?: boolean }) {
   const t = useT(rewardMessages);
   const format = useFormat();
@@ -73,7 +85,7 @@ export function StreakProgress({ streak, compact = false }: { streak: StreakView
   const thisMonthCounts = streak.needed_agorot <= 0;
   const neededKey = streak.run === 0 ? 'streak_needed_first' : 'streak_needed';
   return (
-    <Card role="article" className={`${styles.streak} ${compact ? styles.compact : ''}`}>
+    <article className={`${styles.streak} ${compact ? styles.compact : ''}`}>
       <h3 className={styles.name}>
         <UserText>{streak.name}</UserText>
       </h3>
@@ -107,7 +119,7 @@ export function StreakProgress({ streak, compact = false }: { streak: StreakView
           {streak.completions > 0 && <span>{t('streak_completed', { count: streak.completions })}</span>}
         </div>
       )}
-    </Card>
+    </article>
   );
 }
 
@@ -116,28 +128,19 @@ export function StreakMarksKey() {
   const t = useT(rewardMessages);
   return (
     <p className={styles.key}>
-      <span>
-        <span className={`${styles.mark} ${styles.counted} ${styles.keyMark}`} aria-hidden="true">
-          <Tick />
+      {(['counted', 'now', 'nowCounts', 'todo'] as const).map((state) => (
+        <span key={state}>
+          <span className={MARK_CLASS[state]} aria-hidden="true">
+            <span
+              className={styles.dot}
+              style={state === 'now' ? ({ '--share': 60 } as CSSProperties) : undefined}
+            >
+              {(state === 'counted' || state === 'nowCounts') && <Tick />}
+            </span>
+          </span>
+          {t(KEY_TEXT[state])}
         </span>
-        {t('key_counted')}
-      </span>
-      <span>
-        <span className={`${styles.mark} ${styles.now} ${styles.keyMark}`} aria-hidden="true">
-          <i className={styles.fill} style={{ blockSize: '60%' }} />
-        </span>
-        {t('key_now')}
-      </span>
-      <span>
-        <span className={`${styles.mark} ${styles.now} ${styles.full} ${styles.keyMark}`} aria-hidden="true">
-          <Tick />
-        </span>
-        {t('key_now_counts')}
-      </span>
-      <span>
-        <span className={`${styles.mark} ${styles.todo} ${styles.keyMark}`} aria-hidden="true" />
-        {t('key_todo')}
-      </span>
+      ))}
     </p>
   );
 }

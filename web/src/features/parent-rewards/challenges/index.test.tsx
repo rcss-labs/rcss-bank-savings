@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Challenge, ChallengeKind, Plan } from '@/lib/api';
@@ -6,6 +6,7 @@ import { formatMoney } from '@/lib/format';
 import { isolate } from '@/lib/i18n/isolate';
 import { apiError, type MockApi } from '@/test/mockApi';
 import { renderScreen, TEST_PARENT } from '@/test/render';
+import { setViewport } from '@/test/viewport';
 import { AMIT, award, bankSettings, NOA, plan, rewardSettings, YUVAL } from '../fixtures';
 import Challenges from './index';
 import { fullMonths } from './kinds';
@@ -177,6 +178,17 @@ async function fillBasics(user: User, dialog: HTMLElement, name: string) {
 }
 
 describe('parent rewards challenges tab', () => {
+  // The table needs about 1160px; narrower, its Edit and Delete would sit off the side of a scroll box.
+  it('stacks the challenges as a list until the table fits', async () => {
+    setup();
+    await screen.findByText('Bike money');
+    act(() => setViewport(1100));
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Challenges' })).toBeInTheDocument();
+    act(() => setViewport(1200));
+    expect(screen.getByRole('table', { name: 'Challenges' })).toBeInTheDocument();
+  });
+
   it('counts the end date as a day left, just like the kid view', async () => {
     vi.setSystemTime(new Date('2027-02-27T10:00:00Z'));
     try {

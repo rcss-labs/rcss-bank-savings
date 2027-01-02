@@ -1,35 +1,33 @@
-import { type FormEvent, useRef, useState } from 'react';
-import { useFlash } from '@/app/flash';
+import { useState } from 'react';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
-import { AmountField, type AmountState, useAmountError } from '@/features/money-forms';
+import { emblemFor, Stamp } from '@/art';
+import {
+  AmountField,
+  type AmountState,
+  ChoiceError,
+  listProblems,
+  moneyFormMessages,
+  StepFlow,
+  useAmountError,
+  useMoneyForm,
+} from '@/features/money-forms';
 import {
   type ApiError,
+  type CreateDepositRequestInput,
   createDepositRequest,
   getPlan,
   getRequestOptions,
-  newIdempotencyKey,
   type Plan,
   type RequestOptions,
   type RequestSource,
 } from '@/lib/api';
-import { useAction, useLoad } from '@/lib/async';
+import { useLoad } from '@/lib/async';
 import { amountText, MAX_AGOROT, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
-import { useNavigate, useSearchParam } from '@/lib/router';
-import {
-  Button,
-  ConfirmBar,
-  ErrorState,
-  Field,
-  LinkButton,
-  LoadingState,
-  Notice,
-  Page,
-  RadioGroup,
-  TextArea,
-  UserText,
-} from '@/ui';
+import { isolate } from '@/lib/i18n/isolate';
+import { useSearchParam } from '@/lib/router';
+import { ErrorState, Field, LoadingState, Money, Notice, Page, RadioGroup, TextArea, UserText } from '@/ui';
 import NotFound from '../not-found';
 import styles from './kid-requests.module.css';
 import { kidRequestsMessages } from './messages';
@@ -95,11 +93,9 @@ function prefilledAmount(raw: string | null): AmountState {
 
 function AskFormBody({ plan, options, reloadOptions }: BodyProps) {
   const t = useT(kidRequestsMessages);
-  const tCommon = useT(common);
   const tErrors = useT(errors);
+  const tMoney = useT(moneyFormMessages);
   const format = useFormat();
-  const { show } = useFlash();
-  const navigate = useNavigate();
   const amountParam = useSearchParam('amount');
   const sourceParam = useSearchParam('source');
 
@@ -113,46 +109,60 @@ function AskFormBody({ plan, options, reloadOptions }: BodyProps) {
         : '',
   );
   const [note, setNote] = useState('');
-  const attempt = useRef<{ inputKey: string; key: string } | null>(null);
+  /** Continue was pressed: empty required fields now say so. */
+  const [tried, setTried] = useState(false);
+  /** A refusal that reloaded the options, with the fields it refused. */
+  const [refused, setRefused] = useState<{ fields: string; error: ApiError } | null>(null);
+  const fields = JSON.stringify([amount.value, source, note]);
 
   const room = options.max_agorot;
   const amountError = useAmountError(
     amount,
     room === null ? undefined : { agorot: room, message: t('amount_over', { max: format.money(room) }) },
   );
-  const noteError = note.length > NOTE_MAX ? t('note_too_long', { max: NOTE_MAX }) : undefined;
+  const amountProblem = amountError ?? (amount.raw.trim() === '' ? t('problem_amount') : undefined);
   const sourceChosen = sources.includes(source as RequestSource);
-  const valid = amount.value !== null && amount.value > 0 && !amountError && sourceChosen && !noteError;
+  const sourceProblem = sourceChosen ? undefined : t('problem_source');
+  const noteError = note.length > NOTE_MAX ? t('note_too_long', { max: NOTE_MAX }) : undefined;
+  const problems = listProblems({
+    'ask-amount': amountProblem,
+    'ask-source': sourceProblem,
+    'ask-note': noteError,
+  });
+  // What the fields say, even when it can no longer be sent: the review slip must not empty itself.
+  const draft: CreateDepositRequestInput | null =
+    amount.value !== null && source !== ''
+      ? { plan_id: plan.id, amount_agorot: amount.value, source: source as RequestSource, note }
+      : null;
+  const input = problems.length === 0 ? draft : null;
 
-  const send = useAction(async () => {
-    if (amount.value === null || !sourceChosen) return;
-    const body = { plan_id: plan.id, amount_agorot: amount.value, source: source as RequestSource, note };
-    // One key per distinct input: pressing send again after a lost answer must not ask twice.
-    const inputKey = JSON.stringify(body);
-    if (attempt.current?.inputKey !== inputKey) attempt.current = { inputKey, key: newIdempotencyKey() };
-    try {
-      await createDepositRequest(body, attempt.current.key);
-    } catch (caught) {
-      const code = (caught as ApiError).code;
-      if (code === 'idempotency_key_reused') attempt.current = null;
-      if (RELOAD_CODES.has(code)) reloadOptions();
-      throw caught;
-    }
-    show(t('sent'));
-    navigate(paths.kidPlan(plan.id));
+  // There is no dry run for a request; the hook still gives one key per distinct input and one send at a time.
+  const form = useMoneyForm<CreateDepositRequestInput, CreateDepositRequestInput>({
+    input,
+    preview: async (body) => body,
+    debounceMs: 0,
+    commit: async (body, idempotencyKey) => {
+      setRefused(null);
+      try {
+        return await createDepositRequest(body, idempotencyKey);
+      } catch (caught) {
+        const error = caught as ApiError;
+        if (RELOAD_CODES.has(error.code)) {
+          setRefused({ fields, error });
+          reloadOptions();
+        }
+        throw error;
+      }
+    },
   });
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (valid) void send.run();
-  };
-
   const backTo = paths.kidPlan(plan.id);
+  const back = { to: backTo, label: t('back_to_plan') };
   const title = t('ask_title');
 
   if (!options.can_ask) {
     return (
-      <Page title={title} back={{ to: backTo, label: t('back_to_plan') }}>
+      <Page title={title} back={back}>
         <Notice tone="info">
           {options.reason === 'feature_disabled'
             ? t('reason_feature_disabled')
@@ -166,51 +176,97 @@ function AskFormBody({ plan, options, reloadOptions }: BodyProps) {
     );
   }
 
-  const errorText = send.error
-    ? send.error.code === 'request_exceeds_cap'
-      ? t('err_cap')
-      : send.error.code === 'plan_not_active'
-        ? t('err_plan_ended')
-        : errorMessage(tErrors, send.error)
-    : undefined;
+  const errorTexts = { request_exceeds_cap: t('err_cap'), plan_not_active: t('err_plan_ended') };
+  const stamp = (
+    <Stamp
+      emblem={emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: plan.is_goal })}
+      size={56}
+    />
+  );
+  const money = (agorot: number) => <Money agorot={agorot} format={format.money} tone="plain" />;
+  const rows = (body: CreateDepositRequestInput) => [
+    { label: t('col_plan'), value: <UserText>{plan.name}</UserText> },
+    { label: t('col_source'), value: t(sourceMessageKey(body.source)) },
+    { label: t('col_note'), value: body.note ? <UserText>{body.note}</UserText> : t('no_note') },
+    // Last, so that the slip's double rule stands above it.
+    { label: t('col_amount'), value: money(body.amount_agorot), emphasis: true },
+  ];
 
   return (
-    <Page title={title} back={{ to: backTo, label: t('back_to_plan') }}>
-      <p className={styles.context}>
-        <UserText>{plan.name}</UserText>
-      </p>
-      <form className={styles.form} onSubmit={submit} noValidate>
-        <fieldset className={styles.fields} disabled={send.pending}>
+    <StepFlow<CreateDepositRequestInput>
+      title={title}
+      back={back}
+      stamp={stamp}
+      subtitle={tMoney('about_into', { plan: isolate(plan.name) })}
+      form={form}
+      problems={problems}
+      onProblems={() => setTried(true)}
+      // The hook forgets its error once the reloaded room makes the input invalid; say it until a field changes.
+      errorActions={
+        refused && !form.confirmError && refused.fields === fields ? (
+          <Notice tone="error">
+            {errorTexts[refused.error.code as keyof typeof errorTexts] ??
+              errorMessage(tErrors, refused.error)}
+          </Notice>
+        ) : null
+      }
+      errorTexts={errorTexts}
+      uncertainText={t('uncertain')}
+      review={{
+        title: t('review_title'),
+        rows: draft ? rows(draft) : [],
+        // On review a reload can leave the input invalid: say why Send is off.
+        note: input ? t('approval_line') : (problems[0]?.message ?? t('approval_line')),
+        confirmLabel: t('send'),
+      }}
+      receipt={(sent) => ({
+        title: t('sent_title'),
+        // The receipt's total below is the amount.
+        rows: rows(sent).slice(0, -1),
+        totalLabel: t('col_amount'),
+        total: money(sent.amount_agorot),
+        foot: t('approval_line'),
+        stamp,
+      })}
+      cancelTo={backTo}
+      done={back}
+      details={
+        <>
           <AmountField
+            id="ask-amount"
             label={t('amount_label')}
             {...(room !== null ? { hint: t('max_hint', { max: format.money(room) }) } : {})}
             amount={amount}
             onChange={setAmount}
-            error={amountError}
+            error={tried ? amountProblem : amountError}
           />
-          {sources.length > 1 ? (
-            <RadioGroup
-              legend={t('source_legend')}
-              value={source}
-              onChange={setSource}
-              options={sources.map((option) => ({ value: option, label: t(sourceMessageKey(option)) }))}
-            />
+          {/* One source needs no choice, unless the chosen one has just stopped being accepted. */}
+          {sources.length > 1 || !sourceChosen ? (
+            <>
+              <RadioGroup
+                id="ask-source"
+                legend={t('source_legend')}
+                value={source}
+                onChange={setSource}
+                options={sources.map((option) => ({ value: option, label: t(sourceMessageKey(option)) }))}
+                {...(tried && sourceProblem ? { 'aria-describedby': 'ask-source-error' } : {})}
+              />
+              {tried && sourceProblem ? (
+                <ChoiceError id="ask-source-error">{sourceProblem}</ChoiceError>
+              ) : null}
+            </>
           ) : null}
           <Field label={t('note_label')} {...(noteError ? { error: noteError } : {})}>
-            <TextArea value={note} maxLength={NOTE_MAX} onChange={(event) => setNote(event.target.value)} />
+            <TextArea
+              id="ask-note"
+              value={note}
+              maxLength={NOTE_MAX}
+              onChange={(event) => setNote(event.target.value)}
+            />
           </Field>
-        </fieldset>
-        <p className={styles.approval}>{t('approval_line')}</p>
-        {errorText ? <Notice tone="error">{errorText}</Notice> : null}
-        <ConfirmBar>
-          <LinkButton to={backTo} variant="secondary">
-            {tCommon('cancel')}
-          </LinkButton>
-          <Button type="submit" disabled={!valid} pending={send.pending}>
-            {send.pending ? t('sending') : t('send')}
-          </Button>
-        </ConfirmBar>
-      </form>
-    </Page>
+          <p className={styles.approval}>{t('approval_line')}</p>
+        </>
+      }
+    />
   );
 }

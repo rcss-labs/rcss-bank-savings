@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
 import type { Liability } from '@/lib/api';
@@ -135,6 +135,35 @@ describe('parent liability', () => {
     }
     expect(within(tripCard).getByText('Kid').nextElementSibling).toHaveTextContent('Amit');
   });
+
+  it('the longest bar belongs to the largest amount, and all-zero totals draw empty bars', async () => {
+    const bars = () => [...document.querySelectorAll('[data-bar]')].map((bar) => bar.getAttribute('style'));
+    renderLiability(liability);
+    await screen.findByText('₪971.60');
+    expect(bars()).toEqual(['inline-size: 5%;', 'inline-size: 6%;', 'inline-size: 100%;']);
+    for (const bar of document.querySelectorAll('[data-bar]')) {
+      expect(bar.closest('[aria-hidden="true"]')).not.toBeNull();
+    }
+
+    cleanup();
+    renderLiability(emptyLiability);
+    await screen.findByRole('heading', { name: 'No plans yet' });
+    expect(bars()).toEqual(['inline-size: 0%;', 'inline-size: 0%;', 'inline-size: 0%;']);
+  });
+
+  it.each(['phone', 'desktop'] as const)(
+    'says which figures are before tax at %s width',
+    async (viewport) => {
+      renderLiability(liability, viewport);
+      await screen.findByText('₪971.60');
+      // The three totals and three figures of each of the two plans.
+      const labels = screen.getAllByText('Before tax');
+      expect(labels).toHaveLength(9);
+      for (const figure of ['₪971.60', '₪659.00']) {
+        expect(screen.getByText(figure).parentElement).toHaveTextContent(`Before tax ${figure}`);
+      }
+    },
+  );
 
   it('marks plans with no monthly cap and shows the warning', async () => {
     renderLiability(liability);

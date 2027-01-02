@@ -37,6 +37,11 @@
   gap: var(--space-1);
 }
 
+/* In the stacked list the values sit at the end side, so what is stacked there does too. */
+dd .stack {
+  align-items: flex-end;
+}
+
 .name {
   display: inline-block;
   min-inline-size: 8rem;
@@ -124,7 +129,9 @@
   padding-block-start: 0;
 }
 
+/* The row actions do not wrap their buttons' text; this sentence has to, or it runs under the next button. */
 .reason {
+  white-space: normal;
   max-inline-size: 16rem;
   color: var(--color-muted);
   font-size: var(--text-xs);
@@ -138,4 +145,60 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* A challenge's time so far, left to right in both languages. */
+.track {
+  position: relative;
+  display: block;
+  inline-size: 12rem;
+  max-inline-size: 100%;
+  block-size: 10px;
+  margin-block: var(--space-1);
+  border-radius: 5px;
+  background: var(--line);
+}
+
+.fill,
+.settled {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 5px;
+}
+
+.fill {
+  background: var(--color-accent);
+}
+
+.settled {
+  background: var(--edge);
+}
+
+.mark {
+  position: absolute;
+  inset-block: -6px;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background: var(--ink);
+}
+
+.kidName {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+
+/* Dialog groups, split by a fine rule. */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-inline-size: 0;
+}
+
+.group + .group {
+  padding-block-start: var(--space-5);
+  border-block-start: 1px solid var(--color-hairline);
 }

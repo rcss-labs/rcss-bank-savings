@@ -3,21 +3,12 @@ import { AppLink } from '@/app/AppLink';
 import { useFlash } from '@/app/flash';
 import { paths } from '@/app/paths';
 import { useMe, useSession } from '@/app/session';
+import { Monogram } from '@/art';
 import { listPolicies, listUsers, type Policy, type Role, type User } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
-import {
-  Button,
-  type Column,
-  DataList,
-  ErrorState,
-  LinkButton,
-  LoadingState,
-  Page,
-  Tag,
-  UserText,
-} from '@/ui';
+import { Button, ErrorState, LinkButton, LoadingState, Page, Tag, UserText } from '@/ui';
 import { AddPersonDialog, EditParentDialog, ResetPasswordDialog, StatusDialog } from './dialogs';
 import { peopleMessages } from './messages';
 import styles from './People.module.css';
@@ -65,38 +56,6 @@ export default function ParentPeople() {
     state.reload();
   };
 
-  const sharedColumns: Column<User>[] = [
-    { key: 'username', header: t('col_username'), cell: (user) => <bdi dir="ltr">{user.username}</bdi> },
-    {
-      key: 'language',
-      header: t('col_language'),
-      cell: (user) => tCommon(user.language === 'he' ? 'language_he' : 'language_en'),
-    },
-    { key: 'status', header: t('col_status'), cell: (user) => <StatusTags user={user} /> },
-  ];
-  const parentColumns: Column<User>[] = [
-    {
-      key: 'name',
-      header: t('col_name'),
-      primary: true,
-      cell: (user) => <UserText className={styles.name}>{user.display_name}</UserText>,
-    },
-    ...sharedColumns,
-  ];
-  const kidColumns: Column<User>[] = [
-    {
-      key: 'name',
-      header: t('col_name'),
-      primary: true,
-      cell: (user) => (
-        <AppLink to={paths.parentKid(user.id)} className={styles.nameLink}>
-          <UserText className={styles.name}>{user.display_name}</UserText>
-        </AppLink>
-      ),
-    },
-    ...sharedColumns,
-  ];
-
   const parentActions = (user: User) => {
     const isSelf = user.id === me.id;
     return (
@@ -142,31 +101,16 @@ export default function ParentPeople() {
       <>
         <section className={styles.section} aria-labelledby="people-parents">
           <h2 id="people-parents">{t('parents')}</h2>
-          <DataList
-            caption={t('parents')}
-            className={styles.list}
-            columns={parentColumns}
-            rows={parents}
-            rowKey={(user) => user.id}
-            rowAction={parentActions}
-            actionsHeader={t('actions')}
-            headingLevel={3}
-          />
+          <PeopleList labelledBy="people-parents" people={parents} actions={parentActions} />
         </section>
 
         <section className={styles.section} aria-labelledby="people-kids">
           <h2 id="people-kids">{t('kids')}</h2>
-          <DataList
-            caption={t('kids')}
-            className={styles.list}
-            columns={kidColumns}
-            rows={kids}
-            rowKey={(user) => user.id}
-            rowAction={kidActions}
-            actionsHeader={t('actions')}
-            headingLevel={3}
-            empty={<p className={styles.empty}>{t('no_kids')}</p>}
-          />
+          {kids.length === 0 ? (
+            <p className={styles.empty}>{t('no_kids')}</p>
+          ) : (
+            <PeopleList labelledBy="people-kids" people={kids} actions={kidActions} />
+          )}
         </section>
 
         <AddPersonDialog
@@ -223,6 +167,45 @@ export default function ParentPeople() {
     >
       {body}
     </Page>
+  );
+}
+
+/** One ruled row per person; a kid's name opens the kid's page. */
+function PeopleList({
+  labelledBy,
+  people,
+  actions,
+}: {
+  labelledBy: string;
+  people: User[];
+  actions(user: User): ReactNode;
+}) {
+  const tCommon = useT(common);
+  return (
+    <ul className={styles.people} aria-labelledby={labelledBy}>
+      {people.map((user) => (
+        <li key={user.id}>
+          <Monogram name={user.display_name} size={44} />
+          <div className={styles.who}>
+            <h3>
+              {user.role === 'kid' ? (
+                <AppLink to={paths.parentKid(user.id)} className={styles.nameLink}>
+                  <UserText>{user.display_name}</UserText>
+                </AppLink>
+              ) : (
+                <UserText>{user.display_name}</UserText>
+              )}
+            </h3>
+            <p className={styles.meta}>
+              <bdi dir="ltr">{user.username}</bdi>
+              <span>{tCommon(user.language === 'he' ? 'language_he' : 'language_en')}</span>
+            </p>
+            <StatusTags user={user} />
+          </div>
+          <div className={styles.actions}>{actions(user)}</div>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -51,6 +51,7 @@ export function Money({
       {...rest}
       className={cx(
         styles.amount,
+        figure && styles.figure,
         tone === 'auto' && agorot < 0 && styles.negative,
         tone === 'auto' &&
           agorot > 0 &&

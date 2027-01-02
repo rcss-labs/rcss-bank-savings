@@ -1,12 +1,13 @@
-/* The card around the table, as in the design. A table with many wide columns scrolls inside it
-   instead of pushing the whole page sideways at tablet widths. */
+/* A table with many wide columns scrolls inside its own box instead of pushing the page sideways. */
 .tableWrap {
+  /* Holds the hidden header text: absolutely placed, it would otherwise escape and widen the page. */
+  position: relative;
   min-inline-size: 0;
-  max-inline-size: 100%;
+  /* Room at both edges for what is painted outside a cell, such as a monogram's ring. */
+  max-inline-size: calc(100% + 6px);
+  margin-inline: -3px;
+  padding-inline: 3px;
   overflow-x: auto;
-  background: var(--color-surface);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
 }
 
 .table {
@@ -25,16 +26,25 @@
   text-align: start;
   font-size: var(--text-xs);
   color: var(--color-secondary);
-  font-weight: var(--weight-regular);
-  background: var(--color-raised);
-  padding: var(--space-2) var(--space-4);
+  font-weight: var(--weight-medium);
+  padding-block: var(--space-2);
+  padding-inline: 0 var(--space-4);
   white-space: nowrap;
 }
 
 .table td {
-  padding: var(--space-3) var(--space-4);
+  padding-block: var(--space-3);
+  padding-inline: 0 var(--space-4);
   border-block-start: 1px solid var(--color-hairline);
   vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+/* Typed names keep their words whole: the column makes room, and only a word wider than this breaks.
+   (UserText's own `anywhere` would let the table squeeze a name to one letter a line.) */
+.table td bdi[dir="auto"] {
+  display: inline-block;
+  max-inline-size: 16rem;
   overflow-wrap: break-word;
 }
 
@@ -42,8 +52,14 @@
   text-align: end;
 }
 
+.table th:last-child,
+.table td:last-child {
+  padding-inline-end: 0;
+}
+
 .actions {
   display: flex;
+  align-items: flex-start;
   flex-wrap: nowrap;
   gap: var(--space-2);
   justify-content: flex-end;
@@ -58,7 +74,6 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 
 .item {
@@ -66,10 +81,8 @@
   flex-direction: column;
   gap: var(--space-2);
   min-inline-size: 0;
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
+  padding-block: var(--space-4);
+  border-block-start: 1px solid var(--color-hairline);
 }
 
 .itemTitle {

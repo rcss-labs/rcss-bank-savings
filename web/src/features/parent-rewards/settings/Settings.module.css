@@ -1,31 +1,48 @@
 .sections {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
   min-inline-size: 0;
 }
 
 .kidsSection {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-6);
   min-inline-size: 0;
+  padding-block-start: var(--space-8);
+  border-block-start: 1px solid var(--color-hairline);
 }
 
 .kidGrid {
   display: grid;
-  gap: var(--bento-gap);
+  gap: var(--space-8) var(--space-12);
   align-items: start;
 }
 
-.card {
+/* One card that saves on its own: no frame, only a rule between one kid and the next. */
+.section {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   min-inline-size: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+}
+
+.kidGrid > .section + .section {
+  padding-block-start: var(--space-8);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.bankColumns {
+  display: grid;
+  gap: var(--space-5) var(--space-12);
+  align-items: start;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-inline-size: 0;
 }
 
 .form {
@@ -110,54 +127,42 @@
 .switch::before {
   content: "";
   position: absolute;
-  inset-block-start: calc(50% - 0.75rem);
+  inset-block-start: calc(50% - 13px);
   inset-inline-start: 0;
-  box-sizing: border-box;
-  inline-size: 2.75rem;
-  block-size: 1.5rem;
-  border-radius: 0.75rem;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  transition:
-    background-color var(--duration-fast) var(--ease),
-    border-color var(--duration-fast) var(--ease);
+  inline-size: 44px;
+  block-size: 26px;
+  border-radius: 13px;
+  background: var(--color-border-strong);
+  transition: background-color var(--duration-fast) var(--ease);
 }
 
 .switch::after {
   content: "";
   position: absolute;
-  inset-block-start: calc(50% - 0.5rem);
-  inset-inline-start: 4px;
-  inline-size: 1rem;
-  block-size: 1rem;
+  inset-block-start: calc(50% - 10px);
+  inset-inline-start: 3px;
+  inline-size: 20px;
+  block-size: 20px;
   border-radius: 50%;
-  background: var(--color-border-strong);
-  transition:
-    inset-inline-start var(--duration-fast) var(--ease),
-    background-color var(--duration-fast) var(--ease);
+  background: var(--color-on-accent);
+  transition: inset-inline-start var(--duration-fast) var(--ease);
 }
 
 .switch:checked::before {
   background: var(--color-accent);
-  border-color: var(--color-accent);
 }
 
 .switch:checked::after {
-  inset-inline-start: calc(2.75rem - 1rem - 4px);
-  background: var(--color-on-accent);
+  inset-inline-start: 21px;
 }
 
 .switch:disabled {
   cursor: not-allowed;
 }
 
-.switch:disabled::before {
-  background: var(--color-raised);
-  border-color: var(--color-hairline);
-}
-
+.switch:disabled::before,
 .switch:disabled::after {
-  background: var(--color-disabled);
+  opacity: 0.45;
 }
 
 .footer {
@@ -174,14 +179,19 @@
   font-size: var(--text-sm);
 }
 
-@media (min-width: 720px) {
+@media (min-width: 1000px) {
   .kidGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .card {
-    padding: var(--space-6);
-    gap: var(--space-4);
+  /* Side by side, both columns start on a rule of their own. */
+  .kidGrid > .section {
+    padding-block-start: var(--space-8);
+    border-block-start: 1px solid var(--color-hairline);
+  }
+
+  .bankColumns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -191,7 +201,8 @@
   }
 
   .switch::before {
-    border-color: ButtonText;
+    box-sizing: border-box;
+    border: 1px solid ButtonText;
     background: Canvas;
   }
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Point } from '@/lib/api/types';
 import { formatDate, formatMoney } from '@/lib/format';
+import { BIDI_MARKS } from '@/lib/format/bidi';
 import type { Lang } from '@/lib/i18n';
 import { DIR } from '@/lib/i18n';
 import { renderWithLang } from '@/test/render';
@@ -22,7 +23,8 @@ const projection: Point[] = [
 const goal = 90000;
 const maturesOn = '2027-06-05';
 
-const plain = (text: string | null) => (text ?? '').replace(/\s+/g, ' ');
+// The chart strips the formatter's direction marks, so both sides of a comparison lose them.
+const plain = (text: string | null) => (text ?? '').replace(BIDI_MARKS, '').replace(/\s+/g, ' ');
 
 function renderChart(lang: Lang, props: Partial<Parameters<typeof GrowthChart>[0]> = {}) {
   const view = renderWithLang(
@@ -222,6 +224,90 @@ describe.each(['he', 'en'] as const)('GrowthChart (%s)', (lang) => {
     const label = svg.querySelector('text[data-goal-label]');
     expect(plain(label?.textContent ?? null)).toContain(plain(formatMoney(goal, lang)));
     expect(svg.querySelector('line[data-goal-line]')).not.toBeNull();
+  });
+
+  it('leaves out the axis number that would sit on the goal line', () => {
+    // 500 shekels is a gridline, and also the goal.
+    const { svg } = renderChart(lang, { goal: 50000 });
+    const texts = [...svg.querySelectorAll('text')].map((text) => text.textContent);
+    expect(texts).not.toContain('500');
+    expect(texts).toContain('0');
+  });
+
+  it('never repeats a month on the time axis of a plan a few days long', () => {
+    const { svg } = renderChart(lang, {
+      history: [{ date: '2026-12-01', balance: 100 }],
+      projection: [{ date: '2026-12-04', balance: 100 }],
+      maturesOn: '2026-12-08',
+    });
+    const months = [...svg.querySelectorAll('text[data-time-label]')].map((text) => text.textContent);
+    expect(months).toHaveLength(1);
+  });
+
+  it('draws on a sheet by default and on the dark band when asked, in the plan colours', () => {
+    const sheet = renderChart(lang);
+    expect(sheet.container.querySelector('[data-tone="sheet"]')).not.toBeNull();
+    sheet.unmount();
+    const band = renderChart(lang, { tone: 'band', emblem: 'bike' });
+    // data-surface is what makes the shared buttons and table readable on the dark green.
+    expect(
+      band.container.querySelector('[data-tone="band"][data-emblem="bike"][data-surface="brand"]'),
+    ).not.toBeNull();
+  });
+
+  it('draws the pace as the dashed main line and renames the projection', () => {
+    const pace: Point[] = [
+      { date: '2026-12-04', balance: 31260 },
+      { date: '2027-03-04', balance: 80000 },
+      { date: '2027-06-05', balance: 130000 },
+    ];
+    const { svg } = renderChart(lang, { pace });
+    const drawn = svg.querySelector('path[data-series="pace"]');
+    expect(drawn?.getAttribute('stroke-dasharray')).toBe('7 5');
+    const legend = [...screen.getByTestId('chart-legend').children].map((item) => item.textContent);
+    expect(legend).toEqual(
+      lang === 'he'
+        ? ['היסטוריה', 'בקצב שלך', 'בלי הפקדות נוספות']
+        : ['History', 'At your pace', 'If nothing is added'],
+    );
+    // The scale reaches the pace: 1,300 shekels is above the goal and every other point.
+    const ticks = [...svg.querySelectorAll('text')].map((text) => Number(text.textContent?.replace(',', '')));
+    expect(Math.max(...ticks.filter(Number.isFinite))).toBeGreaterThanOrEqual(1300);
+  });
+
+  it('puts the goal label under its line when the money ends above the goal', () => {
+    const y = (svg: SVGSVGElement, selector: string, name: string) =>
+      Number(svg.querySelector(selector)?.getAttribute(name));
+    const below = renderChart(lang, { goal: 30000 });
+    expect(y(below.svg, '[data-goal-label]', 'y')).toBeGreaterThan(y(below.svg, '[data-goal-line]', 'y1'));
+    below.unmount();
+    const above = renderChart(lang);
+    expect(y(above.svg, '[data-goal-label]', 'y')).toBeLessThan(y(above.svg, '[data-goal-line]', 'y1'));
+  });
+
+  it('lists the pace points in the table, by date', async () => {
+    const user = userEvent.setup();
+    renderChart(lang, {
+      pace: [
+        { date: '2026-12-04', balance: 31260 },
+        { date: '2027-03-04', balance: 80000 },
+      ],
+    });
+    await user.click(screen.getByText(lang === 'he' ? 'הצגה כטבלה' : 'Show as a table'));
+    const rows = within(screen.getByRole('table')).getAllByRole('row');
+    // Today is listed once: 4 recorded, 3 projected, 1 at the pace.
+    expect(rows).toHaveLength(1 + 4 + 3 + 1);
+    const atPace = rows.filter((row) =>
+      row.textContent?.includes(lang === 'he' ? 'בקצב שלך' : 'At your pace'),
+    );
+    expect(atPace).toHaveLength(1);
+    expect(plain(atPace[0]?.textContent ?? null)).toContain(plain(formatMoney(80000, lang)));
+  });
+
+  it('writes amounts in its sentences without the marks that move the shekel sign', () => {
+    const { svg } = renderChart(lang);
+    expect(readout().textContent).not.toMatch(/\u200f/);
+    expect(svg.querySelector('[data-goal-label]')?.textContent).not.toMatch(/\u200f/);
   });
 
   it('one point and no projection renders without NaN', () => {

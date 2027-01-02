@@ -8,7 +8,7 @@ import { formatPercentBP } from './percent';
 
 export { type DateStyle, formatDate, formatDateTime, formatMonthName } from './date';
 export { amountText, formatMoney, formatSignedMoney, MAX_AGOROT, parseMoney } from './money';
-export { formatPercentBP, parsePercentToBP } from './percent';
+export { formatPercentBP, goalPercent, parsePercentToBP } from './percent';
 
 export type Formatter = {
   money(agorot: number): string;

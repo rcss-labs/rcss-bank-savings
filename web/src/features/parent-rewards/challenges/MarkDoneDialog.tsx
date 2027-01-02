@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Monogram } from '@/art';
 import {
   ApiError,
   type Challenge,
@@ -109,7 +110,10 @@ export function MarkDoneDialog({ open, challenge, kids, settings, onClose }: Mar
       <ul className={styles.kidRows}>
         {applicable.map((kid) => (
           <li key={kid.id} className={styles.kidRow}>
-            <UserText>{kid.display_name}</UserText>
+            <span className={styles.kidName}>
+              <Monogram name={kid.display_name} size={36} />
+              <UserText>{kid.display_name}</UserText>
+            </span>
             {rowStatus(kid)}
           </li>
         ))}

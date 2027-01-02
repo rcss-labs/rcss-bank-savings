@@ -1,4 +1,8 @@
-import { type APIRequestContext, expect } from '@playwright/test';
+import { type APIRequestContext, expect, type Page } from '@playwright/test';
+import { kidRequestsMessages } from '@/features/kid-requests/messages';
+import type { Lang } from '../seed/seed';
+import { continueToReview, leaveReceipt, translator } from './parent';
+import { press } from './rewards';
 
 /** The request fields the specs read from the API; everything shown is compared with these, never typed in. */
 export type ApiRequest = {
@@ -96,4 +100,12 @@ export function wholeText(text: string): RegExp {
     .split(/\s+/)
     .map((word) => [...word].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(marks));
   return new RegExp(`^${marks}${pieces.join(`${marks}[\\s\\u00a0\\u202f]+${marks}`)}${marks}$`);
+}
+
+/** From the ask form's fields: Continue, Send on Review, then the receipt and its way back to the plan. */
+export async function sendRequest(page: Page, lang: Lang, phone: boolean): Promise<void> {
+  const t = translator(kidRequestsMessages, lang);
+  await continueToReview(page, lang);
+  await press(page.getByRole('button', { name: t('send'), exact: true }), phone, page);
+  await leaveReceipt(page, t('sent_title'), t('back_to_plan'));
 }
