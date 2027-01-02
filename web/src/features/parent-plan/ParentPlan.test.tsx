@@ -155,6 +155,9 @@ function renderPlan(options: Options = {}) {
       'GET /api/v1/plans/7/series': { body: series },
       'GET /api/v1/users': { body: users },
       'PATCH /api/v1/plans/7': (request) => ({ body: { ...planBody, ...(request.body as object) } }),
+      'PUT /api/v1/plans/7/emblem': (request) => ({
+        body: { ...planBody, emblem: (request.body as { emblem: Plan['emblem'] }).emblem },
+      }),
     },
   });
 }
@@ -543,6 +546,33 @@ describe('parent plan', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
       expect(await within(dialog).findByText('Enter a name.')).toBeInTheDocument();
       expect(api.calls.some((call) => call.method === 'PATCH')).toBe(false);
+    });
+  });
+
+  describe('stamp', () => {
+    it('changing the stamp saves it, shows it and says so, without loading the plan again', async () => {
+      const { api, user } = renderPlan();
+      await loaded();
+      const planGets = () =>
+        api.calls.filter((call) => call.method === 'GET' && call.path === '/api/v1/plans/7').length;
+      const getsBefore = planGets();
+      await user.click(screen.getByRole('button', { name: 'Change stamp' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('radio', { name: 'Rocket' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const put = api.calls.find((call) => call.method === 'PUT');
+      expect(put?.path).toBe('/api/v1/plans/7/emblem');
+      expect(put?.body).toEqual({ emblem: 'rocket' });
+      expect(document.querySelector('svg[data-emblem="rocket"]')).not.toBeNull();
+      expect(pageText()).toContain('The stamp was changed.');
+      expect(planGets()).toBe(getsBefore);
+    });
+
+    it('offers the stamp button on a closed plan too', async () => {
+      renderPlan({ plan: { status: 'closed' }, summary: { status: 'closed', balance_agorot: 0 } });
+      await loaded();
+      expect(screen.queryByRole('button', { name: 'Change stamp' })).not.toBeNull();
     });
   });
 
