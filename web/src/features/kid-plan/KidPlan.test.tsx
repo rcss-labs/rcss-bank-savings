@@ -448,3 +448,40 @@ describe('kid plan', () => {
     await waitFor(() => expect(extras).toBeInTheDocument());
   });
 });
+
+describe('kid plan focus', () => {
+  it('moves focus to the plan heading once the plan has loaded', async () => {
+    const { user } = renderApp({
+      path: '/',
+      me: TEST_KID,
+      lang: 'en',
+      api: {
+        'GET /api/v1/home': {
+          body: {
+            total_saved: 31260,
+            total_interest_earned: 5260,
+            total_bonuses_earned: 0,
+            plans: [
+              {
+                plan_id: 7,
+                name: 'Bike',
+                balance: 31260,
+                current_rate_bp: 7959,
+                matures_on: '2027-12-04',
+                status: 'active',
+                tax_rate_bp: 0,
+                net_if_ended_today: 31260,
+              },
+            ],
+          },
+        },
+        'GET /api/v1/plans/7': { body: plan, delayMs: 50 },
+        'GET /api/v1/plans/7/summary': { body: summary },
+        'GET /api/v1/plans/7/entries': { body: baseEntries },
+        'GET /api/v1/plans/7/series': { body: series },
+      },
+    });
+    await user.click(await screen.findByRole('link', { name: /Bike/ }));
+    expect(await loaded()).toHaveFocus();
+  });
+});

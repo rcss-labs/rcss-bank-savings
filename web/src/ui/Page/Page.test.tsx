@@ -48,6 +48,33 @@ describe('Page', () => {
     expect(screen.getByRole('link', { name: 'Back to Avi' })).toHaveAttribute('href', '/kids/1');
   });
 
+  it('does not move focus on a first render', () => {
+    render(<Page title="Overview">x</Page>);
+    expect(screen.getByRole('heading', { level: 1 })).not.toHaveFocus();
+  });
+
+  it('keeps focus on a control outside the page when the page is replaced', () => {
+    const outside = <button type="button">Outside</button>;
+    const { rerender } = render(
+      <>
+        {outside}
+        <Page key="first" title="One">
+          x
+        </Page>
+      </>,
+    );
+    screen.getByRole('button', { name: 'Outside' }).focus();
+    rerender(
+      <>
+        {outside}
+        <Page key="second" title="Two">
+          x
+        </Page>
+      </>,
+    );
+    expect(screen.getByRole('button', { name: 'Outside' })).toHaveFocus();
+  });
+
   // Layout is not computed in jsdom, so the rule is read from the stylesheet.
   it('lets a long unbroken title wrap instead of widening the page', () => {
     const css = readFileSync(`${import.meta.dirname}/Page.module.css`, 'utf8');
