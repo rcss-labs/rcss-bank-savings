@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { type Emblem, emblemFor, emblemVars, Monogram, Stamp } from '.';
+import { EMBLEMS, type Emblem, emblemFor, emblemVars, Monogram, Stamp } from '.';
 
 const plan = (name: string, is_goal = false) => ({ name, is_goal });
 
@@ -52,6 +52,44 @@ describe('emblemFor', () => {
     for (const plan_type_id of [1, 2, 3]) {
       const whole = { ...named, id: 7, plan_type_id, status: 'active' };
       expect(emblemFor(whole), `type ${plan_type_id}`).toBe(emblemFor(named));
+    }
+  });
+});
+
+describe('a stored emblem', () => {
+  const named = { name: 'New bike', goal_name: 'Summer camp', is_goal: true };
+
+  it('wins over the name, the goal name and is_goal', () => {
+    for (const emblem of ['plane', 'coins'] as const) {
+      expect(emblemFor({ ...named, emblem })).toBe(emblem);
+    }
+  });
+
+  it('leaves the automatic pick alone when null or missing', () => {
+    for (const other of [named, plan('Lego castle', true), plan('a'), plan('b')]) {
+      expect(emblemFor({ ...other, emblem: null }), other.name).toBe(emblemFor(other));
+      expect(emblemFor({ ...other, emblem: undefined }), other.name).toBe(emblemFor(other));
+    }
+  });
+});
+
+describe('EMBLEMS', () => {
+  it('lists the five old emblems and then the new ones, in order', () => {
+    expect(EMBLEMS.join(' ')).toBe(
+      'sprout bike coins tent target plane car scooter ball gamepad phone laptop headphones camera guitar book palette paw gift rocket',
+    );
+  });
+
+  it('draws every one in a colour family that differs from its neighbour in the list', () => {
+    let before: string | undefined;
+    for (const emblem of EMBLEMS) {
+      const { container, unmount } = render(<Stamp emblem={emblem} />);
+      expect(container.querySelector('g[transform]')?.childElementCount, emblem).toBeGreaterThan(0);
+      const colours = emblemVars(emblem) as Record<string, string>;
+      expect(colours['--plan-mid'], emblem).toBeDefined();
+      expect(colours['--plan-mid'], emblem).not.toBe(before);
+      before = colours['--plan-mid'];
+      unmount();
     }
   });
 });
