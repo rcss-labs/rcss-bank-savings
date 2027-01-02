@@ -1,7 +1,9 @@
+import { useState } from 'react';
+import { useFlash } from '@/app/flash';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
 import { Slot } from '@/app/slots';
-import { emblemFor, Stamp } from '@/art';
+import { type Emblem, emblemFor, Stamp } from '@/art';
 import { GoalTrack, GrowthChart } from '@/charts';
 import {
   type Entry,
@@ -15,6 +17,7 @@ import {
   type PlanSummary,
   type Point,
   type Source,
+  setPlanEmblem,
 } from '@/lib/api';
 import { useLoad } from '@/lib/async';
 import { type Formatter, goalPercent, useFormat } from '@/lib/format';
@@ -35,6 +38,8 @@ import { Statement } from '@/statement';
 import { DefinitionList, ErrorState, LoadingState, Money, Page, Tag, type TagTone, UserText } from '@/ui';
 import { wholeMonthsLeft } from '../kid-plan-extras/monthsLeft';
 import NotFound from '../not-found';
+import { ChangeStamp } from '../plan-stamp';
+import { planStampMessages } from '../plan-stamp/messages';
 import styles from './KidPlan.module.css';
 import { kidPlanMessages } from './messages';
 
@@ -88,7 +93,7 @@ export default function KidPlan() {
       </Page>
     );
   }
-  return <PlanView {...state.data} />;
+  return <PlanView key={planId} {...state.data} />;
 }
 
 type PlanViewProps = {
@@ -118,9 +123,18 @@ function usePace(plan: Plan, summary: PlanSummary): Point[] | undefined {
   return pace.data;
 }
 
-function PlanView({ plan, summary, series, entries }: PlanViewProps) {
+function PlanView({ plan: loadedPlan, summary, series, entries }: PlanViewProps) {
   const t = useT(kidPlanMessages);
+  const tStamp = useT(planStampMessages);
   const f = useFormat();
+  const { show } = useFlash();
+  // Choosing a stamp answers with the plan; show it without loading everything again.
+  const [saved, setSaved] = useState<Plan | null>(null);
+  const plan = saved ?? loadedPlan;
+  const chooseStamp = async (chosen: Emblem | null) => {
+    setSaved(await setPlanEmblem(plan.id, chosen));
+    show(tStamp('saved'));
+  };
   const emblem = emblemFor(plan);
   const goal = plan.goal_amount_agorot;
   const open = plan.status === 'active';
@@ -142,6 +156,7 @@ function PlanView({ plan, summary, series, entries }: PlanViewProps) {
               <div className={styles.tags}>
                 {goal !== null ? <Tag tone="accent">{t('tag_goal')}</Tag> : null}
                 <Tag tone={STATUS_TONE[plan.status]}>{t(`status_${plan.status}`)}</Tag>
+                {plan.status !== 'closed' ? <ChangeStamp plan={plan} onSave={chooseStamp} /> : null}
               </div>
             </div>
             {plan.status === 'matured' ? <p className={styles.hint}>{t('matured_hint')}</p> : null}
