@@ -15,6 +15,7 @@ const plan: Plan = {
   name: 'Bike',
   goal_name: 'Red bike',
   goal_amount_agorot: 90000,
+  emblem: null,
   opened_on: '2026-06-05',
   bonus_until: '2027-06-04',
   matures_on: '2027-06-05',
@@ -236,6 +237,14 @@ describe('EarningsCard', () => {
     renderExtras({ summary: { interest_earned_agorot: 5060 } });
     await heading('Your money worked for you');
     expect(text().split(money(5060, 'en')).length - 1).toBe(1);
+  });
+
+  it('takes its colour from the chosen stamp', () => {
+    renderExtras({ plan: { name: 'Trip', emblem: 'gift' } });
+    const coloured = [...document.querySelectorAll<HTMLElement>('*')].find((el) =>
+      el.style.getPropertyValue('--plan-mid'),
+    );
+    expect(coloured?.style.getPropertyValue('--plan-mid')).toBe('#d4546a');
   });
 
   it('is absent when the plan earned no interest', async () => {

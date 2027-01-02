@@ -1,5 +1,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { emblemVars } from '../art/emblems';
+import { EMBLEMS } from '../art/names';
 
 // Read from disk: vitest blanks CSS (even with ?raw) unless css processing is switched on, which would
 // change how every other test sees styles.
@@ -142,6 +144,23 @@ describe('stylesheets', () => {
     expect(interactive.length).toBeGreaterThanOrEqual(5);
     const missing = interactive.filter(({ css }) => !/min-block-size:\s*var\(--target-min\)/.test(css));
     expect(missing.map((entry) => entry.path)).toEqual([]);
+  });
+
+  it('gives every savings stamp in tokens.css the colours its drawing uses', () => {
+    const tokens = entries.find((entry) => entry.path === '/src/styles/tokens.css')?.css ?? '';
+    const offenders = EMBLEMS.flatMap((emblem) => {
+      const rule = tokens.match(
+        new RegExp(`(?:^|\\})[^{}]*\\[data-emblem="${emblem}"\\][^{}]*\\{([^}]*)\\}`),
+      )?.[1];
+      if (rule === undefined) return [`${emblem}: no rule`];
+      const expected = emblemVars(emblem) as Record<string, string>;
+      return ['deep', 'mid', 'pale'].flatMap((part) => {
+        const ref = rule.match(new RegExp(`--plan-${part}:\\s*var\\((--[a-z]+-${part})\\)`))?.[1];
+        const value = ref ? tokens.match(new RegExp(`${ref}:\\s*([^;]+);`))?.[1]?.trim() : undefined;
+        return value === expected[`--plan-${part}`] ? [] : [`${emblem} ${part}: ${value}`];
+      });
+    });
+    expect(offenders).toEqual([]);
   });
 
   it('every custom property a stylesheet uses is defined in tokens.css', () => {

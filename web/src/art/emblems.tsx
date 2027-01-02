@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import type { Emblem } from './names';
+import { EMBLEMS, type Emblem } from './names';
 
 export type { Emblem };
 
@@ -35,7 +35,7 @@ export const FAMILIES: Record<Emblem, Colours> = {
 };
 
 /** Each emblem is drawn on a 48 x 48 field in white, the family's pale tone and its deep tone. */
-export const EMBLEMS: Record<Emblem, (f: Colours) => ReactNode> = {
+export const DRAWINGS: Record<Emblem, (f: Colours) => ReactNode> = {
   sprout: (f) => (
     <>
       <path d="M24 37V20" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
@@ -288,7 +288,8 @@ export function emblemFor(plan: {
   is_goal: boolean;
   emblem?: Emblem | null | undefined;
 }): Emblem {
-  if (plan.emblem) return plan.emblem;
+  // A stored name this build does not know (a newer server) is ignored, not drawn.
+  if (plan.emblem && EMBLEMS.includes(plan.emblem)) return plan.emblem;
   for (const text of [plan.name, plan.goal_name ?? '']) {
     if (BIKE.test(text)) return 'bike';
     if (TENT.test(text)) return 'tent';

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { type Colours, EMBLEMS, type Emblem, FAMILIES } from '@/art/emblems';
+import { type Colours, DRAWINGS, type Emblem, FAMILIES } from '@/art/emblems';
 import type { IconId } from '@/lib/api/types';
 import styles from './Badge.module.css';
 
@@ -16,8 +16,8 @@ type Seal = { family: Emblem; draw: (f: Colours) => ReactNode };
 const seal = (family: Emblem, draw: Seal['draw']): Seal => ({ family, draw });
 
 const SEALS: Record<IconId, Seal> = {
-  sprout: seal('sprout', EMBLEMS.sprout),
-  coins: seal('tent', EMBLEMS.coins),
+  sprout: seal('sprout', DRAWINGS.sprout),
+  coins: seal('tent', DRAWINGS.coins),
   'piggy-bank': seal('coins', (f) => (
     <>
       <rect x="13" y="33" width="5.5" height="8" rx="2" fill={f.pale} />
@@ -47,7 +47,7 @@ const SEALS: Record<IconId, Seal> = {
       <path d="M8 41h12" stroke={f.deep} strokeWidth="3.2" strokeLinecap="round" />
     </>
   )),
-  target: seal('bike', EMBLEMS.target),
+  target: seal('bike', DRAWINGS.target),
   flame: seal('coins', (f) => (
     <>
       <path d="M25 5c1 9 11 12 11 23a12 12 0 0 1-24 0c0-6 3-9 5-12 1 4 3 5 5 5 0-6 0-11 3-16z" fill="#fff" />

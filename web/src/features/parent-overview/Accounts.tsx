@@ -79,7 +79,7 @@ function PlanRow({ plan, balance }: { plan: Plan; balance: number | undefined })
   const { money, date, percent } = useFormat();
   // Decorative: a series that fails to load just leaves the sparkline out.
   const series = useLoad((signal) => getSeries(plan.id, signal), [plan.id]);
-  const emblem = emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: plan.is_goal });
+  const emblem = emblemFor(plan);
   // The server's rule (currentRateBP): an ended plan earns nothing, so no rate is shown for it.
   const today = todayIso();
   const ended = plan.status === 'matured' || today >= plan.matures_on;

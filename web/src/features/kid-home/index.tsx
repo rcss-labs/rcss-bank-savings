@@ -74,7 +74,12 @@ function PlanCard({ plan }: { plan: HomePlan }) {
   const tCommon = useT(common);
   const format = useFormat();
   const isGoal = plan.goal_amount !== undefined;
-  const emblem = emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: isGoal });
+  const emblem = emblemFor({
+    name: plan.name,
+    goal_name: plan.goal_name,
+    is_goal: isGoal,
+    emblem: plan.emblem,
+  });
 
   return (
     <AppLink to={paths.kidPlan(plan.plan_id)} className={styles.tile} style={emblemVars(emblem)}>

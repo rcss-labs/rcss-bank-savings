@@ -37,6 +37,7 @@ const renderApprove = (
     decline?: MockReply;
     path?: string;
     lang?: 'en' | 'he';
+    plan?: object;
   } = {},
 ) =>
   renderScreen(
@@ -52,7 +53,7 @@ const renderApprove = (
       path: options.path ?? '/parent/requests/11/approve',
       api: {
         'GET /api/v1/deposit-requests': { body: options.requests ?? [pendingRequest] },
-        'GET /api/v1/plans/7': { body: planFixture },
+        'GET /api/v1/plans/7': { body: options.plan ?? planFixture },
         'GET /api/v1/plans/7/summary': { body: summaryFixture },
         'GET /api/v1/users': { body: usersFixture },
         'POST /api/v1/deposit-requests/11/decline': options.decline ?? {
@@ -125,6 +126,12 @@ describe('ApproveRequest', () => {
     ).toBeInTheDocument();
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
     expect(screen.queryAllByRole('spinbutton')).toHaveLength(0);
+  });
+
+  it('draws the stamp chosen for the plan', async () => {
+    renderApprove({ plan: { ...planFixture, emblem: 'rocket' } });
+    await screen.findByRole('button', { name: 'Approve' }, SLOW);
+    expect(document.querySelector('svg[data-emblem="rocket"]')).toBeInTheDocument();
   });
 
   it('names the plan and the kid under the title', async () => {
