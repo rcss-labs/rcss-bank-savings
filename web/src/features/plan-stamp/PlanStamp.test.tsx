@@ -86,4 +86,23 @@ describe('ChangeStamp', () => {
     expect(screen.getByRole('radio', { name: 'Sprout' })).toBeChecked();
     expect(screen.queryByText(translate(errors, 'en', 'plan_not_active'))).toBeNull();
   });
+
+  it('stays open while saving, so the answer is never missed', async () => {
+    let refuse: (reason: ApiError) => void = () => {};
+    const onSave = vi.fn(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = reject;
+        }),
+    );
+    const user = renderChange({ ...TRIP, emblem: null }, onSave);
+    await openDialog(user);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    refuse(new ApiError(409, 'plan_not_active', 'closed'));
+    expect(await screen.findByText(translate(errors, 'en', 'plan_not_active'))).toBeInTheDocument();
+  });
 });

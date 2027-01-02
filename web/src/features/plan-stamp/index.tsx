@@ -31,6 +31,8 @@ export function ChangeStamp({ plan, onSave }: ChangeStampProps) {
     setOpen(true);
   };
   const close = () => {
+    // Escape and the X stay live while saving; closing then would hide a refusal.
+    if (save.pending) return;
     save.reset();
     setOpen(false);
   };
