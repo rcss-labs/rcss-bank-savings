@@ -2,7 +2,7 @@ import { cleanup, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Lang } from '@/lib/i18n';
 import { errors, translate } from '@/lib/i18n';
-import { apiError } from '@/test/mockApi';
+import { apiError, type MockReply } from '@/test/mockApi';
 import { renderApp, TEST_KID } from '@/test/render';
 import { signInMessages } from './messages';
 
@@ -112,22 +112,21 @@ describe('sign-in', () => {
   });
 
   it('the button is pending during the request and cannot be pressed twice', async () => {
+    let release: () => void = () => {};
+    const held = new Promise<MockReply>((resolve) => {
+      release = () => resolve(apiError(401, 'invalid_credentials'));
+    });
     const { user, api } = renderApp({
       path: '/sign-in',
       lang: 'en',
-      api: {
-        'POST /api/v1/auth/login': {
-          status: 401,
-          body: { error: { code: 'invalid_credentials', message: 'x' } },
-          delayMs: 60,
-        },
-      },
+      api: { 'POST /api/v1/auth/login': () => held },
     });
     await fillAndSubmit(user, 'en');
     const button = screen.getByRole('button', { name: 'Signing in…' });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute('aria-busy', 'true');
     await user.click(button);
+    release();
     await screen.findByRole('alert');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled());
     expect(api.calls.filter((call) => call.path === '/api/v1/auth/login')).toHaveLength(1);

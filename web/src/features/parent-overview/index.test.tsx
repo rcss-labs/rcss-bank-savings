@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
@@ -76,7 +76,7 @@ describe('parent overview', () => {
     });
     renderOverview(overview);
     await kidRow('Noa');
-    expect(mounts).toBe(1);
+    await waitFor(() => expect(mounts).toBe(1));
     act(() => reload());
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
     expect(await kidRow('Noa')).toBeInTheDocument();
