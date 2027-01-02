@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { AppLink } from '@/app/AppLink';
 import { paths } from '@/app/paths';
 import { ApiError, type Award, approveAward, declineAward, listPlans, type Plan } from '@/lib/api';
-import { useLoad } from '@/lib/async';
+import { useAction, useLoad } from '@/lib/async';
 import { useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
@@ -32,27 +32,15 @@ type DialogBaseProps = {
   onDone(): void;
 };
 
-/** Runs one decision; a conflict from the server means someone else decided first, anything else is shown. */
-function useDecision(decide: () => Promise<unknown>, onDone: () => void, onDecidedElsewhere: () => void) {
-  const [pending, setPending] = useState(false);
-  const [failure, setFailure] = useState<ApiError | null>(null);
-  const run = async () => {
-    setPending(true);
-    setFailure(null);
-    try {
-      await decide();
-      onDone();
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'award_not_waiting') {
-        onDecidedElsewhere();
-      } else {
-        setFailure(error instanceof ApiError ? error : new ApiError(0, 'unknown', String(error)));
-      }
-    } finally {
-      setPending(false);
-    }
-  };
-  return { run, pending, failure };
+/** Runs one decision; a conflict from the server means someone else decided first, anything else is thrown. */
+async function settle(decide: () => Promise<unknown>, onDone: () => void, onDecidedElsewhere: () => void) {
+  try {
+    await decide();
+    onDone();
+  } catch (error) {
+    if (!(error instanceof ApiError && error.code === 'award_not_waiting')) throw error;
+    onDecidedElsewhere();
+  }
 }
 
 type ApproveDialogProps = DialogBaseProps & { limitAgorot: number };
@@ -91,14 +79,16 @@ export function ApproveDialog({
   const noActivePlan = needsPlan && plans.status === 'ready' && activePlans.length === 0;
   const canConfirm = !needsPlan || (plans.status === 'ready' && activePlans.length > 0);
 
-  const decision = useDecision(
-    () =>
-      approveAward(award.id, needsPlan ? Number(planChoice) : undefined).catch((error: unknown) => {
-        if (error instanceof ApiError && error.code === 'plan_not_active') setTargetRejected(true);
-        throw error;
-      }),
-    onDone,
-    onDecidedElsewhere,
+  const decision = useAction(() =>
+    settle(
+      () =>
+        approveAward(award.id, needsPlan ? Number(planChoice) : undefined).catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === 'plan_not_active') setTargetRejected(true);
+          throw error;
+        }),
+      onDone,
+      onDecidedElsewhere,
+    ),
   );
 
   const submit = (event: FormEvent) => {
@@ -196,7 +186,7 @@ export function ApproveDialog({
         <DefinitionList items={facts} />
         <Notice tone="info">{payNotice}</Notice>
         {planField}
-        {decision.failure ? <Notice tone="error">{errorMessage(tErrors, decision.failure)}</Notice> : null}
+        {decision.error ? <Notice tone="error">{errorMessage(tErrors, decision.error)}</Notice> : null}
       </form>
     </Dialog>
   );
@@ -218,7 +208,7 @@ export function DeclineDialog({
   const tCommon = useT(common);
   const tErrors = useT(errors);
   const format = useFormat();
-  const decision = useDecision(() => declineAward(award.id), onDone, onDecidedElsewhere);
+  const decision = useAction(() => settle(() => declineAward(award.id), onDone, onDecidedElsewhere));
 
   return (
     <Dialog
@@ -245,7 +235,7 @@ export function DeclineDialog({
         })}
       </p>
       <p className={styles.muted}>{t('decline_undo')}</p>
-      {decision.failure ? <Notice tone="error">{errorMessage(tErrors, decision.failure)}</Notice> : null}
+      {decision.error ? <Notice tone="error">{errorMessage(tErrors, decision.error)}</Notice> : null}
     </Dialog>
   );
 }
