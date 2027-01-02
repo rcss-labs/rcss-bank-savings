@@ -20,6 +20,13 @@ function OpenCard({ challenge }: { challenge: OpenChallenge }) {
   const t = useT(rewardMessages);
   const format = useFormat();
   const hasTarget = challenge.target_agorot > 0;
+  // days_left counts the end date too: 1 is the last day, 0 or less means the challenge is over.
+  const timeLeft =
+    challenge.days_left <= 0
+      ? t('challenge_ended')
+      : challenge.days_left === 1
+        ? t('challenge_last_day')
+        : t('challenge_days_left', { count: challenge.days_left });
   return (
     <Card role="article" className={styles.card}>
       <div className={styles.head}>
@@ -28,9 +35,7 @@ function OpenCard({ challenge }: { challenge: OpenChallenge }) {
         </h3>
         <Tag>
           <ClockIcon />
-          {challenge.days_left <= 0
-            ? t('challenge_last_day')
-            : t('challenge_days_left', { count: challenge.days_left })}
+          {timeLeft}
         </Tag>
       </div>
       {challenge.description && (
