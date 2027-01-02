@@ -310,6 +310,60 @@ describe('parent rewards streak rules tab', () => {
     });
   });
 
+  it('a retry of the same create sends the same idempotency key', async () => {
+    let attempts = 0;
+    const { api, user } = setup({
+      'POST /api/v1/rewards/streak-rules': () => {
+        attempts += 1;
+        return attempts === 1 ? 'network-error' : { status: 201, body: { ...steady, id: 9 } };
+      },
+    });
+    const dialog = await openNew(user);
+    await user.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'Retry me');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Qualifying monthly amount' }), '30');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Months in a row' }), '3');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Bonus' }), '10');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callsTo(api, 'POST', '/api/v1/rewards/streak-rules')).toHaveLength(1));
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callsTo(api, 'POST', '/api/v1/rewards/streak-rules')).toHaveLength(2));
+    const [first, second] = callsTo(api, 'POST', '/api/v1/rewards/streak-rules').map(
+      (call) => call.headers['idempotency-key'],
+    );
+    expect(first).toBeTruthy();
+    expect(second).toBe(first);
+  });
+
+  it('changing the name between tries sends a new idempotency key', async () => {
+    let attempts = 0;
+    const { api, user } = setup({
+      'POST /api/v1/rewards/streak-rules': () => {
+        attempts += 1;
+        return attempts === 1 ? 'network-error' : { status: 201, body: { ...steady, id: 9 } };
+      },
+    });
+    const dialog = await openNew(user);
+    const name = within(dialog).getByRole('textbox', { name: 'Name' });
+    await user.type(name, 'Retry me');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Qualifying monthly amount' }), '30');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Months in a row' }), '3');
+    await user.type(within(dialog).getByRole('textbox', { name: 'Bonus' }), '10');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callsTo(api, 'POST', '/api/v1/rewards/streak-rules')).toHaveLength(1));
+
+    await user.clear(name);
+    await user.type(name, 'Retry me again');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(callsTo(api, 'POST', '/api/v1/rewards/streak-rules')).toHaveLength(2));
+    const [first, second] = callsTo(api, 'POST', '/api/v1/rewards/streak-rules').map(
+      (call) => call.headers['idempotency-key'],
+    );
+    expect(first).toBeTruthy();
+    expect(second).toBeTruthy();
+    expect(second).not.toBe(first);
+  });
+
   it('delete asks first and says past awards are kept', async () => {
     const { api, user } = setup();
     await user.click(within(await rowOf(/Beginner/)).getByRole('button', { name: 'Delete' }));
