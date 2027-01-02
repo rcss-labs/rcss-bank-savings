@@ -186,11 +186,8 @@ export const saveKidRewardSettings = (kidId: number, input: KidRewardSettingsInp
 // Streak rules
 export const listStreakRules = (signal?: AbortSignal) =>
   request<StreakRule[]>('GET', '/rewards/streak-rules', signalOption(signal));
-export const createStreakRule = (input: StreakRuleInput, idempotencyKey?: string) =>
-  request<StreakRule>('POST', '/rewards/streak-rules', {
-    body: input,
-    ...(idempotencyKey ? { idempotencyKey } : {}),
-  });
+export const createStreakRule = (input: StreakRuleInput, idempotencyKey: string) =>
+  request<StreakRule>('POST', '/rewards/streak-rules', { body: input, idempotencyKey });
 export const updateStreakRule = (id: number, input: StreakRuleUpdate) =>
   request<StreakRule>('PATCH', `/rewards/streak-rules/${id}`, { body: input });
 export const deleteStreakRule = (id: number) => request<undefined>('DELETE', `/rewards/streak-rules/${id}`);
@@ -198,11 +195,8 @@ export const deleteStreakRule = (id: number) => request<undefined>('DELETE', `/r
 // Challenges
 export const listChallenges = (signal?: AbortSignal) =>
   request<Challenge[]>('GET', '/rewards/challenges', signalOption(signal));
-export const createChallenge = (input: ChallengeInput, idempotencyKey?: string) =>
-  request<Challenge>('POST', '/rewards/challenges', {
-    body: input,
-    ...(idempotencyKey ? { idempotencyKey } : {}),
-  });
+export const createChallenge = (input: ChallengeInput, idempotencyKey: string) =>
+  request<Challenge>('POST', '/rewards/challenges', { body: input, idempotencyKey });
 export const updateChallenge = (id: number, input: ChallengeUpdate) =>
   request<Challenge>('PATCH', `/rewards/challenges/${id}`, { body: input });
 export const deleteChallenge = (id: number) => request<undefined>('DELETE', `/rewards/challenges/${id}`);

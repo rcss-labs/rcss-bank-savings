@@ -347,4 +347,20 @@ describe('parent kid screen', () => {
     });
     expect(await screen.findByRole('heading', { level: 1, name: "We can't find that" })).toBeInTheDocument();
   });
+
+  // The server refuses such an id with invalid_input, which is a retryable error, not "not found".
+  it.each(['abc', '0', '-3'])('a hand-typed address with id %s shows not found', async (id) => {
+    renderApp({
+      path: `/parent/kids/${id}`,
+      me: TEST_PARENT,
+      lang: 'en',
+      api: {
+        'GET /api/v1/users': { body: [parent, kid] },
+        [`GET /api/v1/kids/${Number(id)}/home`]: apiError(400, 'invalid_input'),
+        'GET /api/v1/plans': apiError(400, 'invalid_input'),
+        'GET /api/v1/security/password-policies': { body: [parentPolicy, kidPolicy] },
+      },
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: "We can't find that" })).toBeInTheDocument();
+  });
 });
