@@ -233,3 +233,32 @@ func TestIdempotency_UnfinishedRowAnswersRequestInProgress(t *testing.T) {
 		t.Fatalf("ledger entries = %d, want 1", entries)
 	}
 }
+
+// assertRepeatSafeCreate posts body twice with one key, then other with the same key: one row,
+// the same answer, and a 409 for the different body.
+func assertRepeatSafeCreate(t *testing.T, api *testutil.API, c *testutil.Client, path string, body, other any, table string) {
+	t.Helper()
+	countRows := func() (rows int) {
+		t.Helper()
+		if err := api.DB.QueryRow(`SELECT count(*) FROM ` + table).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	before := countRows() // migrations seed some tables
+	first := doWithKey(api, c, "POST", path, testKey, body)
+	second := doWithKey(api, c, "POST", path, testKey, body)
+	if first.Code != http.StatusCreated || second.Code != http.StatusCreated {
+		t.Fatalf("statuses %d, %d: %s / %s", first.Code, second.Code, first.Body, second.Body)
+	}
+	if first.Body.String() != second.Body.String() || second.Header().Get("Idempotency-Replayed") != "true" {
+		t.Fatalf("second request was not a replay:\n%s\n%s", first.Body, second.Body)
+	}
+	reused := doWithKey(api, c, "POST", path, testKey, other)
+	if reused.Code != http.StatusConflict || errorCodeOf(reused) != "idempotency_key_reused" {
+		t.Fatalf("same key, different body: %d %s", reused.Code, reused.Body)
+	}
+	if created := countRows() - before; created != 1 {
+		t.Fatalf("%s rows created = %d, want 1", table, created)
+	}
+}

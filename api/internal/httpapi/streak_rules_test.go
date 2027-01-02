@@ -471,3 +471,9 @@ func TestStreakRule_DeactivatedKidDoesNotBlockEditingTheRule(t *testing.T) {
 		t.Fatalf("adding an inactive kid: %d %s", res.Status, res.Body)
 	}
 }
+
+func TestStreakRule_SameIdempotencyKeyCreatesOnce(t *testing.T) {
+	w := newStreakWorld(t)
+	assertRepeatSafeCreate(t, w.api, w.dad, streakRulesPath,
+		validStreakRule(nil), validStreakRule(map[string]any{"bonus_agorot": 2000}), "streak_rules")
+}
