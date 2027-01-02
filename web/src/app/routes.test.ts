@@ -98,7 +98,7 @@ describe('routes', () => {
     expect(byName('kid-ask')?.component).not.toBe(byName('parent-request-approve')?.component);
   });
 
-  it('every enabled navigation item points at a route', () => {
+  it('every navigation item points at a route', () => {
     for (const role of ['kid', 'parent'] as const) {
       for (const item of navItems(role)) {
         expect(

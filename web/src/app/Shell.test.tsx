@@ -21,9 +21,7 @@ const peopleMocks = {
 const viewports = ['phone', 'desktop'] as const;
 
 const labelsFor = (role: 'kid' | 'parent', lang: Lang) =>
-  navItems(role)
-    .filter((item) => item.enabled)
-    .map((item) => translate(app, lang, item.labelKey));
+  navItems(role).map((item) => translate(app, lang, item.labelKey));
 
 /** Waits for the signed-in shell: the loading layout has a `main` too, but no navigation. */
 const ready = (lang: Lang) =>

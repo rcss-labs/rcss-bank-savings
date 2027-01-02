@@ -109,7 +109,7 @@ export function Shell({ children, formPage = false }: { children: ReactNode; for
   const { pathname } = useLocation();
   const wide = useMediaQuery('(min-width: 1024px)');
   const { flash, settle } = useFlash();
-  const items = navItems(me.role).filter((item) => item.enabled);
+  const items = navItems(me.role);
 
   // `flash` is a dependency on purpose: a notice shown without navigating must be marked as seen on this page, not the next.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the flash changes

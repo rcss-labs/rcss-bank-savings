@@ -4,11 +4,9 @@ export const common = defineMessages({
   he: {
     save: 'שמירה',
     cancel: 'ביטול',
-    back: 'חזרה',
     retry: 'ניסיון חוזר',
     loading: 'טוען…',
     none: 'אין',
-    optional: 'לא חובה',
     sign_out: 'יציאה',
     show_password: 'הצגת הסיסמה',
     hide_password: 'הסתרת הסיסמה',
@@ -21,11 +19,9 @@ export const common = defineMessages({
   en: {
     save: 'Save',
     cancel: 'Cancel',
-    back: 'Back',
     retry: 'Try again',
     loading: 'Loading…',
     none: 'None',
-    optional: 'optional',
     sign_out: 'Sign out',
     show_password: 'Show password',
     hide_password: 'Hide password',

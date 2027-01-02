@@ -17,36 +17,32 @@ export type NavItem = {
   to: string;
   labelKey: Extract<AppKey, `nav_${string}`>;
   icon: IconName;
-  /** A disabled item stays in the list but is not rendered. */
-  enabled: boolean;
 };
 
 const kidItems: NavItem[] = [
-  { name: 'home', to: paths.kidHome(), labelKey: 'nav_home', icon: 'home', enabled: true },
-  { name: 'rewards', to: paths.kidRewards(), labelKey: 'nav_rewards', icon: 'rewards', enabled: true },
-  { name: 'account', to: paths.account(), labelKey: 'nav_account', icon: 'account', enabled: true },
+  { name: 'home', to: paths.kidHome(), labelKey: 'nav_home', icon: 'home' },
+  { name: 'rewards', to: paths.kidRewards(), labelKey: 'nav_rewards', icon: 'rewards' },
+  { name: 'account', to: paths.account(), labelKey: 'nav_account', icon: 'account' },
 ];
 
 const parentItems: NavItem[] = [
-  { name: 'overview', to: paths.parentOverview(), labelKey: 'nav_overview', icon: 'overview', enabled: true },
+  { name: 'overview', to: paths.parentOverview(), labelKey: 'nav_overview', icon: 'overview' },
   {
     name: 'plan-types',
     to: paths.parentPlanTypes(),
     labelKey: 'nav_plan_types',
     icon: 'plan-types',
-    enabled: true,
   },
   {
     name: 'liability',
     to: paths.parentLiability(),
     labelKey: 'nav_liability',
     icon: 'liability',
-    enabled: true,
   },
-  { name: 'people', to: paths.parentPeople(), labelKey: 'nav_people', icon: 'people', enabled: true },
-  { name: 'security', to: paths.parentSecurity(), labelKey: 'nav_security', icon: 'security', enabled: true },
-  { name: 'rewards', to: paths.parentRewards(), labelKey: 'nav_rewards', icon: 'rewards', enabled: true },
-  { name: 'account', to: paths.account(), labelKey: 'nav_account', icon: 'account', enabled: true },
+  { name: 'people', to: paths.parentPeople(), labelKey: 'nav_people', icon: 'people' },
+  { name: 'security', to: paths.parentSecurity(), labelKey: 'nav_security', icon: 'security' },
+  { name: 'rewards', to: paths.parentRewards(), labelKey: 'nav_rewards', icon: 'rewards' },
+  { name: 'account', to: paths.account(), labelKey: 'nav_account', icon: 'account' },
 ];
 
 /** The navigation for a role in display order; direction.md fixes the order. */
