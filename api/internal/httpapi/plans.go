@@ -126,10 +126,8 @@ func (h planHandlers) update(w http.ResponseWriter, r *http.Request) {
 
 // setEmblem is open to kids, so the request struct holds the stamp and nothing else.
 func (h planHandlers) setEmblem(w http.ResponseWriter, r *http.Request) {
-	// Not pathID: this route answers a bad id with 400, not 404.
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		WriteError(w, http.StatusBadRequest, CodeInvalidInput, "id must be a positive integer")
+	id, ok := pathID(w, r)
+	if !ok {
 		return
 	}
 	var req struct {

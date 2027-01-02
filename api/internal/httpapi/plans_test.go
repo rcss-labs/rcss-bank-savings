@@ -511,7 +511,7 @@ func TestSetEmblem_ParentAnyPlan(t *testing.T) {
 		t.Errorf("unknown plan: %d %s", res.Status, res.Body)
 	}
 	for _, id := range []string{"abc", "0", "-1"} {
-		if res := dad.Do("PUT", "/api/v1/plans/"+id+"/emblem", map[string]any{"emblem": "rocket"}); res.Status != 400 || res.ErrorCode() != "invalid_input" {
+		if res := dad.Do("PUT", "/api/v1/plans/"+id+"/emblem", map[string]any{"emblem": "rocket"}); res.Status != 404 || res.ErrorCode() != "not_found" {
 			t.Errorf("id %q: %d %s", id, res.Status, res.Body)
 		}
 	}
