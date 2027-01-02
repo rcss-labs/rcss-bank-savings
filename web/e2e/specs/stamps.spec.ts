@@ -131,12 +131,16 @@ test('@smoke a kid changes the stamp of their own plan', async ({ page, accounts
   await expect(stampIn(page, 'rocket')).toBeVisible();
   await expectPageBasics(page, lang, phone);
 
-  await page.reload();
-  await expect(stampIn(page, 'rocket')).toBeVisible();
-  await page.goto(paths.kidHome());
-  await expect(stampIn(page, 'rocket')).toBeVisible();
-  await page.reload();
-  await expect(stampIn(page, 'rocket')).toBeVisible();
+  // WebKit reports a request cut off by leaving the page as a page error, so let each page finish loading first.
+  const leaveWhenIdle = async (leave: () => Promise<unknown>) => {
+    await page.waitForLoadState('networkidle');
+    await leave();
+    await expect(stampIn(page, 'rocket')).toBeVisible();
+  };
+  await leaveWhenIdle(() => page.reload());
+  await leaveWhenIdle(() => page.goto(paths.kidHome()));
+  await leaveWhenIdle(() => page.reload());
+  await page.waitForLoadState('networkidle');
 });
 
 test('a parent sets and clears a stamp', async ({ page, accounts, parentApi, phone }) => {
