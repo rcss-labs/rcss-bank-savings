@@ -235,6 +235,42 @@ func (p *Plans) UpdateDetails(ctx context.Context, actor Principal, id int64, pa
 	return plan, nil
 }
 
+// SetEmblem changes a plan's stamp. A parent may change any plan; a kid only their own plan that is not closed.
+func (p *Plans) SetEmblem(ctx context.Context, actor Principal, id int64, emblem *string) (Plan, error) {
+	if err := validateEmblem(emblem); err != nil {
+		return Plan{}, err
+	}
+	err := p.store.InTx(ctx, func(tx *store.Store) error {
+		current, err := tx.PlanForUpdate(ctx, id)
+		if err != nil {
+			return err
+		}
+		// Ownership before status, so another kid's closed plan looks missing too.
+		if actor.Role == RoleKid && current.KidID != actor.UserID {
+			return ErrNotFound
+		}
+		if actor.Role == RoleKid && !isOpen(current) {
+			return ErrPlanNotActive
+		}
+		if err := tx.SetPlanEmblem(ctx, id, emblem); err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx.Tx(), actor.UserID, "plan.emblem", "plan", id, map[string]any{
+			"before": map[string]any{"emblem": current.Emblem},
+			"after":  map[string]any{"emblem": emblem},
+		})
+	})
+	if err != nil {
+		return Plan{}, err
+	}
+	plan, err := p.store.PlanByID(ctx, id)
+	if err != nil {
+		return Plan{}, err
+	}
+	plan.Status = EffectiveStatus(plan, calendar.Today(p.clock, p.loc))
+	return plan, nil
+}
+
 // EffectiveStatus is "matured" for an active plan whose maturity date has come, else the stored status.
 func EffectiveStatus(plan Plan, today calendar.Date) string {
 	if plan.Status == statusActive && !today.Before(plan.MaturesOn) {

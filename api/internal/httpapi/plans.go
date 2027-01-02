@@ -22,6 +22,8 @@ func writePlanError(w http.ResponseWriter, r *http.Request, err error) {
 		WriteError(w, http.StatusBadRequest, CodeInvalidInput, invalid.Message)
 	case errors.Is(err, service.ErrPlanTypeNotOffered):
 		WriteError(w, http.StatusConflict, CodePlanTypeNotOffered, "this plan type is not offered")
+	case errors.Is(err, service.ErrPlanNotActive):
+		WriteError(w, http.StatusConflict, CodePlanNotActive, "this plan is not active")
 	case errors.Is(err, service.ErrNotFound):
 		WriteError(w, http.StatusNotFound, CodeNotFound, "not found")
 	default:
@@ -115,6 +117,26 @@ func (h planHandlers) update(w http.ResponseWriter, r *http.Request) {
 	}
 	plan, err := h.plans.UpdateDetails(r.Context(), PrincipalFrom(r.Context()), id,
 		service.PlanPatch{Name: req.Name, GoalName: req.GoalName, GoalAmount: req.GoalAmount})
+	if err != nil {
+		writePlanError(w, r, err)
+		return
+	}
+	WriteJSON(w, http.StatusOK, plan)
+}
+
+// setEmblem is open to kids, so the request struct holds the stamp and nothing else.
+func (h planHandlers) setEmblem(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Emblem *string `json:"emblem"`
+	}
+	if !DecodeJSON(w, r, &req) {
+		return
+	}
+	plan, err := h.plans.SetEmblem(r.Context(), PrincipalFrom(r.Context()), id, req.Emblem)
 	if err != nil {
 		writePlanError(w, r, err)
 		return
