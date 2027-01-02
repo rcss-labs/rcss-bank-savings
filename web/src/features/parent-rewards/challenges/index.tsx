@@ -41,13 +41,16 @@ export default function ChallengesTab() {
   const tErrors = useT(errors);
   const format = useFormat();
   const state = useLoad(async (signal) => {
-    const [challenges, users, settings] = await Promise.all([
+    const [challenges, users, settings, allPlans] = await Promise.all([
       listChallenges(signal),
       listUsers(signal),
       getRewardSettings(signal),
+      listPlans(undefined, signal),
     ]);
     const kids = users.filter((user) => user.role === 'kid');
-    const plans = (await Promise.all(kids.map((kid) => listPlans(kid.id, signal)))).flat();
+    const kidIds = new Set(kids.map((kid) => kid.id));
+    // Only plans of kids in the list, as the per-kid requests used to return.
+    const plans = allPlans.filter((plan) => kidIds.has(plan.kid_id));
     return { challenges, kids, settings, plans };
   }, []);
 

@@ -109,9 +109,7 @@ function setup(overrides: Overrides = {}): { api: MockApi; user: User } {
           { kid_id: AMIT.id, monthly_bonus_limit_agorot: 5000 },
         ]),
       },
-      'GET /api/v1/plans?kid_id=2': { body: [bike, trip] },
-      'GET /api/v1/plans?kid_id=3': { body: [savings] },
-      'GET /api/v1/plans?kid_id=4': { body: [] },
+      'GET /api/v1/plans': { body: [bike, trip, savings] },
       'GET /api/v1/rewards/awards': {
         body: [
           award({
