@@ -242,6 +242,23 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'Choose a new password' })).toBeInTheDocument();
   });
 
+  it('a screen downloaded on first visit still gets focus on its heading', async () => {
+    const { user } = renderApp({
+      path: '/account',
+      me: TEST_PARENT,
+      lang: 'en',
+      api: {
+        'GET /api/v1/rewards/awards': { body: [] },
+        'GET /api/v1/users': { body: [] },
+        'GET /api/v1/rewards/settings': { body: { kids: [] } },
+      },
+    });
+    await user.click(await screen.findByRole('link', { name: 'Rewards' }));
+    // The first visit downloads the screen's code, which can outlast the default wait on a busy machine.
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Rewards' }, { timeout: 5000 });
+    expect(heading).toHaveFocus();
+  });
+
   describe('a screen that fails to draw', () => {
     const plan: Plan = {
       id: 7,

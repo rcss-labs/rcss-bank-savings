@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import NotFound from '@/features/not-found';
 import { common, errorMessage, errors, type Lang, LanguageProvider, useT } from '@/lib/i18n';
 import { RouterProvider, useLocation, useNavigate } from '@/lib/router';
@@ -64,7 +64,15 @@ function Gate() {
   const screen = (
     <ScreenBoundary key={pathname} fallback={fallback}>
       <RouteParamsContext value={found?.params ?? {}}>
-        <Screen />
+        <Suspense
+          fallback={
+            <Page title={t('app_name')}>
+              <LoadingState label={t('loading')} />
+            </Page>
+          }
+        >
+          <Screen />
+        </Suspense>
       </RouteParamsContext>
     </ScreenBoundary>
   );

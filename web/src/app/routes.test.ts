@@ -35,7 +35,7 @@ describe('routes', () => {
   it('every route has a distinct path and a component', () => {
     const seen = new Set<string>();
     for (const route of routes) {
-      expect(route.component, route.name).toBeTypeOf('function');
+      expect(route.component, route.name).toBeDefined();
       expect(seen.has(route.path), `${route.name} repeats ${route.path}`).toBe(false);
       seen.add(route.path);
     }
