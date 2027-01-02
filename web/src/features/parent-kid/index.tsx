@@ -57,14 +57,14 @@ export default function ParentKid() {
 
   const state = useLoad(
     async (signal): Promise<Loaded | null> => {
-      const users = await listUsers(signal);
-      const kid = users.find((user) => user.id === kidId && user.role === 'kid');
-      if (!kid) return null;
-      const [home, plans, policies] = await Promise.all([
+      const [users, home, plans, policies] = await Promise.all([
+        listUsers(signal),
         getKidHome(kidId, signal),
         listPlans(kidId, signal),
         listPolicies(signal),
       ]);
+      const kid = users.find((user) => user.id === kidId && user.role === 'kid');
+      if (!kid) return null;
       const kidPolicy = policies.find((policy) => policy.role === 'kid');
       if (!kidPolicy) throw new Error('The kid password policy is missing');
       return { kid, home, closedPlans: plans.filter((plan) => plan.status === 'closed'), kidPolicy };

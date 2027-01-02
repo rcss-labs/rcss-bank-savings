@@ -338,7 +338,12 @@ describe('parent kid screen', () => {
       path: '/parent/kids/1',
       me: TEST_PARENT,
       lang: 'en',
-      api: { 'GET /api/v1/users': { body: [parent, kid] } },
+      api: {
+        'GET /api/v1/users': { body: [parent, kid] },
+        'GET /api/v1/kids/1/home': apiError(404, 'not_found'),
+        'GET /api/v1/plans?kid_id=1': { body: [] },
+        'GET /api/v1/security/password-policies': { body: [] },
+      },
     });
     expect(await screen.findByRole('heading', { level: 1, name: "We can't find that" })).toBeInTheDocument();
   });
