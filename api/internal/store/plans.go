@@ -136,6 +136,12 @@ func (s *Store) UpdatePlanDetails(ctx context.Context, p Plan) error {
 	return err
 }
 
+// SetPlanEmblem changes the stamp and nothing else; nil means automatic.
+func (s *Store) SetPlanEmblem(ctx context.Context, id int64, emblem *string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE plans SET emblem = $2 WHERE id = $1`, id, nullableString(emblem))
+	return err
+}
+
 // ActivePlanIDs lists the plans that still earn interest, oldest first.
 // A deactivated kid's plans stay active until they mature.
 func (s *Store) ActivePlanIDs(ctx context.Context) ([]int64, error) {

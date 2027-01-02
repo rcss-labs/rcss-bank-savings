@@ -158,6 +158,7 @@ func registerRoutes(db Pinger, deps Deps) *routeRegistry {
 		mux.Handle("POST /api/v1/plans", requireAuth(RequireParent(idempotent(http.HandlerFunc(plans.open)))))
 		mux.Handle("GET /api/v1/plans/{id}", requireAuth(http.HandlerFunc(plans.get)))
 		mux.Handle("PATCH /api/v1/plans/{id}", parentOnly(plans.update))
+		mux.Handle("PUT /api/v1/plans/{id}/emblem", requireAuth(http.HandlerFunc(plans.setEmblem)))
 	}
 	if deps.Auth != nil && deps.Ledger != nil {
 		ledger := ledgerHandlers{ledger: deps.Ledger}
