@@ -67,6 +67,7 @@ func (h planHandlers) open(w http.ResponseWriter, r *http.Request) {
 		Name          string          `json:"name"`
 		GoalName      *string         `json:"goal_name"`
 		GoalAmount    *money.Agorot   `json:"goal_amount_agorot"`
+		Emblem        *string         `json:"emblem"`
 		TermOverrides json.RawMessage `json:"term_overrides"`
 	}
 	if !DecodeJSON(w, r, &req) {
@@ -74,7 +75,7 @@ func (h planHandlers) open(w http.ResponseWriter, r *http.Request) {
 	}
 	in := service.OpenPlanInput{
 		KidID: req.KidID, PlanTypeID: req.PlanTypeID, Name: req.Name,
-		GoalName: req.GoalName, GoalAmount: req.GoalAmount,
+		GoalName: req.GoalName, GoalAmount: req.GoalAmount, Emblem: req.Emblem,
 	}
 	// Overrides are decoded over a copy of the plan type's terms, so an absent
 	// field keeps the type's value and an explicit null clears a cap. A JSON

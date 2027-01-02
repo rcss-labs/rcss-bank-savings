@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -29,6 +30,7 @@ type OpenPlanInput struct {
 	Name           string
 	GoalName       *string
 	GoalAmount     *money.Agorot
+	Emblem         *string
 	ApplyOverrides func(*Terms) error
 }
 
@@ -59,6 +61,23 @@ func validateGoal(isGoal bool, name *string, amount *money.Agorot) error {
 	return nil
 }
 
+// planEmblems are the built-in stamps a plan can carry; the migration constraint lists the same names.
+var planEmblems = []string{
+	"sprout", "bike", "coins", "tent", "target", "plane", "car", "scooter", "ball", "gamepad",
+	"phone", "laptop", "headphones", "camera", "guitar", "book", "palette", "paw", "gift", "rocket",
+}
+
+// validateEmblem accepts nil (automatic) or one of planEmblems.
+func validateEmblem(emblem *string) error {
+	if emblem == nil {
+		return nil
+	}
+	if !slices.Contains(planEmblems, *emblem) {
+		return ErrInvalidInput{"emblem must be one of the built-in stamps or null"}
+	}
+	return nil
+}
+
 func validPlanName(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || utf8.RuneCountInString(name) > maxNameLength {
@@ -79,6 +98,9 @@ func trimmedGoalName(name *string) *string {
 func (p *Plans) Open(ctx context.Context, actor Principal, in OpenPlanInput) (Plan, error) {
 	name, err := validPlanName(in.Name)
 	if err != nil {
+		return Plan{}, err
+	}
+	if err := validateEmblem(in.Emblem); err != nil {
 		return Plan{}, err
 	}
 	var id int64
@@ -112,7 +134,7 @@ func (p *Plans) Open(ctx context.Context, actor Principal, in OpenPlanInput) (Pl
 		openedOn := calendar.Today(p.clock, p.loc)
 		plan := Plan{
 			KidID: in.KidID, PlanTypeID: in.PlanTypeID, Name: name,
-			GoalName: trimmedGoalName(in.GoalName), GoalAmount: in.GoalAmount, Terms: terms,
+			GoalName: trimmedGoalName(in.GoalName), GoalAmount: in.GoalAmount, Emblem: in.Emblem, Terms: terms,
 			OpenedOn:   openedOn,
 			BonusUntil: calendar.AddMonthsClamped(openedOn, terms.BonusMonths),
 			MaturesOn:  calendar.AddMonthsClamped(openedOn, terms.TermMonths),
