@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Plan, PlanType, User } from '@/lib/api';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_PARENT } from '@/test/render';
@@ -158,6 +158,74 @@ describe.each(['phone', 'desktop'] as const)('open a plan (%s)', (viewport) => {
     expect(posts(api)[0]?.headers['idempotency-key']).toMatch(/^[0-9a-f-]{36}$/);
     await waitFor(() => expect(api.calls.some((call) => call.path === '/api/v1/plans/77')).toBe(true));
     expect(await screen.findByText('The plan was opened.')).toBeInTheDocument();
+  });
+});
+
+describe('choose a stamp when opening', () => {
+  async function chooseStamp(actor: Rendered['user'], stamp: string) {
+    await actor.click(screen.getByRole('button', { name: 'Change stamp' }));
+    await actor.click(screen.getByRole('radio', { name: stamp }));
+    await actor.click(screen.getByRole('button', { name: 'Save' }));
+  }
+
+  it('offers Change stamp, and the stamp is sent only when one is chosen', async () => {
+    const rendered = await ready();
+    const { api, user: actor } = rendered;
+    api.set('POST /api/v1/plans', { status: 201, body: opened });
+    api.set('GET /api/v1/plans/77', apiError(404, 'not_found'));
+    api.set('GET /api/v1/plans/77/summary', apiError(404, 'not_found'));
+    api.set('GET /api/v1/plans/77/series', apiError(404, 'not_found'));
+    api.set('GET /api/v1/plans/77/entries', apiError(404, 'not_found'));
+    await chooseStamp(actor, 'Rocket');
+    await fillPlain(rendered);
+    await actor.click(screen.getByRole('button', { name: 'Open the plan' }));
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+    expect(posts(api)[0]?.body).toEqual({ kid_id: 5, plan_type_id: 2, name: 'Bike', emblem: 'rocket' });
+  });
+
+  it('shows the chosen stamp in the summary', async () => {
+    const { user: actor } = await ready();
+    await actor.type(field('Plan name'), 'Bike');
+    await chooseStamp(actor, 'Rocket');
+    const summary = screen.getByRole('region', { name: 'Before opening' });
+    expect(summary.querySelector('svg[data-emblem="rocket"]')).not.toBeNull();
+  });
+
+  it('Cancel and Save inside the dialog do not submit the form', async () => {
+    const { user: actor } = await ready();
+    const onSubmit = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector('form')?.addEventListener('submit', onSubmit);
+    await actor.click(screen.getByRole('button', { name: 'Change stamp' }));
+    await actor.click(screen.getByRole('button', { name: 'Cancel' }));
+    await actor.click(screen.getByRole('button', { name: 'Change stamp' }));
+    await actor.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('Enter on a stamp in the dialog does not submit the form', async () => {
+    const { user: actor, api } = await ready();
+    const onSubmit = vi.fn((event: Event) => event.preventDefault());
+    document.querySelector('form')?.addEventListener('submit', onSubmit);
+    await actor.click(screen.getByRole('button', { name: 'Change stamp' }));
+    screen.getByRole('radio', { name: 'Rocket' }).focus();
+    await actor.keyboard('{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(posts(api)).toHaveLength(0);
+  });
+
+  it('a stamp chosen after a failed submit gets a new Idempotency-Key', async () => {
+    const rendered = await ready();
+    const { api, user: actor } = rendered;
+    api.set('POST /api/v1/plans', 'network-error');
+    await fillPlain(rendered);
+    await actor.click(screen.getByRole('button', { name: 'Open the plan' }));
+    await waitFor(() => expect(posts(api)).toHaveLength(1));
+    await screen.findByText(/no answer from the server/i);
+    await chooseStamp(actor, 'Rocket');
+    await actor.click(screen.getByRole('button', { name: 'Open the plan' }));
+    await waitFor(() => expect(posts(api)).toHaveLength(2));
+    const [first, second] = posts(api).map((call) => call.headers['idempotency-key']);
+    expect(second).not.toBe(first);
   });
 });
 
