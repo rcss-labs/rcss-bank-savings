@@ -129,6 +129,9 @@ describe('parent overview', () => {
     renderOverview(overview);
     expect(within(await kidRow('Noa')).getByText('Minimum met')).toBeInTheDocument();
     expect(within(await kidRow('Noa')).queryByText('Below the minimum')).not.toBeInTheDocument();
+    const line = within(await kidRow('Noa')).getByText(/Set in savings this month/);
+    expect(line).toHaveTextContent('is minimum)');
+    expect(line).not.toHaveTextContent(' of ');
   });
 
   it('lists matured plans with balance and date and links to them', async () => {
@@ -151,7 +154,9 @@ describe('parent overview', () => {
   it('shows how much is missing from the minimum', async () => {
     renderOverview(overview);
     expect(await screen.findByText(/short of the monthly minimum/)).toHaveTextContent(/Amit.*10\.00/);
-    expect(screen.getByText(/^Pocket money this month: .*10\.00.* of .*20\.00/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Set in savings this month: .*10\.00.* \(.*20\.00.* is minimum\)/),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/Noa.*short of/)).not.toBeInTheDocument();
   });
 
