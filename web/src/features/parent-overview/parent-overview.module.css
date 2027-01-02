@@ -200,3 +200,8 @@
     gap: var(--space-16);
   }
 }
+
+/* The bracket moves to the next line as one piece. */
+.together {
+  display: inline-block;
+}

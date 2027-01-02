@@ -48,7 +48,9 @@ export function Accounts({ kids }: { kids: OverviewKid[] }) {
                   </LinkButton>
                   <p className={rows.sub}>
                     {t('col_month')}: <Money agorot={kid.pocket_money_deposited} format={money} />{' '}
-                    {t('min_note', { min: isolate(money(kid.min_saving)) })}{' '}
+                    <span className={styles.together}>
+                      {t('min_note', { min: isolate(money(kid.min_saving)) })}
+                    </span>{' '}
                     {kid.shortfall ? (
                       <Tag tone="warning">{t('status_below')}</Tag>
                     ) : (
