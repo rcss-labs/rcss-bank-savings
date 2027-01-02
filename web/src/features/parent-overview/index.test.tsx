@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { clearSlots, registerSlot } from '@/app/slots';
 import { planFixture } from '@/features/money-forms/fixtures';
+import { todayIso } from '@/features/parent-rewards/challenges/kinds';
 import type { Overview } from '@/lib/api';
 import type { Message } from '@/lib/i18n';
 import { apiError } from '@/test/mockApi';
@@ -168,6 +169,31 @@ describe('parent overview', () => {
       'href',
       '/parent/liability',
     );
+  });
+
+  it('shows no rate on a plan that has ended, by status or by its end date', async () => {
+    const plan = { ...planFixture, kid_id: 2, status: 'active', matures_on: '2099-01-01' };
+    renderOverview(overview, {
+      api: {
+        'GET /api/v1/plans': {
+          body: [
+            { ...plan, id: 7, name: 'Matured', status: 'matured' },
+            { ...plan, id: 8, name: 'Ends today', matures_on: todayIso() },
+            { ...plan, id: 9, name: 'Running' },
+          ],
+        },
+        'GET /api/v1/plans/8/series': { body: { history: [], projection: [] } },
+        'GET /api/v1/plans/9/series': { body: { history: [], projection: [] } },
+      },
+    });
+    const row = async (name: string) => {
+      const section = await screen.findByRole('region', { name: 'Savings plans' });
+      return (await within(section).findByRole('link', { name })).closest('li');
+    };
+    expect(await row('Running')).toHaveTextContent('a year');
+    expect(await row('Matured')).not.toHaveTextContent('a year');
+    expect(await row('Ends today')).not.toHaveTextContent('a year');
+    expect(await row('Ends today')).toHaveTextContent(/ended/);
   });
 
   it('keeps the kids when the plans fail to load, and retries', async () => {

@@ -80,7 +80,10 @@ function PlanRow({ plan, balance }: { plan: Plan; balance: number | undefined })
   // Decorative: a series that fails to load just leaves the sparkline out.
   const series = useLoad((signal) => getSeries(plan.id, signal), [plan.id]);
   const emblem = emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: plan.is_goal });
-  const rate = todayIso() < plan.bonus_until ? plan.bonus_rate_bp : plan.base_rate_bp;
+  // The server's rule (currentRateBP): an ended plan earns nothing, so no rate is shown for it.
+  const today = todayIso();
+  const ended = plan.status === 'matured' || today >= plan.matures_on;
+  const rate = today < plan.bonus_until ? plan.bonus_rate_bp : plan.base_rate_bp;
 
   return (
     <li className={styles.plan}>
@@ -93,13 +96,13 @@ function PlanRow({ plan, balance }: { plan: Plan; balance: number | undefined })
           {plan.goal_amount_agorot === null
             ? t('long_term')
             : t('goal_of', { amount: isolate(money(plan.goal_amount_agorot)) })}
-          , {t(plan.status === 'matured' ? 'ended' : 'ends', { date: isolate(date(plan.matures_on)) })}
+          , {t(ended ? 'ended' : 'ends', { date: isolate(date(plan.matures_on)) })}
         </p>
       </div>
       <div className={styles.trend}>
         <Sparkline values={series.data?.history.map((point) => point.balance) ?? []} emblem={emblem} />
       </div>
-      <p className={styles.rate}>{t('rate', { rate: isolate(percent(rate)) })}</p>
+      {ended ? null : <p className={styles.rate}>{t('rate', { rate: isolate(percent(rate)) })}</p>}
       {balance === undefined ? null : <Money agorot={balance} format={money} className={rows.amount} />}
     </li>
   );
