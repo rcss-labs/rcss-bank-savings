@@ -749,3 +749,44 @@ func TestSummary_TodayIsTheJerusalemDate(t *testing.T) {
 		t.Fatalf("today %s", got)
 	}
 }
+
+func TestHome_Emblem(t *testing.T) {
+	w := newReportsWorld(t)
+	goal := w.plan(w.kid, map[string]any{"is_goal": true}, map[string]any{
+		"goal_amount_agorot": 50000, "emblem": "rocket"})
+	w.plan(w.kid, nil, nil)
+	kid := w.api.LoginAs("noa", kidPassword)
+	var home struct {
+		Plans []struct {
+			PlanID int64   `json:"plan_id"`
+			Emblem *string `json:"emblem"`
+		} `json:"plans"`
+	}
+	get(t, kid, "/api/v1/home", &home)
+	parentView := struct {
+		Plans []struct {
+			PlanID int64   `json:"plan_id"`
+			Emblem *string `json:"emblem"`
+		} `json:"plans"`
+	}{}
+	get(t, w.dad, fmt.Sprintf("/api/v1/kids/%d/home", w.kid.UserID), &parentView)
+	for _, view := range []struct {
+		name  string
+		plans []struct {
+			PlanID int64   `json:"plan_id"`
+			Emblem *string `json:"emblem"`
+		}
+	}{{"kid", home.Plans}, {"parent", parentView.Plans}} {
+		if len(view.plans) != 2 {
+			t.Fatalf("%s view has %d plans, want 2", view.name, len(view.plans))
+		}
+		for _, p := range view.plans {
+			switch {
+			case p.PlanID == int64(goal["id"].(float64)) && (p.Emblem == nil || *p.Emblem != "rocket"):
+				t.Fatalf("%s view: goal plan emblem = %v, want rocket", view.name, p.Emblem)
+			case p.PlanID != int64(goal["id"].(float64)) && p.Emblem != nil:
+				t.Fatalf("%s view: automatic plan emblem = %v, want null", view.name, *p.Emblem)
+			}
+		}
+	}
+}

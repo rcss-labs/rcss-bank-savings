@@ -383,3 +383,58 @@ func TestPlan_PatchReportsEffectiveStatusOnMaturityDay(t *testing.T) {
 		t.Fatalf("patch: %d status %v", res.Status, got["status"])
 	}
 }
+
+func TestOpenPlan_Emblem(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	pt := createPlanType(t, dad, validPlanType())
+	base := map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Bike"}
+
+	chosen := openPlan(t, dad, withField(base, "emblem", "rocket"))
+	if chosen["emblem"] != "rocket" {
+		t.Fatalf("POST emblem = %v, want rocket", chosen["emblem"])
+	}
+	var got map[string]any
+	get(t, dad, planPath(chosen), &got)
+	if got["emblem"] != "rocket" {
+		t.Fatalf("GET emblem = %v, want rocket", got["emblem"])
+	}
+
+	for _, plan := range []map[string]any{openPlan(t, dad, base), openPlan(t, dad, withField(base, "emblem", nil))} {
+		if emblem, ok := plan["emblem"]; !ok || emblem != nil {
+			t.Fatalf("automatic plan emblem = %v (present %v), want null", emblem, ok)
+		}
+	}
+
+	before := len(listPlans(t, dad))
+	for _, bad := range []any{"dragon", "", 5} {
+		res := dad.Do("POST", "/api/v1/plans", withField(base, "emblem", bad))
+		if res.Status != http.StatusBadRequest || !strings.Contains(string(res.Body), "invalid_input") {
+			t.Fatalf("emblem %v: status %d body %s", bad, res.Status, res.Body)
+		}
+	}
+	if after := len(listPlans(t, dad)); after != before {
+		t.Fatalf("refused stamps created plans: %d before, %d after", before, after)
+	}
+}
+
+func withField(body map[string]any, key string, value any) map[string]any {
+	out := map[string]any{}
+	for k, v := range body {
+		out[k] = v
+	}
+	out[key] = value
+	return out
+}
+
+func listPlans(t *testing.T, c *testutil.Client) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	res := c.Do("GET", "/api/v1/plans", nil)
+	if res.Status != http.StatusOK {
+		t.Fatalf("list plans: %d %s", res.Status, res.Body)
+	}
+	res.JSON(&out)
+	return out
+}
