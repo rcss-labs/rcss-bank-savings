@@ -66,12 +66,6 @@ func scanUser(row rowScanner) (User, error) {
 	return u, nil
 }
 
-// UserByUsername matches case-insensitively (the unique index is on lower(username)).
-func (s *Store) UserByUsername(ctx context.Context, username string) (User, error) {
-	return scanUser(s.db.QueryRowContext(ctx,
-		`SELECT `+userColumns+` FROM users WHERE lower(username) = lower($1)`, username))
-}
-
 func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id = $1`, id))
 }

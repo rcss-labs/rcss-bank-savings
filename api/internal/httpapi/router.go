@@ -17,14 +17,12 @@ type Deps struct {
 	Plans     *service.Plans
 	Ledger    *service.Ledger
 	Reports   *service.Reports
-	// Reward areas (plan 3). Engine is in Deps because every reward collaborator lives here;
-	// it contributes no routes.
+	// Reward areas (plan 3).
 	RewardSettings *service.RewardSettings
 	StreakRules    *service.StreakRules
 	Challenges     *service.Challenges
 	Achievements   *service.Achievements
 	Awards         *service.Awards
-	Engine         *service.RewardEngine
 	Recaps         *service.Recaps
 	RewardViews    *service.RewardViews
 	Insights       *service.Insights

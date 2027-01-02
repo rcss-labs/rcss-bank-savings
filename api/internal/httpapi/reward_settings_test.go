@@ -341,8 +341,6 @@ func TestRewardSettings_ChangeIsAudited(t *testing.T) {
 	}
 }
 
-func offRequests(f *rewardFeaturesJSON) { f.Requests = false }
-
 func TestRewardSettings_RequestsSwitchDefaultsOn_StartDay15(t *testing.T) {
 	api := testutil.NewAPI(t)
 	dad := api.SeedParent("dad", parentPassword)
