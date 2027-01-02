@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { type ComponentType, lazy } from 'react';
 import Account from '@/features/account';
 import BonusForm from '@/features/bonus-form';
 import ChangePassword from '@/features/change-password';
@@ -15,9 +15,11 @@ import ParentPeople from '@/features/parent-people';
 import ParentPlan from '@/features/parent-plan';
 import { PlanTypeEdit, PlanTypesList } from '@/features/parent-plan-types';
 import { ApproveRequest } from '@/features/parent-requests';
-import ParentRewards from '@/features/parent-rewards';
 import ParentSecurity from '@/features/parent-security';
 import SignIn from '@/features/sign-in';
+
+// The largest screen, used by parents only: downloaded on first visit.
+const ParentRewards = lazy(() => import('@/features/parent-rewards'));
 
 export type AppRoute = {
   name: string;

@@ -107,7 +107,7 @@ func serve(cfg config.Config) {
 	handler := httpapi.NewRouter(httpapi.SQLPinger(database), httpapi.Deps{Auth: auth, People: people, PlanTypes: service.NewPlanTypes(store.New(database)), Plans: plans, Ledger: ledger, Reports: service.NewReports(store.New(database), plans, clk, loc), Idempotency: store.New(database), Clock: clk, CookieSecure: cfg.CookieSecure,
 		RewardSettings: rewardSettings, StreakRules: service.NewStreakRules(store.New(database), clk, loc, rewardSettings),
 		Challenges: service.NewChallenges(store.New(database), clk, loc), Achievements: service.NewAchievements(store.New(database), clk, loc),
-		Awards: awards, Engine: engine, Recaps: service.NewRecaps(store.New(database), clk, loc),
+		Awards: awards, Recaps: service.NewRecaps(store.New(database), clk, loc),
 		RewardViews:     service.NewRewardViews(store.New(database), clk, loc, rewardSettings),
 		Insights:        service.NewInsights(store.New(database), clk, loc, plans, rewardSettings),
 		DepositRequests: service.NewDepositRequests(store.New(database), clk, loc, plans, ledger, rewardSettings),

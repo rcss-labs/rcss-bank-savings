@@ -17,8 +17,6 @@ export type TermsFieldsProps = {
   draft: TermsDraft;
   onChange(draft: TermsDraft): void;
   errors: TermsErrors;
-  /** Fields that are shown but cannot be edited. */
-  disabledFields?: (keyof Terms)[];
 };
 
 const RULES: WithdrawalRule[] = ['locked', 'penalty', 'free'];
@@ -27,13 +25,12 @@ const RULES: WithdrawalRule[] = ['locked', 'penalty', 'free'];
  * Every field of a plan type's terms; the caller owns the draft and validates it with draftToTerms.
  * The group error "at least one source" arrives under `errors.accepts_pocket_money`.
  */
-export function TermsFields({ draft, onChange, errors, disabledFields = [] }: TermsFieldsProps) {
+export function TermsFields({ draft, onChange, errors }: TermsFieldsProps) {
   const t = useT(planTypesMessages);
   const tTerms = useT(termsCatalog);
 
   const set = <K extends keyof TermsDraft>(key: K, value: TermsDraft[K]) =>
     onChange({ ...draft, [key]: value });
-  const locked = (field: keyof Terms) => disabledFields.includes(field);
   const errorOf = (field: keyof Terms): { error: string } | Record<string, never> => {
     const key: TermsErrorKey | undefined = errors[field];
     return key ? { error: t(`error_${key}`) } : {};
@@ -60,7 +57,6 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
               key={source}
               label={label(source)}
               checked={draft[source]}
-              disabled={locked(source)}
               onChange={(event) => set(source, event.target.checked)}
             />
           ))}
@@ -80,7 +76,6 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
             parse={parsePercentToBP}
             toText={amountText}
             onChange={(_, raw) => set('bonus_rate_bp', raw)}
-            disabled={locked('bonus_rate_bp')}
           />
         </Field>
         <Field label={label('bonus_months')} hint={hint('bonus_months')} {...errorOf('bonus_months')}>
@@ -89,7 +84,6 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
             autoComplete="off"
             value={draft.bonus_months}
             onChange={(event) => set('bonus_months', event.target.value)}
-            disabled={locked('bonus_months')}
           />
         </Field>
         <Field label={label('base_rate_bp')} hint={hint('base_rate_bp')} {...errorOf('base_rate_bp')}>
@@ -98,7 +92,6 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
             parse={parsePercentToBP}
             toText={amountText}
             onChange={(_, raw) => set('base_rate_bp', raw)}
-            disabled={locked('base_rate_bp')}
           />
         </Field>
         <Field label={label('term_months')} hint={hint('term_months')} {...errorOf('term_months')}>
@@ -107,7 +100,6 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
             autoComplete="off"
             value={draft.term_months}
             onChange={(event) => set('term_months', event.target.value)}
-            disabled={locked('term_months')}
           />
         </Field>
       </div>
@@ -120,18 +112,19 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
             hint={t('hint_monthly_cap')}
             {...errorOf('monthly_cap_agorot')}
           >
+            {/* The key remounts the input when the box changes, so typed text cannot survive a tick. */}
             <MoneyInput
+              key={String(draft.monthly_cap_none)}
               value={parseMoney(draft.monthly_cap_agorot)}
               parse={parseMoney}
               toText={amountText}
               onChange={(_, raw) => set('monthly_cap_agorot', raw)}
-              disabled={locked('monthly_cap_agorot') || draft.monthly_cap_none}
+              disabled={draft.monthly_cap_none}
             />
           </Field>
           <Checkbox
             label={t('no_monthly_cap')}
             checked={draft.monthly_cap_none}
-            disabled={locked('monthly_cap_agorot')}
             onChange={(event) =>
               onChange({ ...draft, monthly_cap_none: event.target.checked, monthly_cap_agorot: '' })
             }
@@ -143,18 +136,19 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
             hint={t('hint_total_cap')}
             {...errorOf('total_cap_agorot')}
           >
+            {/* The key remounts the input when the box changes, so typed text cannot survive a tick. */}
             <MoneyInput
+              key={String(draft.total_cap_none)}
               value={parseMoney(draft.total_cap_agorot)}
               parse={parseMoney}
               toText={amountText}
               onChange={(_, raw) => set('total_cap_agorot', raw)}
-              disabled={locked('total_cap_agorot') || draft.total_cap_none}
+              disabled={draft.total_cap_none}
             />
           </Field>
           <Checkbox
             label={t('no_total_cap')}
             checked={draft.total_cap_none}
-            disabled={locked('total_cap_agorot')}
             onChange={(event) =>
               onChange({ ...draft, total_cap_none: event.target.checked, total_cap_agorot: '' })
             }
@@ -162,11 +156,7 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
         </div>
       </div>
 
-      <fieldset
-        className={styles.group}
-        disabled={locked('withdrawal_rule')}
-        aria-label={label('withdrawal_rule')}
-      >
+      <fieldset className={styles.group} aria-label={label('withdrawal_rule')}>
         <RadioGroup
           legend={label('withdrawal_rule')}
           value={draft.withdrawal_rule}
@@ -185,7 +175,6 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
             autoComplete="off"
             value={draft.penalty_months}
             onChange={(event) => set('penalty_months', event.target.value)}
-            disabled={locked('penalty_months')}
           />
         </Field>
       ) : null}
@@ -196,11 +185,10 @@ export function TermsFields({ draft, onChange, errors, disabledFields = [] }: Te
           parse={parsePercentToBP}
           toText={amountText}
           onChange={(_, raw) => set('tax_rate_bp', raw)}
-          disabled={locked('tax_rate_bp')}
         />
       </Field>
 
-      <fieldset className={styles.group} disabled={locked('is_goal')} aria-label={t('kind_legend')}>
+      <fieldset className={styles.group} aria-label={t('kind_legend')}>
         <RadioGroup
           legend={t('kind_legend')}
           value={draft.is_goal ? 'goal' : 'long_term'}

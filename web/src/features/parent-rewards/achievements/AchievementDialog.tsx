@@ -5,11 +5,10 @@ import {
   type AchievementKind,
   createAchievement,
   type IconId,
-  newIdempotencyKey,
   type StreakRule,
   updateAchievement,
 } from '@/lib/api';
-import { useAction } from '@/lib/async';
+import { useAction, useAttemptKey } from '@/lib/async';
 import { amountText, parseMoney } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { AchievementBadge, type AchievementBadgeProps, RewardIcon } from '@/rewards';
@@ -111,8 +110,8 @@ export function AchievementDialog({
   const [draft, setDraft] = useState<AchievementDraft>(() => draftFrom(achievement));
   const [submitted, setSubmitted] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
-  // One key per distinct request: a retry of the same save reuses it, so the server records it once.
-  const attempt = useRef<{ fingerprint: string; key: string } | null>(null);
+  const { problems, input } = checkDraft(draft);
+  const attemptKey = useAttemptKey(input);
 
   // A failed submit moves focus to the first field the server or the form marked invalid.
   useEffect(() => {
@@ -122,15 +121,10 @@ export function AchievementDialog({
 
   const save = useAction(async (input: AchievementInput) => {
     if (achievement) return updateAchievement(achievement.id, input);
-    const fingerprint = JSON.stringify(input);
-    if (attempt.current?.fingerprint !== fingerprint) {
-      attempt.current = { fingerprint, key: newIdempotencyKey() };
-    }
-    return createAchievement(input, attempt.current.key);
+    return createAchievement(input, attemptKey);
   });
 
   const change = (next: Partial<AchievementDraft>) => setDraft((current) => ({ ...current, ...next }));
-  const { problems, input } = checkDraft(draft);
   const problemText = (problem: DraftProblem, text: MessageKey) =>
     submitted && problems.includes(problem) ? t(text) : '';
   const parameter = parameterFor(draft.kind);

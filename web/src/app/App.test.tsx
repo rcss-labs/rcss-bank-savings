@@ -1,6 +1,14 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { getHome } from '@/lib/api';
+import {
+  type Entry,
+  type EntryKind,
+  getHome,
+  type Plan,
+  type PlanSummary,
+  type Series,
+  type User,
+} from '@/lib/api';
 import { apiError } from '@/test/mockApi';
 import { renderApp, TEST_KID, TEST_PARENT } from '@/test/render';
 
@@ -232,5 +240,134 @@ describe('App', () => {
       await getHome().catch(() => undefined);
     });
     expect(await screen.findByRole('heading', { name: 'Choose a new password' })).toBeInTheDocument();
+  });
+
+  it('a screen downloaded on first visit still gets focus on its heading', async () => {
+    const { user } = renderApp({
+      path: '/account',
+      me: TEST_PARENT,
+      lang: 'en',
+      api: {
+        'GET /api/v1/rewards/awards': { body: [] },
+        'GET /api/v1/users': { body: [] },
+        'GET /api/v1/rewards/settings': { body: { kids: [] } },
+      },
+    });
+    await user.click(await screen.findByRole('link', { name: 'Rewards' }));
+    // The first visit downloads the screen's code, which can outlast the default wait on a busy machine.
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Rewards' }, { timeout: 5000 });
+    expect(heading).toHaveFocus();
+  });
+
+  describe('a screen that fails to draw', () => {
+    const plan: Plan = {
+      id: 7,
+      kid_id: 2,
+      plan_type_id: 1,
+      name: 'Bike',
+      goal_name: 'Red bike',
+      goal_amount_agorot: 90000,
+      opened_on: '2026-06-05',
+      bonus_until: '2027-06-04',
+      matures_on: '2027-12-04',
+      status: 'active',
+      accepts_pocket_money: true,
+      accepts_external: true,
+      accepts_rollover: false,
+      bonus_rate_bp: 7959,
+      bonus_months: 12,
+      base_rate_bp: 400,
+      term_months: 18,
+      monthly_cap_agorot: 20000,
+      total_cap_agorot: 150000,
+      withdrawal_rule: 'penalty',
+      penalty_months: 2,
+      tax_rate_bp: 1000,
+      is_goal: true,
+    };
+    const summary: PlanSummary = {
+      plan_id: 7,
+      status: 'active',
+      today: '2026-12-04',
+      balance_agorot: 31260,
+      deposits_total_agorot: 26000,
+      profit_agorot: 5260,
+      interest_earned_agorot: 5060,
+      bonuses_earned_agorot: 0,
+      current_rate_bp: 7959,
+      net_if_ended_today_agorot: 30754,
+      earliest_deposit_date: '2026-12-01',
+      monthly_cap_remaining_agorot: 16000,
+      total_cap_remaining_agorot: 118000,
+      goal_remaining_agorot: 58740,
+      goal_reached: false,
+    };
+    const series: Series = {
+      history: [{ date: '2026-06-05', balance: 8000 }],
+      projection: [{ date: '2027-06-04', balance: 41891 }],
+    };
+    const users: User[] = [
+      {
+        id: 1,
+        role: 'parent',
+        username: 'dana',
+        display_name: 'Dana',
+        language: 'en',
+        pocket_money_agorot: 0,
+        min_saving_agorot: 0,
+        active: true,
+        must_change_password: false,
+      },
+    ];
+    const brandNewEntry = {
+      id: 10,
+      plan_id: 7,
+      kind: 'brand_new' as unknown as EntryKind,
+      amount_agorot: 1000,
+      source: null,
+      effective_date: '2026-12-01',
+      interest_month: null,
+      reverses_entry_id: null,
+      group_id: null,
+      profit_part_agorot: null,
+      tax_rate_bp: null,
+      tax_waived: false,
+      note: '',
+      created_by: 1,
+      created_at: '2026-12-01T10:00:00Z',
+      reversed: false,
+    } satisfies Entry;
+    const planApi = {
+      'GET /api/v1/plans/7': { body: plan },
+      'GET /api/v1/plans/7/summary': { body: summary },
+      'GET /api/v1/plans/7/entries': { body: [brandNewEntry] },
+      'GET /api/v1/plans/7/series': { body: series },
+      'GET /api/v1/users': { body: users },
+      'GET /api/v1/overview': { body: { kids: [] } },
+    };
+
+    it('shows the error box inside the app frame, with navigation still there', async () => {
+      renderApp({ path: '/parent/plans/7', me: TEST_PARENT, lang: 'en', viewport: 'desktop', api: planApi });
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'We could not load this' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+    });
+
+    it('a menu link opens the new screen after the error', async () => {
+      const { user } = renderApp({
+        path: '/parent/plans/7',
+        me: TEST_PARENT,
+        lang: 'en',
+        viewport: 'desktop',
+        api: planApi,
+      });
+      await screen.findByRole('heading', { level: 1, name: 'We could not load this' });
+      await user.click(
+        within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Overview' }),
+      );
+      expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+      expect(screen.queryByText('We could not load this')).not.toBeInTheDocument();
+    });
   });
 });

@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -341,4 +342,16 @@ func TestEngineAchievement_CatchUpAttributesTheAwardToTheLastClosedMonth(t *test
 	w.runOn("2027-09-16") // June, July and August close in one run
 	wantAchievementAwards(t, w.achievementAwards(),
 		achievementAward{earned, "2027-09-16", "2027-08-01", "no_bonus", 0, ""})
+}
+
+func TestEngineAchievement_EvaluatedAfterRequestCancelled(t *testing.T) {
+	w := newAchievementWorld(t)
+	w.runOn("2027-07-01")
+	id := w.addAchievement("interest_total", 0, 1, nil, nil, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the client disconnected before the hook ran
+	w.api.Engine.AfterLedgerChange(ctx, w.kidID)
+	if got := w.achievementAwards(); len(got) != 1 || got[0].AchievementID != id {
+		t.Fatalf("achievement awards = %+v, want one award for achievement %d", got, id)
+	}
 }

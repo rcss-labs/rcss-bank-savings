@@ -68,7 +68,7 @@ func NewAPI(t *testing.T) *API {
 			Reports: service.NewReports(st, plans, clk, loc), Idempotency: st, Clock: clk,
 			RewardSettings: settings, StreakRules: service.NewStreakRules(st, clk, loc, settings),
 			Challenges: service.NewChallenges(st, clk, loc), Achievements: service.NewAchievements(st, clk, loc),
-			Awards: awards, Engine: engine, Recaps: service.NewRecaps(st, clk, loc),
+			Awards: awards, Recaps: service.NewRecaps(st, clk, loc),
 			RewardViews:     service.NewRewardViews(st, clk, loc, settings),
 			Insights:        service.NewInsights(st, clk, loc, plans, settings),
 			DepositRequests: requests, Reminders: service.NewReminders(st, clk, loc, settings)})}

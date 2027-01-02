@@ -14,7 +14,37 @@ permissions:
   packages: write
 
 jobs:
+  # Images are published only when the API and web tests pass, so a broken build never reaches ghcr.io.
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+
+      - name: API tests
+        env:
+          GOFLAGS: -timeout=30m
+        run: make test
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.14.0
+
+      - name: Web tests
+        working-directory: web
+        run: |
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm test
+
   publish:
+    needs: test
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

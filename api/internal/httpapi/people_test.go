@@ -329,19 +329,6 @@ func TestUpdateUser_SelfDeactivateCode(t *testing.T) {
 	}
 }
 
-func findUserID(t *testing.T, parent *testutil.Client, username string) int64 {
-	t.Helper()
-	var list []userJSON
-	parent.Do("GET", "/api/v1/users", nil).JSON(&list)
-	for _, u := range list {
-		if u.Username == username {
-			return u.ID
-		}
-	}
-	t.Fatalf("user %s not listed", username)
-	return 0
-}
-
 func TestKidSettings_MinSavingBounds(t *testing.T) {
 	api := testutil.NewAPI(t)
 	dad := api.SeedParent("dad", parentPassword)

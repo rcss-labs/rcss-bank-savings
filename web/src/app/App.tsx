@@ -1,13 +1,14 @@
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import NotFound from '@/features/not-found';
 import { common, errorMessage, errors, type Lang, LanguageProvider, useT } from '@/lib/i18n';
 import { RouterProvider, useLocation, useNavigate } from '@/lib/router';
-import { ErrorState, LinkContext, LoadingState } from '@/ui';
+import { ErrorState, LinkContext, LoadingState, Page } from '@/ui';
 import { AppLink } from './AppLink';
 import { FlashProvider } from './flash';
 import { findRoute, redirectFor } from './guard';
 import { app } from './messages';
 import { RouteParamsContext } from './params';
+import { ScreenBoundary } from './ScreenBoundary';
 import { BareShell, Shell } from './Shell';
 import { SessionProvider, useSession } from './session';
 
@@ -49,11 +50,31 @@ function Gate() {
   }
 
   const Screen = found?.route.component ?? NotFound;
+  const fallback = (
+    <Page title={t('load_failed')}>
+      <ErrorState
+        title={t('load_failed')}
+        detail={tErrors('unknown')}
+        onRetry={() => window.location.reload()}
+        retryLabel={tCommon('retry')}
+      />
+    </Page>
+  );
+  // A new path is a new screen: the boundary's key resets a failed screen, and nothing typed or loaded for the last plan carries over.
   const screen = (
-    <RouteParamsContext value={found?.params ?? {}}>
-      {/* A new path is a new screen: nothing typed or loaded for the last plan carries over to the next. */}
-      <Screen key={pathname} />
-    </RouteParamsContext>
+    <ScreenBoundary key={pathname} fallback={fallback}>
+      <RouteParamsContext value={found?.params ?? {}}>
+        <Suspense
+          fallback={
+            <Page title={t('app_name')}>
+              <LoadingState label={t('loading')} />
+            </Page>
+          }
+        >
+          <Screen />
+        </Suspense>
+      </RouteParamsContext>
+    </ScreenBoundary>
   );
 
   if (status === 'signed-in' && me && !me.password_change_required) {

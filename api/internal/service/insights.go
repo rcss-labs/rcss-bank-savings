@@ -167,39 +167,13 @@ func monthlyDepositTotals(entries []Entry, plan Plan, today calendar.Date, windo
 	if len(months) == 0 {
 		months = []calendar.Date{thisMonth}
 	}
-	rewardPlans := []rewards.Plan{{ID: plan.ID, Entries: rewardEntries(entries)}}
+	rewardPlans := []rewards.Plan{toRewardPlan(plan, entries)}
 	totals := make([]money.Agorot, len(months))
 	for index, month := range months {
 		monthEnd := calendar.NextMonthStart(month).AddDays(-1)
 		totals[index] = rewards.DepositsNet(rewardPlans, month, monthEnd, "", 0)
 	}
 	return totals
-}
-
-// rewardEntries converts ledger entries for the reward maths; a reversal carries the kind and
-// source of the entry it cancels.
-func rewardEntries(entries []Entry) []rewards.Entry {
-	byID := make(map[int64]Entry, len(entries))
-	for _, e := range entries {
-		byID[e.ID] = e
-	}
-	out := make([]rewards.Entry, 0, len(entries))
-	for _, e := range entries {
-		converted := rewards.Entry{Kind: e.Kind, Amount: e.AmountAgorot, Date: e.EffectiveDate, Live: isLive(e)}
-		if e.Source != nil {
-			converted.Source = *e.Source
-		}
-		if e.ReversesEntryID != nil {
-			if original, ok := byID[*e.ReversesEntryID]; ok {
-				converted.ReversedKind = original.Kind
-				if original.Source != nil {
-					converted.ReversedSource = *original.Source
-				}
-			}
-		}
-		out = append(out, converted)
-	}
-	return out
 }
 
 // Simulate runs an active plan forward with a what-if monthly deposit. Nothing is saved.

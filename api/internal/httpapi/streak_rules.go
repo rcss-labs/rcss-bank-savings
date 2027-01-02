@@ -15,7 +15,7 @@ type streakRuleHandlers struct {
 func registerStreakRulesRoutes(mux *routeRegistry, deps Deps, scope routeScope) {
 	h := streakRuleHandlers{rules: deps.StreakRules}
 	mux.Handle("GET /api/v1/rewards/streak-rules", scope.parentOnly(h.list))
-	mux.Handle("POST /api/v1/rewards/streak-rules", scope.parentOnly(h.create))
+	mux.Handle("POST /api/v1/rewards/streak-rules", scope.requireAuth(RequireParent(scope.idempotent(http.HandlerFunc(h.create)))))
 	mux.Handle("PATCH /api/v1/rewards/streak-rules/{id}", scope.parentOnly(h.update))
 	mux.Handle("DELETE /api/v1/rewards/streak-rules/{id}", scope.parentOnly(h.delete))
 }

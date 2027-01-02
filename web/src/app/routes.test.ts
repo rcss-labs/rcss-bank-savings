@@ -35,7 +35,7 @@ describe('routes', () => {
   it('every route has a distinct path and a component', () => {
     const seen = new Set<string>();
     for (const route of routes) {
-      expect(route.component, route.name).toBeTypeOf('function');
+      expect(route.component, route.name).toBeDefined();
       expect(seen.has(route.path), `${route.name} repeats ${route.path}`).toBe(false);
       seen.add(route.path);
     }
@@ -98,7 +98,7 @@ describe('routes', () => {
     expect(byName('kid-ask')?.component).not.toBe(byName('parent-request-approve')?.component);
   });
 
-  it('every enabled navigation item points at a route', () => {
+  it('every navigation item points at a route', () => {
     for (const role of ['kid', 'parent'] as const) {
       for (const item of navItems(role)) {
         expect(

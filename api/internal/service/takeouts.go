@@ -69,17 +69,9 @@ type RollOverInput struct {
 	DryRun               bool
 }
 
-// RecentInterestNet is the interest still exposed to the early-withdrawal penalty: the plan's
+// recentInterestNet is the interest still exposed to the early-withdrawal penalty: the plan's
 // last penalty_months live interest entries, less live penalties effective on or after the
 // oldest of those entries. Never below zero.
-func (l *Ledger) RecentInterestNet(ctx context.Context, q Querier, plan Plan) (money.Agorot, error) {
-	entries, err := store.Ledger{}.Entries(ctx, q, plan.ID)
-	if err != nil {
-		return 0, err
-	}
-	return recentInterestNet(plan, entries), nil
-}
-
 func recentInterestNet(plan Plan, entries []Entry) money.Agorot {
 	var interest []Entry
 	for _, e := range entries {

@@ -93,8 +93,12 @@ touch "$STARTED_MARKER"
 trap 'exit 0' TERM INT
 log "started; keeping ${BACKUP_KEEP_DAYS} days"
 while true; do
-  sleep "$(seconds_until_next_run)" &
-  wait $!
+  target=$(($(date +%s) + $(seconds_until_next_run)))
+  # Sleep in 60 s steps: one long sleep is paused by system sleep, so a wake-up past the due time must still dump.
+  while (($(date +%s) < target)); do
+    sleep 60 &
+    wait $!
+  done
   # A failed night is logged and retried the next night; the healthcheck flags it after 26h.
   dump_once || true
 done

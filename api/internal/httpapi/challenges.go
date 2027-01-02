@@ -35,7 +35,7 @@ func writeChallengeError(w http.ResponseWriter, r *http.Request, err error) {
 func registerChallengesRoutes(mux *routeRegistry, deps Deps, scope routeScope) {
 	h := challengeHandlers{challenges: deps.Challenges}
 	mux.Handle("GET /api/v1/rewards/challenges", scope.parentOnly(h.list))
-	mux.Handle("POST /api/v1/rewards/challenges", scope.parentOnly(h.create))
+	mux.Handle("POST /api/v1/rewards/challenges", scope.requireAuth(RequireParent(scope.idempotent(http.HandlerFunc(h.create)))))
 	mux.Handle("PATCH /api/v1/rewards/challenges/{id}", scope.parentOnly(h.update))
 	mux.Handle("DELETE /api/v1/rewards/challenges/{id}", scope.parentOnly(h.remove))
 	mux.Handle("POST /api/v1/rewards/challenges/{id}/completions", scope.parentOnly(h.complete))

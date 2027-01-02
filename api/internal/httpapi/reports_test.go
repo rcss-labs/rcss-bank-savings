@@ -314,6 +314,38 @@ func TestOverview_OnlyCurrentMonthCounts(t *testing.T) {
 	}
 }
 
+func TestOverview_ReversalOfEarlierMonthLowersThisMonth(t *testing.T) {
+	w := newReportsWorld(t)
+	w.sql(`UPDATE users SET min_saving_agorot = 2000 WHERE role = 'kid'`)
+	plan := w.plan(w.kid, nil, nil)
+	planID := int64(plan["id"].(float64))
+	w.deposit(plan, 2000, "pocket_money", nil) // June
+	setToday(t, w.api, 2026, time.July, 1)
+	w.api.RunJob()
+	setToday(t, w.api, 2026, time.July, 16)
+	w.dad = w.api.LoginAs("dad", parentPassword)
+
+	var juneEntry int64
+	if err := w.api.DB.QueryRow(`SELECT id FROM ledger_entries WHERE plan_id = $1 AND kind = 'deposit' ORDER BY id LIMIT 1`, planID).Scan(&juneEntry); err != nil {
+		t.Fatal(err)
+	}
+	if res := w.dad.Do("POST", fmt.Sprintf("/api/v1/entries/%d/reversal", juneEntry), map[string]any{"note": "mistake"}); res.Status != http.StatusCreated {
+		t.Fatalf("reverse June deposit: %d %s", res.Status, res.Body)
+	}
+	w.deposit(plan, 2000, "pocket_money", nil) // July
+
+	var overview overviewResponse
+	get(t, w.dad, "/api/v1/overview", &overview)
+	if k := overview.kid(t, w.kid.UserID); k.PocketMoneyDeposited != 0 || !k.Shortfall {
+		t.Fatalf("overview after reversing June: %+v, want 0 this month and shortfall", k)
+	}
+	var reminder reminderOut
+	get(t, w.dad, fmt.Sprintf("/api/v1/kids/%d/reminder", w.kid.UserID), &reminder)
+	if reminder.State != "ask" || reminder.Amount != 2000 {
+		t.Fatalf("reminder after reversing June: %+v, want ask 2000", reminder)
+	}
+}
+
 func TestOverview_ListsMaturedPlans(t *testing.T) {
 	w := newReportsWorld(t)
 	matured := w.plan(w.kid, nil, nil)

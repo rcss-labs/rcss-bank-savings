@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -228,6 +229,69 @@ func TestIdempotency_UnfinishedRowAnswersRequestInProgress(t *testing.T) {
 	rec := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(1000))
 	if rec.Code != http.StatusConflict || errorCodeOf(rec) != "request_in_progress" {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+	if entries, _ := w.countEntriesAndAudits(); entries != 1 {
+		t.Fatalf("ledger entries = %d, want 1", entries)
+	}
+}
+
+// assertRepeatSafeCreate posts body twice with one key, then other with the same key: one row,
+// the same answer, and a 409 for the different body.
+func assertRepeatSafeCreate(t *testing.T, api *testutil.API, c *testutil.Client, path string, body, other any, table string) {
+	t.Helper()
+	countRows := func() (rows int) {
+		t.Helper()
+		if err := api.DB.QueryRow(`SELECT count(*) FROM ` + table).Scan(&rows); err != nil {
+			t.Fatal(err)
+		}
+		return rows
+	}
+	before := countRows() // migrations seed some tables
+	first := doWithKey(api, c, "POST", path, testKey, body)
+	second := doWithKey(api, c, "POST", path, testKey, body)
+	if first.Code != http.StatusCreated || second.Code != http.StatusCreated {
+		t.Fatalf("statuses %d, %d: %s / %s", first.Code, second.Code, first.Body, second.Body)
+	}
+	if first.Body.String() != second.Body.String() || second.Header().Get("Idempotency-Replayed") != "true" {
+		t.Fatalf("second request was not a replay:\n%s\n%s", first.Body, second.Body)
+	}
+	reused := doWithKey(api, c, "POST", path, testKey, other)
+	if reused.Code != http.StatusConflict || errorCodeOf(reused) != "idempotency_key_reused" {
+		t.Fatalf("same key, different body: %d %s", reused.Code, reused.Body)
+	}
+	if created := countRows() - before; created != 1 {
+		t.Fatalf("%s rows created = %d, want 1", table, created)
+	}
+}
+
+func TestIdempotency_ClientDisconnectDoesNotCancelHandler(t *testing.T) {
+	w := newDepositWorld(t, nil)
+	path := planPath(w.plan) + "/deposits"
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var calls int
+	var hookErr error
+	w.api.Ledger.AfterChange = func(hookCtx context.Context, _ int64) {
+		calls++
+		cancel() // the client goes away right after the money has moved
+		hookErr = hookCtx.Err()
+	}
+	var buf bytes.Buffer
+	_ = json.NewEncoder(&buf).Encode(depositBody(4000))
+	req := httptest.NewRequest("POST", path, &buf).WithContext(ctx)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", testKey)
+	req.AddCookie(&http.Cookie{Name: "bank_session", Value: w.dad.Cookie("bank_session")})
+	first := httptest.NewRecorder()
+	w.api.Handler.ServeHTTP(first, req)
+	w.api.Ledger.AfterChange = nil
+
+	if hookErr != nil || calls != 1 || first.Code != http.StatusCreated {
+		t.Fatalf("hook ctx err %v, calls %d, status %d: %s; want nil, 1, 201", hookErr, calls, first.Code, first.Body)
+	}
+	second := doWithKey(w.api, w.dad, "POST", path, testKey, depositBody(4000))
+	if second.Code != http.StatusCreated || second.Header().Get("Idempotency-Replayed") != "true" {
+		t.Fatalf("retry status %d replayed %q: %s; want 201 replayed", second.Code, second.Header().Get("Idempotency-Replayed"), second.Body)
 	}
 	if entries, _ := w.countEntriesAndAudits(); entries != 1 {
 		t.Fatalf("ledger entries = %d, want 1", entries)

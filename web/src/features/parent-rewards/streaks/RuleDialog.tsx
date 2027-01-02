@@ -8,7 +8,7 @@ import {
   type User,
   updateStreakRule,
 } from '@/lib/api';
-import { useAction } from '@/lib/async';
+import { useAction, useAttemptKey } from '@/lib/async';
 import { amountText, parseMoney, useFormat } from '@/lib/format';
 import { common, errorMessage, errors, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
@@ -54,10 +54,11 @@ export function RuleDialog({ open, rule, kids: initialKids, onClose, onSaved }: 
   const [repeats, setRepeats] = useState(rule?.repeats ?? false);
   const [active, setActive] = useState(rule?.active ?? true);
   const [submitted, setSubmitted] = useState(false);
+  const attemptKey = useAttemptKey({ name, everyone, chosen, amount, monthsText, bonus, repeats, active });
 
   const save = useAction(async (input: StreakRuleInput) => {
     try {
-      return await (rule ? updateStreakRule(rule.id, input) : createStreakRule(input));
+      return await (rule ? updateStreakRule(rule.id, input) : createStreakRule(input, attemptKey));
     } catch (error) {
       if (error instanceof ApiError && error.code === 'streak_amount_too_low') {
         // Show the refusal with current minimums; if they cannot be fetched the generic message stands.

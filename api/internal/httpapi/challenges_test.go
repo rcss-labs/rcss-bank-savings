@@ -533,3 +533,9 @@ func TestChallenge_DayOfMonthLockedAfterFirstAward(t *testing.T) {
 		t.Fatalf("edit name and resend day after award: %d %s", res.Status, res.Body)
 	}
 }
+
+func TestChallenge_SameIdempotencyKeyCreatesOnce(t *testing.T) {
+	w := newChallengeWorld(t)
+	assertRepeatSafeCreate(t, w.api, w.dad, challengesPath,
+		w.challengeBody("deposit_total", nil), w.challengeBody("deposit_total", map[string]any{"bonus_agorot": 900}), "challenges")
+}

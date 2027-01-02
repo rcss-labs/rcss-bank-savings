@@ -10,23 +10,12 @@ import { draftToTerms, EMPTY_TERMS_DRAFT, type TermsDraft } from './termsForm';
 
 let latest: TermsDraft = EMPTY_TERMS_DRAFT;
 
-function Harness({
-  disabledFields,
-}: {
-  disabledFields?: Parameters<typeof TermsFields>[0]['disabledFields'];
-}) {
+function Harness() {
   const [draft, setDraft] = useState(EMPTY_TERMS_DRAFT);
   latest = draft;
   const parsed = draftToTerms(draft);
   const errors = 'errors' in parsed ? parsed.errors : {};
-  return (
-    <TermsFields
-      draft={draft}
-      onChange={setDraft}
-      errors={errors}
-      {...(disabledFields ? { disabledFields } : {})}
-    />
-  );
+  return <TermsFields draft={draft} onChange={setDraft} errors={errors} />;
 }
 
 describe('TermsFields', () => {
@@ -51,17 +40,19 @@ describe('TermsFields', () => {
     expect(document.body.textContent).not.toMatch(/empty means no limit/i);
   });
 
-  it('leaves the listed fields read-only', () => {
-    renderWithLang(
-      <Harness disabledFields={['base_rate_bp', 'term_months', 'monthly_cap_agorot', 'withdrawal_rule']} />,
-      'en',
-    );
-    expect(screen.getByLabelText('Regular rate (per year)')).toBeDisabled();
-    expect(screen.getByLabelText('Plan length (months)')).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: 'No monthly cap' })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: /Locked/ })).toBeDisabled();
-    expect(screen.getByLabelText('Tax on profit')).toBeEnabled();
-    expect(screen.getByRole('checkbox', { name: 'No total cap' })).toBeEnabled();
+  it.each([
+    { field: 'Monthly deposit limit', noCap: 'No monthly cap' },
+    { field: 'Total deposit limit', noCap: 'No total cap' },
+  ])('empties the $field when its no-cap box is ticked and unticked', async ({ field, noCap }) => {
+    const user = userEvent.setup();
+    renderWithLang(<Harness />, 'en');
+    // A new draft starts with the box ticked, which disables the field; untick it to type.
+    await user.click(screen.getByRole('checkbox', { name: noCap }));
+    await user.type(screen.getByLabelText(field), 'abc');
+    await user.click(screen.getByRole('checkbox', { name: noCap }));
+    expect(screen.getByLabelText(field)).toHaveValue('');
+    await user.click(screen.getByRole('checkbox', { name: noCap }));
+    expect(screen.getByLabelText(field)).toHaveValue('');
   });
 
   it.each(['he', 'en'] as const)(

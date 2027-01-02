@@ -8,7 +8,7 @@ import {
   type User,
   updateChallenge,
 } from '@/lib/api';
-import { useAction } from '@/lib/async';
+import { useAction, useAttemptKey } from '@/lib/async';
 import { amountText, formatMonthName, parseMoney } from '@/lib/format';
 import { common, errorMessage, errors, useLanguage, useT } from '@/lib/i18n';
 import { isolate } from '@/lib/i18n/isolate';
@@ -68,9 +68,25 @@ export function ChallengeDialog({ open, challenge, kids, plans, onClose, onSaved
   const [day, setDay] = useState(challenge?.day_of_month == null ? '' : String(challenge.day_of_month));
   const [active, setActive] = useState(challenge?.active ?? true);
   const [submitted, setSubmitted] = useState(false);
+  const attemptKey = useAttemptKey({
+    name,
+    description,
+    everyone,
+    chosen,
+    startsOn,
+    endsOn,
+    kind,
+    amount,
+    source,
+    conditionPlan,
+    bonus,
+    bonusPlan,
+    day,
+    active,
+  });
 
   const save = useAction((input: ChallengeInput) =>
-    challenge ? updateChallenge(challenge.id, input) : createChallenge(input),
+    challenge ? updateChallenge(challenge.id, input) : createChallenge(input, attemptKey),
   );
 
   const kidNameOf = (id: number) => kids.find((kid) => kid.id === id)?.display_name ?? String(id);

@@ -10,6 +10,7 @@ import (
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/interest"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/money"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/projection"
+	"github.com/rcss-labs/rcss-bank-savings/api/internal/rewards"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/store"
 	"github.com/rcss-labs/rcss-bank-savings/api/internal/takeout"
 )
@@ -337,7 +338,6 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 		return Overview{}, err
 	}
 	today := calendar.Today(r.clock, r.loc)
-	monthStart, nextMonth := calendar.MonthStart(today), calendar.NextMonthStart(today)
 	overview := Overview{Kids: []OverviewKid{}}
 	for _, u := range users {
 		if u.Role != RoleKid {
@@ -357,13 +357,10 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 			continue
 		}
 		row := OverviewKid{KidID: u.ID, DisplayName: u.DisplayName, MinSaving: money.Agorot(u.MinSavingAgorot), Matured: []MaturedPlan{}}
+		rewardPlans := make([]rewards.Plan, 0, len(ledgers))
 		for _, pl := range ledgers {
-			for _, e := range pl.entries {
-				if isLive(e) && e.Kind == KindDeposit && e.Source != nil && *e.Source == SourcePocketMoney &&
-					!e.EffectiveDate.Before(monthStart) && e.EffectiveDate.Before(nextMonth) {
-					row.PocketMoneyDeposited += e.AmountAgorot
-				}
-			}
+			// Closed plans count too: a reversal can sit on a plan that has since ended.
+			rewardPlans = append(rewardPlans, toRewardPlan(pl.plan, pl.entries))
 			if !isOpen(pl.plan) {
 				continue
 			}
@@ -373,6 +370,8 @@ func (r *Reports) Overview(ctx context.Context) (Overview, error) {
 					PlanID: pl.plan.ID, Name: pl.plan.Name, Balance: pl.state.Balance, MaturesOn: pl.plan.MaturesOn})
 			}
 		}
+		// Same net rule as the reminder, so a reversal of an earlier deposit lowers this month too.
+		row.PocketMoneyDeposited = rewards.PocketMoneyInMonth(rewardPlans, today)
 		row.Shortfall = row.PocketMoneyDeposited < row.MinSaving
 		if row.AwardsWaiting, err = r.awardsWaiting(ctx, u.ID); err != nil {
 			return Overview{}, err
