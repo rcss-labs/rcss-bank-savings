@@ -517,3 +517,46 @@ func TestRun_AfterMonthClosedStillCalledOncePerMonth(t *testing.T) {
 		}
 	}
 }
+
+// A sleeping host pauses timers, so Start must notice a clock that jumped past the due time.
+func TestInterestJobStart_RunsAfterClockJumps(t *testing.T) {
+	w := newJobWorld(t)
+	w.today("2027-07-15")
+	w.job.PollEvery = 10 * time.Millisecond
+	runs := make(chan struct{}, 10)
+	w.job.AfterRun = func(ctx context.Context, summary service.RunSummary) error {
+		runs <- struct{}{}
+		return nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stopped := make(chan struct{})
+	go func() {
+		w.job.Start(ctx)
+		close(stopped)
+	}()
+
+	select {
+	case <-runs:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no run at start")
+	}
+	select {
+	case <-runs:
+		t.Fatal("second run before the due time")
+	case <-time.After(100 * time.Millisecond):
+	}
+	w.today("2027-07-17")
+	select {
+	case <-runs:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no run after the clock moved past the due time")
+	}
+	cancel()
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Start did not return after cancel")
+	}
+}

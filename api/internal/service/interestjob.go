@@ -55,10 +55,13 @@ type InterestJob struct {
 	// to RunSummary.Errors and never stops the run. ctx may already be cancelled (Run stops early
 	// then): implementations should check ctx.Err().
 	AfterRun func(ctx context.Context, summary RunSummary) error
+
+	// PollEvery is how often Start checks the clock for the next run.
+	PollEvery time.Duration
 }
 
 func NewInterestJob(s *store.Store, clk clock.Clock, loc *time.Location) *InterestJob {
-	return &InterestJob{store: s, clock: clk, loc: loc}
+	return &InterestJob{store: s, clock: clk, loc: loc, PollEvery: time.Minute}
 }
 
 // Run credits all interest that is due. It returns an error only when plans cannot be
@@ -282,14 +285,14 @@ func NextInterestRun(now time.Time, loc *time.Location) time.Time {
 func (j *InterestJob) Start(ctx context.Context) {
 	for {
 		j.runAndLog(ctx)
-		now := j.clock.Now()
-		wait := NextInterestRun(now, j.loc).Sub(now)
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
+		next := NextInterestRun(j.clock.Now(), j.loc)
+		// Timers pause while the host sleeps, so poll the clock instead of waiting once.
+		for j.clock.Now().Before(next) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(j.PollEvery):
+			}
 		}
 	}
 }
