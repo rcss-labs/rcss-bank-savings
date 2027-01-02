@@ -71,7 +71,9 @@ func serve(cfg config.Config) {
 	}
 	migrationDB.Close()
 
-	database, err := db.Open(ctx, cfg.DatabaseURL)
+	// A money request outlives its client (see httpapi.Idempotent), so a locked row must not hold a
+	// pooled connection for ever. Migrations above run without the limit.
+	database, err := db.OpenLimited(ctx, cfg.DatabaseURL, 15*time.Second)
 	if err != nil {
 		log.Fatalf("database: %v", err)
 	}
