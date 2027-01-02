@@ -56,7 +56,7 @@ bank's calendar time zone.
 - `plan_types`: templates (rates, term, deposit sources, caps, withdrawal rule `locked`, `penalty` or `free`,
   penalty months, tax rate, goal or long-term, offered or not).
 - `plans`: one per kid. It copies the terms from the plan type when it opens (so later edits to the type do not
-  affect it), plus the goal, the opening, bonus-end and maturity dates and the status (`active`, `matured`,
+  affect it), plus the goal, an optional stamp (`emblem`, null means automatic), the opening, bonus-end and maturity dates and the status (`active`, `matured`,
   `closed`).
 - `ledger_entries`: the single source of truth for money. Every deposit, interest credit, bonus, withdrawal,
   penalty, tax, payout and reversal is a row. The table is **append-only**: database triggers reject updates, deletes

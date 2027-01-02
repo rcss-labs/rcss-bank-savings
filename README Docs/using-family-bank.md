@@ -53,8 +53,8 @@ Changing a type never changes plans that already exist. "Stop offering" hides a 
 ### Open a plan
 
 Overview, "Open a plan": choose the kid and the type. You can adjust the terms for this plan only. Give it a name
-and, for a goal plan, a goal name and amount. After it is opened, only the name and the goal can change. The plan
-starts today and ends after its term.
+and, for a goal plan, a goal name and amount. You can also choose its stamp; Automatic picks one from the name and the goal. After it is opened,
+only the name, the goal and the stamp can change ("Change stamp" on the plan). The plan starts today and ends after its term.
 
 ### Recording money
 
@@ -125,6 +125,7 @@ saved to your account and the screen direction follows it. A kid's language is s
   shows progress to a goal. "Ready to collect" means the plan has ended and a parent can pay you.
 - **A plan** shows your balance, a chart of how your money grows (and where it is heading), the terms in plain
   words, what you would receive if the plan ended today (after tax), and a statement of every entry, month by month.
+- **Change stamp**, on a plan that is still open, lets you choose its picture. It changes nothing else, and a parent can change it too.
 - **Ask to deposit**: choose how much, pocket money or gift money, and an optional note, check it on the review step,
   then send it. A parent has to approve it,
   and it counts once it is deposited. You can cancel a request that is still waiting. A declined request shows its
