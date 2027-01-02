@@ -11,10 +11,10 @@ so that the compose file, `.env.example` and the version you run match:
 ```sh
 git clone https://github.com/rcss-labs/rcss-bank-savings.git
 cd rcss-bank-savings
-git checkout v1.1.0
+git checkout v1.1.1
 ```
 
-`compose.images.yaml` pulls `ghcr.io/rcss-labs/rcss-bank-savings-api:1.1.0`, `-web:1.1.0` and `-backup:1.1.0`. There
+`compose.images.yaml` pulls `ghcr.io/rcss-labs/rcss-bank-savings-api:1.1.1`, `-web:1.1.1` and `-backup:1.1.1`. There
 is deliberately no `latest` tag, so a deployment only changes when you change the version in that file. The images
 are built for `linux/amd64` and `linux/arm64`.
 
