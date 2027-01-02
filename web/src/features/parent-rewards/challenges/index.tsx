@@ -136,8 +136,9 @@ export default function ChallengesTab() {
     if (!challenge.active) return t('status_off');
     if (challenge.ends_on < today) return t('status_ended');
     if (challenge.starts_on > today) return t('status_upcoming');
-    const left = daysBetween(today, challenge.ends_on);
-    return left === 0 ? t('status_last_day') : t('status_running', { count: left });
+    // The kid's days_left includes the end date.
+    const left = daysBetween(today, challenge.ends_on) + 1;
+    return left === 1 ? t('status_last_day') : t('status_running', { count: left });
   };
 
   /** Why Mark done cannot be used on this challenge right now, or null when it can. */

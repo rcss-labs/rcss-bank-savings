@@ -388,6 +388,7 @@ test('creates a parent-decided challenge and marks it done for a kid', async ({
     await page.goto(rewardsPage('challenges'));
     const row = rowWith(page.getByRole('region', { name: t('title') }), phone, name);
     await expect(row).toBeVisible();
+    await expectNormalizedText(row, t('status_running', { count: daysLeft ?? 0 }));
     await press(row.getByRole('button', { name: t('action_mark_done'), exact: true }), phone, page);
     const mark = openDialog(page);
     await expect(mark).toBeVisible();

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Challenge, ChallengeKind, Plan } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { isolate } from '@/lib/i18n/isolate';
@@ -179,6 +179,24 @@ async function fillBasics(user: User, dialog: HTMLElement, name: string) {
 }
 
 describe('parent rewards challenges tab', () => {
+  it('counts the end date as a day left, just like the kid view', async () => {
+    vi.setSystemTime(new Date('2027-02-27T10:00:00Z'));
+    try {
+      setup({
+        'GET /api/v1/rewards/challenges': {
+          body: [
+            { ...bikeMoney, ends_on: '2027-02-28' },
+            { ...handsOff, ends_on: '2027-02-27' },
+          ],
+        },
+      });
+      expect(await rowOf(/Bike money/)).toHaveTextContent('Running, 2 days left');
+      expect(await rowOf(/Hands off/)).toHaveTextContent('Running, last day');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('parity: every message has a Hebrew and an English value, and only the right script', () => {
     const hebrew = /[֐-׿]/;
     const textOf = (message: { other: string } | string) =>

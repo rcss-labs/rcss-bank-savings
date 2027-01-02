@@ -33,6 +33,7 @@ describe('ChallengeCard', () => {
   it('days left is plural-correct in both languages', () => {
     const cases: [number, 'en' | 'he', string][] = [
       [1, 'en', '1 day left'],
+      [2, 'en', '2 days left'],
       [27, 'en', '27 days left'],
       [0, 'en', 'Last day'],
       [1, 'he', 'נותר יום אחד'],
