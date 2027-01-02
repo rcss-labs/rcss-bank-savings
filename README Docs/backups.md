@@ -7,6 +7,7 @@ the database. It connects to `db` over the internal `data` network and:
 
 - writes `pg_dump --format=custom` of the whole database to `./backups/bank-YYYY-MM-DD.dump` every night at 02:30
   (time zone `Asia/Jerusalem`);
+- runs a backup that was missed while the computer slept within about a minute of wake-up;
 - writes to a temporary `.partial` file first, so a failed dump never leaves a truncated `bank-*.dump`;
 - then deletes dumps older than `BACKUP_KEEP_DAYS` days (default 30, a whole number of at least 1);
 - reports unhealthy if the newest dump is more than 26 hours old (it is given 26 hours of grace after it starts),
