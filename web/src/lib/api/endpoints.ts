@@ -1,3 +1,4 @@
+import type { Emblem } from '@/art';
 import { request } from './client';
 import type {
   Achievement,
@@ -58,6 +59,7 @@ export type PlanInput = {
   name: string;
   goal_name?: string;
   goal_amount_agorot?: number;
+  emblem?: Emblem;
   term_overrides?: Partial<Terms>;
 };
 export type PlanUpdate = {
@@ -128,6 +130,8 @@ export const openPlan = (input: PlanInput, idempotencyKey: string) =>
   request<Plan>('POST', '/plans', { body: input, idempotencyKey });
 export const updatePlan = (id: number, input: PlanUpdate) =>
   request<Plan>('PATCH', `/plans/${id}`, { body: input });
+export const setPlanEmblem = (id: number, emblem: Emblem | null) =>
+  request<Plan>('PUT', `/plans/${id}/emblem`, { body: { emblem } });
 export const getSummary = (planId: number, signal?: AbortSignal) =>
   request<PlanSummary>('GET', `/plans/${planId}/summary`, signalOption(signal));
 export const listEntries = (planId: number, signal?: AbortSignal) =>

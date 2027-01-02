@@ -134,6 +134,21 @@ describe('parent overview', () => {
     expect(line).not.toHaveTextContent(' of ');
   });
 
+  it('draws the stamp chosen for a plan', async () => {
+    const active = {
+      ...planFixture,
+      id: 7,
+      kid_id: 2,
+      name: 'Trip to Eilat',
+      status: 'active',
+      emblem: 'rocket',
+    };
+    renderOverview(overview, { api: { 'GET /api/v1/plans': { body: [active] } } });
+    const section = await screen.findByRole('region', { name: 'Savings plans' });
+    await within(section).findByRole('link', { name: 'Trip to Eilat' });
+    expect(section.querySelector('svg[data-emblem="rocket"]')).toBeInTheDocument();
+  });
+
   it('lists matured plans with balance and date and links to them', async () => {
     renderOverview(overview);
     const ready = await screen.findByRole('region', { name: 'Plans ready to collect' });

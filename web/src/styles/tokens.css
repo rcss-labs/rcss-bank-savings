@@ -177,35 +177,45 @@ dialog,
   --weight-title: 600;
 }
 
-/* The plan family of whatever carries the emblem's name. The target uses the bike blues, as its stamp does. */
-[data-emblem="sprout"] {
+/* The plan family of whatever carries the emblem's name: the colour family each stamp is drawn in (emblems.tsx). */
+[data-emblem="sprout"],
+[data-emblem="plane"],
+[data-emblem="ball"],
+[data-emblem="laptop"],
+[data-emblem="book"] {
   --plan-deep: var(--sprout-deep);
   --plan-mid: var(--sprout-mid);
   --plan-pale: var(--sprout-pale);
 }
 
-[data-emblem="bike"] {
+[data-emblem="bike"],
+[data-emblem="target"],
+[data-emblem="gamepad"],
+[data-emblem="camera"],
+[data-emblem="palette"],
+[data-emblem="rocket"] {
   --plan-deep: var(--bike-deep);
   --plan-mid: var(--bike-mid);
   --plan-pale: var(--bike-pale);
 }
 
-[data-emblem="coins"] {
+[data-emblem="coins"],
+[data-emblem="car"],
+[data-emblem="phone"],
+[data-emblem="gift"] {
   --plan-deep: var(--coins-deep);
   --plan-mid: var(--coins-mid);
   --plan-pale: var(--coins-pale);
 }
 
-[data-emblem="tent"] {
+[data-emblem="tent"],
+[data-emblem="scooter"],
+[data-emblem="headphones"],
+[data-emblem="guitar"],
+[data-emblem="paw"] {
   --plan-deep: var(--tent-deep);
   --plan-mid: var(--tent-mid);
   --plan-pale: var(--tent-pale);
-}
-
-[data-emblem="target"] {
-  --plan-deep: var(--bike-deep);
-  --plan-mid: var(--bike-mid);
-  --plan-pale: var(--bike-pale);
 }
 
 @media (prefers-reduced-motion: reduce) {

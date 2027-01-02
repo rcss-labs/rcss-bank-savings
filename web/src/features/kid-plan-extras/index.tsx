@@ -23,7 +23,7 @@ export default function KidPlanExtras({ plan, summary }: SlotProps['kid-plan-ext
 
   // The simulator starts from the forecast's average, so it waits for the forecast to settle.
   const simulatorReady = active && forecast.status !== 'loading';
-  const emblem = emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: plan.is_goal });
+  const emblem = emblemFor(plan);
 
   return (
     <div className={styles.extras} style={emblemVars(emblem)}>

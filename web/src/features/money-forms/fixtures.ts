@@ -7,6 +7,7 @@ export const planFixture: Plan = {
   name: 'Bike',
   goal_name: null,
   goal_amount_agorot: null,
+  emblem: null,
   opened_on: '2026-09-01',
   bonus_until: '2027-03-01',
   matures_on: '2027-09-01',

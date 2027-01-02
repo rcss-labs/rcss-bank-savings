@@ -34,6 +34,7 @@ const home: Home = {
       current_rate_bp: 7959,
       matures_on: '2027-06-05',
       status: 'active',
+      emblem: null,
       tax_rate_bp: 1000,
       net_if_ended_today: 30754,
       goal_name: 'Red bike',
@@ -48,6 +49,7 @@ const home: Home = {
       current_rate_bp: 400,
       matures_on: '2028-12-05',
       status: 'active',
+      emblem: null,
       tax_rate_bp: 0,
       net_if_ended_today: 10000,
     },
@@ -61,6 +63,7 @@ const plan = (overrides: Partial<Plan>): Plan => ({
   name: 'Bike',
   goal_name: null,
   goal_amount_agorot: null,
+  emblem: null,
   opened_on: '2026-06-05',
   bonus_until: '2026-12-05',
   matures_on: '2027-06-05',
@@ -182,6 +185,14 @@ describe('parent kid screen', () => {
     await loaded();
     expect(pageText()).toContain(squash(`Earned in interest${formatMoney(5260, 'en')}`));
     expect(pageText()).toContain(squash(`Bonuses earned${formatMoney(900, 'en')}`));
+  });
+
+  it('draws the stamp chosen for each plan', async () => {
+    renderKid({
+      home: { ...home, plans: home.plans.map((p, i) => (i === 0 ? { ...p, emblem: 'rocket' } : p)) },
+    });
+    await loaded();
+    expect(document.querySelector('svg[data-emblem="rocket"]')).toBeInTheDocument();
   });
 
   it('has no bonuses figure when the kid earned none', async () => {

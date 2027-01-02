@@ -248,7 +248,12 @@ function PlanRow({ plan, f }: { plan: HomePlan; f: Formatter }) {
   const t = useT(parentKidMessages);
   const Link = use(LinkContext);
   const goal = plan.goal_amount;
-  const emblem = emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: goal !== undefined });
+  const emblem = emblemFor({
+    name: plan.name,
+    goal_name: plan.goal_name,
+    is_goal: goal !== undefined,
+    emblem: plan.emblem,
+  });
   return (
     <li>
       <Stamp emblem={emblem} size={44} />

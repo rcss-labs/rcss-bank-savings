@@ -65,6 +65,11 @@ describe('a stored emblem', () => {
     }
   });
 
+  it('ignores a name it does not know, so an old page cannot break on a newer server', () => {
+    const unknown = 'dragon' as Emblem;
+    expect(emblemFor({ ...named, emblem: unknown })).toBe(emblemFor(named));
+  });
+
   it('leaves the automatic pick alone when null or missing', () => {
     for (const other of [named, plan('Lego castle', true), plan('a'), plan('b')]) {
       expect(emblemFor({ ...other, emblem: null }), other.name).toBe(emblemFor(other));

@@ -74,6 +74,7 @@ const opened: Plan = {
   name: 'Bike',
   goal_name: null,
   goal_amount_agorot: null,
+  emblem: null,
   opened_on: '2026-12-04',
   bonus_until: '2026-12-04',
   matures_on: '2028-12-04',

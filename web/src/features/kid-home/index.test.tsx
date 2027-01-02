@@ -16,6 +16,7 @@ const bike: HomePlan = {
   current_rate_bp: 796,
   matures_on: '2027-06-30',
   status: 'active',
+  emblem: null,
   tax_rate_bp: 0,
   net_if_ended_today: 31260,
   goal_name: 'Bike',
@@ -31,6 +32,7 @@ const trip: HomePlan = {
   current_rate_bp: 500,
   matures_on: '2027-09-30',
   status: 'active',
+  emblem: null,
   tax_rate_bp: 0,
   net_if_ended_today: 90000,
   goal_name: 'Trip',
@@ -46,6 +48,7 @@ const grandmaGift: HomePlan = {
   current_rate_bp: 400,
   matures_on: '2028-12-31',
   status: 'matured',
+  emblem: null,
   tax_rate_bp: 0,
   net_if_ended_today: 10000,
 };
@@ -205,6 +208,12 @@ describe('kid home', () => {
 
     const name = await screen.findByText('אופניים');
     expect(name.closest('bdi')).toHaveAttribute('dir', 'auto');
+  });
+
+  it('draws the stamp chosen for each plan', async () => {
+    screenWith({ ...home, plans: [{ ...bike, emblem: 'rocket' }] }, { lang: 'en' });
+    await screen.findByRole('heading', { level: 1, name: headingFor.en });
+    expect(document.querySelector('svg[data-emblem="rocket"]')).toBeInTheDocument();
   });
 
   it('shows the empty state with no plans', async () => {
