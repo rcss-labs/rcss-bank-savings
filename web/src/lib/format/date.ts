@@ -10,6 +10,18 @@ const STYLE_OPTIONS: Record<DateStyle, Intl.DateTimeFormatOptions> = {
   month: { month: '2-digit', year: 'numeric' },
 };
 
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+
+function dateFormat(lang: Lang, style: DateStyle): Intl.DateTimeFormat {
+  const key = `${lang}|${style}`;
+  let format = dateFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(LOCALE[lang], { ...STYLE_OPTIONS[style], timeZone: 'UTC' });
+    dateFormats.set(key, format);
+  }
+  return format;
+}
+
 /** A calendar date (YYYY-MM-DD) rendered in UTC so the device time zone can never move it by a day. */
 export function formatDate(iso: string, lang: Lang, style: DateStyle = 'short'): string {
   const match = ISO_DATE.exec(iso);
@@ -25,7 +37,7 @@ export function formatDate(iso: string, lang: Lang, style: DateStyle = 'short'):
   ) {
     return iso;
   }
-  const format = new Intl.DateTimeFormat(LOCALE[lang], { ...STYLE_OPTIONS[style], timeZone: 'UTC' });
+  const format = dateFormat(lang, style);
   if (style !== 'month') return format.format(instant);
   // he-IL ignores the 2-digit option for month and year ("3.2028"), so the month part is padded here.
   return format
@@ -48,13 +60,24 @@ export function formatMonthName(month: string, lang: Lang, withYear: boolean): s
 export function formatDateTime(instant: string, lang: Lang): string {
   const time = Date.parse(instant);
   if (Number.isNaN(time)) return instant;
-  return new Intl.DateTimeFormat(LOCALE[lang], {
-    day: 'numeric',
-    month: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'Asia/Jerusalem',
-  }).format(time);
+  return dateTimeFormat(lang).format(time);
+}
+
+const dateTimeFormats = new Map<Lang, Intl.DateTimeFormat>();
+
+function dateTimeFormat(lang: Lang): Intl.DateTimeFormat {
+  let format = dateTimeFormats.get(lang);
+  if (!format) {
+    format = new Intl.DateTimeFormat(LOCALE[lang], {
+      day: 'numeric',
+      month: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      timeZone: 'Asia/Jerusalem',
+    });
+    dateTimeFormats.set(lang, format);
+  }
+  return format;
 }

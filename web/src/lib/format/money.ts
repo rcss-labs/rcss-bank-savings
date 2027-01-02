@@ -17,14 +17,22 @@ export function formatSignedMoney(agorot: number, lang: Lang): string {
   return currencyFormat(lang, 'exceptZero').format(agorot / 100);
 }
 
+const currencyFormats = new Map<string, Intl.NumberFormat>();
+
 function currencyFormat(lang: Lang, signDisplay: 'auto' | 'exceptZero'): Intl.NumberFormat {
-  return new Intl.NumberFormat(LOCALE[lang], {
-    style: 'currency',
-    currency: 'ILS',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-    signDisplay,
-  });
+  const key = `${lang}|${signDisplay}`;
+  let format = currencyFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(LOCALE[lang], {
+      style: 'currency',
+      currency: 'ILS',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+      signDisplay,
+    });
+    currencyFormats.set(key, format);
+  }
+  return format;
 }
 
 /** Amount text with two decimals ("412.60", "-0.05") by string work on minor units; no division, so no float drift. */
