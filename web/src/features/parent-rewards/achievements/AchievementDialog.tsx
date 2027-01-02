@@ -16,11 +16,11 @@ import { Badge } from '@/rewards/icons';
 import {
   Button,
   Checkbox,
-  CheckIcon,
   Dialog,
   Field,
   MoneyInput,
   Notice,
+  PictureChoice,
   RadioGroup,
   Select,
   TextArea,
@@ -298,33 +298,16 @@ export function AchievementDialog({
         </div>
 
         <div className={`${styles.group} ${styles.field}`}>
-          <div className={styles.legend} id={`${idPrefix}-icon-legend`}>
-            {t('icon_legend')}
-          </div>
-          <div className={styles.iconGrid} role="radiogroup" aria-labelledby={`${idPrefix}-icon-legend`}>
-            {icons.map((id) => {
-              const checked = draft.icon === id;
-              return (
-                <label key={id} className={styles.iconChoice}>
-                  <input
-                    type="radio"
-                    name={`${idPrefix}-icon`}
-                    value={id}
-                    checked={checked}
-                    onChange={() => change({ icon: id })}
-                    className={styles.radioInput}
-                  />
-                  <Badge icon={id} earned size={48} />
-                  <span>{t(ICON_TEXT[id])}</span>
-                  {checked ? (
-                    <span className={styles.tick}>
-                      <CheckIcon />
-                    </span>
-                  ) : null}
-                </label>
-              );
-            })}
-          </div>
+          <PictureChoice
+            legend={t('icon_legend')}
+            options={icons.map((id) => ({
+              value: id,
+              label: t(ICON_TEXT[id]),
+              picture: <Badge icon={id} earned size={48} />,
+            }))}
+            value={draft.icon}
+            onChange={(value) => change({ icon: value as IconId })}
+          />
         </div>
 
         <div className={styles.group}>

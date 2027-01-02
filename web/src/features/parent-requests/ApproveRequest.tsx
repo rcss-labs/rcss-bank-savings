@@ -160,12 +160,7 @@ function ApproveBody({
   const failure = form.confirmError?.code ?? form.preview.error?.code;
   const keepsRequest = failure === 'cap_exceeded' || failure === 'source_not_accepted';
   const backLabel = backLabelOf(t, back);
-  const stamp = (
-    <Stamp
-      emblem={emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: plan.is_goal })}
-      size={56}
-    />
-  );
+  const stamp = <Stamp emblem={emblemFor(plan)} size={56} />;
 
   return (
     <>

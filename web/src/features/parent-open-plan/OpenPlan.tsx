@@ -1,7 +1,7 @@
 import { type FormEvent, useRef, useState } from 'react';
 import { useFlash } from '@/app/flash';
 import { paths } from '@/app/paths';
-import { emblemFor, Stamp } from '@/art';
+import { type Emblem, emblemFor, Stamp } from '@/art';
 import {
   listPlanTypes,
   listUsers,
@@ -34,6 +34,7 @@ import {
   UserText,
 } from '@/ui';
 import { draftToTerms, type TermsDraft, TermsFields, termsToDraft } from '../parent-plan-types';
+import { ChangeStamp } from '../plan-stamp';
 
 import { type OpenPlanKey, openPlanMessages } from './messages';
 import styles from './OpenPlan.module.css';
@@ -140,6 +141,8 @@ function OpenPlanForm({ kids, planTypes }: { kids: User[]; planTypes: PlanType[]
   const [name, setName] = useState('');
   const [goalName, setGoalName] = useState('');
   const [goalAmount, setGoalAmount] = useState('');
+  // Null means Automatic: the server and the picture both pick from the name and goal.
+  const [emblem, setEmblem] = useState<Emblem | null>(null);
   const [submitted, setSubmitted] = useState(false);
   // One key per distinct form content: a retry of the same input must reuse the key, an edit gets a new one.
   const keyRef = useRef<{ fingerprint: string; key: string } | null>(null);
@@ -155,6 +158,12 @@ function OpenPlanForm({ kids, planTypes }: { kids: User[]; planTypes: PlanType[]
   const goalAmountValid = goalAmountAgorot !== null && goalAmountAgorot > 0;
   const kidError = kidId === '';
   const showGoal = draft.is_goal;
+  const stampPlan = {
+    name: trimmedName,
+    goal_name: showGoal ? goalName.trim() : null,
+    is_goal: showGoal,
+    emblem,
+  };
 
   const open = useAction(async (input: PlanInput, fingerprint: string) => {
     const previous = keyRef.current;
@@ -188,6 +197,7 @@ function OpenPlanForm({ kids, planTypes }: { kids: User[]; planTypes: PlanType[]
     if (parsed.terms.is_goal && !goalAmountValid) return;
 
     const input: PlanInput = { kid_id: Number(kidId), plan_type_id: chosenType.id, name: trimmedName };
+    if (emblem !== null) input.emblem = emblem;
     if (parsed.terms.is_goal) {
       if (goalName.trim() !== '') input.goal_name = goalName.trim();
       input.goal_amount_agorot = goalAmountAgorot as number;
@@ -306,6 +316,15 @@ function OpenPlanForm({ kids, planTypes }: { kids: User[]; planTypes: PlanType[]
                 </Field>
               </>
             ) : null}
+            <div className={styles.plan}>
+              <Stamp emblem={emblemFor(stampPlan)} />
+              <ChangeStamp
+                plan={stampPlan}
+                onSave={async (chosen) => {
+                  setEmblem(chosen);
+                }}
+              />
+            </div>
           </section>
         </div>
 
@@ -313,13 +332,7 @@ function OpenPlanForm({ kids, planTypes }: { kids: User[]; planTypes: PlanType[]
         <section className={styles.sheet} aria-labelledby="open-plan-summary">
           {trimmedName !== '' ? (
             <div className={styles.plan}>
-              <Stamp
-                emblem={emblemFor({
-                  name: trimmedName,
-                  goal_name: showGoal ? goalName.trim() : null,
-                  is_goal: showGoal,
-                })}
-              />
+              <Stamp emblem={emblemFor(stampPlan)} />
               <UserText as="strong">{trimmedName}</UserText>
             </div>
           ) : null}

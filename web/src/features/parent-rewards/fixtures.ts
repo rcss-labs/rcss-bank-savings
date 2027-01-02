@@ -78,6 +78,7 @@ export function plan(overrides: Pick<Plan, 'id' | 'kid_id' | 'name'> & Partial<P
     plan_type_id: 1,
     goal_name: null,
     goal_amount_agorot: null,
+    emblem: null,
     opened_on: '2026-01-01',
     bonus_until: '2026-12-31',
     matures_on: '2027-12-31',

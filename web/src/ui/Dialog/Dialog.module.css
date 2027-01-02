@@ -61,6 +61,10 @@ dialog.dialog {
   min-block-size: 0;
   overflow-block: auto;
   padding: var(--space-3) var(--space-6) var(--space-4);
+  /* A shade at the bottom edge while there is more below; the first layer scrolls along and covers it at the end. */
+  background:
+    linear-gradient(var(--color-surface), var(--color-surface)) bottom / 100% 1rem no-repeat local,
+    linear-gradient(transparent, rgb(20 32 27 / 0.18)) bottom / 100% 0.75rem no-repeat scroll;
 }
 
 .head {

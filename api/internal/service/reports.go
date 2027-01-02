@@ -120,6 +120,7 @@ type HomePlan struct {
 	GoalAmount      *money.Agorot `json:"goal_amount,omitempty"`
 	GoalRemaining   *money.Agorot `json:"goal_remaining,omitempty"`
 	GoalReached     *bool         `json:"goal_reached,omitempty"`
+	Emblem          *string       `json:"emblem"`
 }
 
 // Home is the kid's home screen.
@@ -171,7 +172,7 @@ func (r *Reports) Home(ctx context.Context, kidID int64) (Home, error) {
 		card := HomePlan{
 			PlanID: pl.plan.ID, Name: pl.plan.Name, Balance: pl.state.Balance,
 			CurrentRateBP: currentRateBP(pl.plan, today), MaturesOn: pl.plan.MaturesOn, Status: pl.plan.Status,
-			TaxRateBP: pl.plan.TaxRateBP, NetIfEndedToday: net,
+			TaxRateBP: pl.plan.TaxRateBP, NetIfEndedToday: net, Emblem: pl.plan.Emblem,
 		}
 		if pl.plan.IsGoal && pl.plan.GoalAmount != nil {
 			remaining := max(*pl.plan.GoalAmount-pl.state.Balance, 0)

@@ -116,6 +116,9 @@ func matrixRows() []matrixRow {
 		{pattern: "PATCH /api/v1/plans/{id}", access: accessParent, path: planRoute(""),
 			body:         func(matrixIDs) any { return map[string]string{"name": "Renamed"} },
 			parentStatus: 200},
+		{pattern: "PUT /api/v1/plans/{id}/emblem", access: accessAnyone, scoped: true, path: planRoute("/emblem"),
+			body:         func(matrixIDs) any { return map[string]string{"emblem": "rocket"} },
+			parentStatus: 200, kidMayWrite: true, kidStatus: 200},
 		{pattern: "GET /api/v1/plans/{id}/entries", access: accessAnyone, scoped: true, path: planRoute("/entries"), parentStatus: 200, kidStatus: 200},
 		{pattern: "POST /api/v1/plans/{id}/deposits", access: accessParent, path: planRoute("/deposits"),
 			body: func(matrixIDs) any {
@@ -229,7 +232,8 @@ func kidWritableRoutes() []string {
 // task that adds it updates this test in its own commit.
 func TestAccessMatrix_KidWritableRoutesArePinned(t *testing.T) {
 	want := []string{"POST /api/v1/auth/logout", "POST /api/v1/me/password", "PATCH /api/v1/me", "POST /api/v1/kids/{id}/recaps/{month}/seen",
-		"POST /api/v1/deposit-requests", "POST /api/v1/deposit-requests/{id}/cancel"}
+		"POST /api/v1/deposit-requests", "POST /api/v1/deposit-requests/{id}/cancel",
+		"PUT /api/v1/plans/{id}/emblem"}
 	slices.Sort(want)
 	if got := kidWritableRoutes(); !slices.Equal(got, want) {
 		t.Errorf("rows marked kidMayWrite = %v, want exactly %v", got, want)

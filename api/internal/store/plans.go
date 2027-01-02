@@ -18,6 +18,7 @@ type Plan struct {
 	Name       string        `json:"name"`
 	GoalName   *string       `json:"goal_name"`
 	GoalAmount *money.Agorot `json:"goal_amount_agorot"`
+	Emblem     *string       `json:"emblem"`
 	Terms
 	OpenedOn   calendar.Date `json:"opened_on"`
 	BonusUntil calendar.Date `json:"bonus_until"`
@@ -25,16 +26,16 @@ type Plan struct {
 	Status     string        `json:"status"`
 }
 
-const planColumns = `id, kid_id, plan_type_id, name, goal_name, goal_amount_agorot, accepts_pocket_money,
+const planColumns = `id, kid_id, plan_type_id, name, goal_name, goal_amount_agorot, emblem, accepts_pocket_money,
 	accepts_external, accepts_rollover, bonus_rate_bp, bonus_months, base_rate_bp, term_months,
 	monthly_cap_agorot, total_cap_agorot, withdrawal_rule, penalty_months, tax_rate_bp, is_goal,
 	opened_on, bonus_until, matures_on, status`
 
 func scanPlan(row rowScanner) (Plan, error) {
 	var p Plan
-	var goalName sql.NullString
+	var goalName, emblem sql.NullString
 	var goalAmount, monthly, total sql.NullInt64
-	err := row.Scan(&p.ID, &p.KidID, &p.PlanTypeID, &p.Name, &goalName, &goalAmount, &p.AcceptsPocketMoney,
+	err := row.Scan(&p.ID, &p.KidID, &p.PlanTypeID, &p.Name, &goalName, &goalAmount, &emblem, &p.AcceptsPocketMoney,
 		&p.AcceptsExternal, &p.AcceptsRollover, &p.BonusRateBP, &p.BonusMonths, &p.BaseRateBP, &p.TermMonths,
 		&monthly, &total, &p.WithdrawalRule, &p.PenaltyMonths, &p.TaxRateBP, &p.IsGoal,
 		&p.OpenedOn, &p.BonusUntil, &p.MaturesOn, &p.Status)
@@ -46,6 +47,9 @@ func scanPlan(row rowScanner) (Plan, error) {
 	}
 	if goalName.Valid {
 		p.GoalName = &goalName.String
+	}
+	if emblem.Valid {
+		p.Emblem = &emblem.String
 	}
 	if goalAmount.Valid {
 		v := money.Agorot(goalAmount.Int64)
@@ -72,12 +76,12 @@ func nullableString(s *string) sql.NullString {
 func (s *Store) InsertPlan(ctx context.Context, p Plan, createdBy int64) (int64, error) {
 	var id int64
 	err := s.db.QueryRowContext(ctx,
-		`INSERT INTO plans (kid_id, plan_type_id, name, goal_name, goal_amount_agorot, accepts_pocket_money,
+		`INSERT INTO plans (kid_id, plan_type_id, name, goal_name, goal_amount_agorot, emblem, accepts_pocket_money,
 			accepts_external, accepts_rollover, bonus_rate_bp, bonus_months, base_rate_bp, term_months,
 			monthly_cap_agorot, total_cap_agorot, withdrawal_rule, penalty_months, tax_rate_bp, is_goal,
 			opened_on, bonus_until, matures_on, created_by)
-		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
-		p.KidID, p.PlanTypeID, p.Name, nullableString(p.GoalName), nullableAgorot(p.GoalAmount),
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING id`,
+		p.KidID, p.PlanTypeID, p.Name, nullableString(p.GoalName), nullableAgorot(p.GoalAmount), nullableString(p.Emblem),
 		p.AcceptsPocketMoney, p.AcceptsExternal, p.AcceptsRollover, p.BonusRateBP, p.BonusMonths,
 		p.BaseRateBP, p.TermMonths, nullableAgorot(p.MonthlyCapAgorot), nullableAgorot(p.TotalCapAgorot),
 		p.WithdrawalRule, p.PenaltyMonths, p.TaxRateBP, p.IsGoal, p.OpenedOn, p.BonusUntil, p.MaturesOn,
@@ -129,6 +133,12 @@ func (s *Store) UpdatePlanDetails(ctx context.Context, p Plan) error {
 	_, err := s.db.ExecContext(ctx,
 		`UPDATE plans SET name = $2, goal_name = $3, goal_amount_agorot = $4 WHERE id = $1`,
 		p.ID, p.Name, nullableString(p.GoalName), nullableAgorot(p.GoalAmount))
+	return err
+}
+
+// SetPlanEmblem changes the stamp and nothing else; nil means automatic.
+func (s *Store) SetPlanEmblem(ctx context.Context, id int64, emblem *string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE plans SET emblem = $2 WHERE id = $1`, id, nullableString(emblem))
 	return err
 }
 

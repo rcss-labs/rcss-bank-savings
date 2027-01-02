@@ -19,6 +19,7 @@ export { Notice, type NoticeProps, type NoticeTone } from './Notice/Notice';
 export { Page, type PageProps } from './Page/Page';
 export { PasswordInput, type PasswordInputProps } from './PasswordInput/PasswordInput';
 export { PercentInput, type PercentInputProps } from './PercentInput/PercentInput';
+export { PictureChoice, type PictureChoiceProps, type PictureOption } from './PictureChoice/PictureChoice';
 export { ProgressBar, type ProgressBarProps } from './ProgressBar/ProgressBar';
 export { RadioGroup, type RadioGroupProps, type RadioOption } from './RadioGroup/RadioGroup';
 export { Select, type SelectOption, type SelectProps } from './Select/Select';

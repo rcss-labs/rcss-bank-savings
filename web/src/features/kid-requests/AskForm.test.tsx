@@ -81,6 +81,12 @@ describe('AskForm', () => {
     expect(screen.getByRole('heading', { level: 1, name: t('he', 'ask_title') })).toBeInTheDocument();
   });
 
+  it('draws the stamp chosen for the plan', async () => {
+    renderAsk({ api: { 'GET /api/v1/plans/7': { body: { ...plan, emblem: 'rocket' } } } });
+    await form();
+    expect(document.querySelector('svg[data-emblem="rocket"]')).toBeInTheDocument();
+  });
+
   it('prefills the amount and the source from the address', async () => {
     renderAsk({ path: '/plans/7/ask?amount=2000&source=external' });
     await form();

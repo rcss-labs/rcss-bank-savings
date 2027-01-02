@@ -4,7 +4,7 @@ import { useFlash } from '@/app/flash';
 import { useParams } from '@/app/params';
 import { paths } from '@/app/paths';
 import { Slot } from '@/app/slots';
-import { emblemFor, Stamp } from '@/art';
+import { type Emblem, emblemFor, Stamp } from '@/art';
 import { GoalTrack, GrowthChart } from '@/charts';
 import {
   type Entry,
@@ -17,6 +17,7 @@ import {
   type PlanSummary,
   type Series,
   type Source,
+  setPlanEmblem,
   type User,
   updatePlan,
 } from '@/lib/api';
@@ -54,6 +55,8 @@ import {
   UserText,
 } from '@/ui';
 import NotFound from '../not-found';
+import { ChangeStamp } from '../plan-stamp';
+import { planStampMessages } from '../plan-stamp/messages';
 import { parentPlanMessages } from './messages';
 import styles from './ParentPlan.module.css';
 
@@ -130,6 +133,12 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
   const [saved, setSaved] = useState<Plan | null>(null);
   const [renaming, setRenaming] = useState(false);
   const plan = saved ?? loadedPlan;
+  const { show } = useFlash();
+  const tStamp = useT(planStampMessages);
+  const chooseStamp = async (chosen: Emblem | null) => {
+    setSaved(await setPlanEmblem(plan.id, chosen));
+    show(tStamp('saved'));
+  };
   const kid = users.find((user) => user.id === plan.kid_id);
   const kidName = kid?.display_name ?? '';
   const emblem = emblemFor(plan);
@@ -199,7 +208,13 @@ function PlanView({ plan: loadedPlan, summary, series, entries, users }: Loaded)
                 <Money agorot={summary.net_if_ended_today_agorot} format={f.money} tone="plain" />
               </p>
             ) : null}
-            <Actions plan={plan} summary={summary} onRename={() => setRenaming(true)} f={f} />
+            <Actions
+              plan={plan}
+              summary={summary}
+              onRename={() => setRenaming(true)}
+              onStamp={chooseStamp}
+              f={f}
+            />
           </div>
           <div className={styles.chart}>
             <GrowthChart
@@ -289,11 +304,13 @@ function Actions({
   plan,
   summary,
   onRename,
+  onStamp,
   f,
 }: {
   plan: Plan;
   summary: PlanSummary;
   onRename: () => void;
+  onStamp: (emblem: Emblem | null) => Promise<void>;
   f: Formatter;
 }) {
   const t = useT(parentPlanMessages);
@@ -381,6 +398,9 @@ function Actions({
         <Button variant="quiet" onClick={onRename}>
           {t('action_rename')}
         </Button>
+      </li>
+      <li className={styles.action}>
+        <ChangeStamp plan={plan} onSave={onStamp} />
       </li>
     </ul>
   );

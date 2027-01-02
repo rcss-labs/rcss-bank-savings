@@ -1,8 +1,11 @@
 package httpapi_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -381,5 +384,260 @@ func TestPlan_PatchReportsEffectiveStatusOnMaturityDay(t *testing.T) {
 	res.JSON(&got)
 	if res.Status != 200 || got["status"] != "matured" {
 		t.Fatalf("patch: %d status %v", res.Status, got["status"])
+	}
+}
+
+func TestOpenPlan_Emblem(t *testing.T) {
+	api := testutil.NewAPI(t)
+	dad := api.SeedParent("dad", parentPassword)
+	kid := api.SeedKid("noa", kidPassword)
+	pt := createPlanType(t, dad, validPlanType())
+	base := map[string]any{"kid_id": kid.UserID, "plan_type_id": pt["id"], "name": "Bike"}
+
+	chosen := openPlan(t, dad, withField(base, "emblem", "rocket"))
+	if chosen["emblem"] != "rocket" {
+		t.Fatalf("POST emblem = %v, want rocket", chosen["emblem"])
+	}
+	var got map[string]any
+	get(t, dad, planPath(chosen), &got)
+	if got["emblem"] != "rocket" {
+		t.Fatalf("GET emblem = %v, want rocket", got["emblem"])
+	}
+
+	for _, plan := range []map[string]any{openPlan(t, dad, base), openPlan(t, dad, withField(base, "emblem", nil))} {
+		if emblem, ok := plan["emblem"]; !ok || emblem != nil {
+			t.Fatalf("automatic plan emblem = %v (present %v), want null", emblem, ok)
+		}
+	}
+
+	before := len(listPlans(t, dad))
+	for _, bad := range []any{"dragon", "", 5} {
+		res := dad.Do("POST", "/api/v1/plans", withField(base, "emblem", bad))
+		if res.Status != http.StatusBadRequest || !strings.Contains(string(res.Body), "invalid_input") {
+			t.Fatalf("emblem %v: status %d body %s", bad, res.Status, res.Body)
+		}
+	}
+	if after := len(listPlans(t, dad)); after != before {
+		t.Fatalf("refused stamps created plans: %d before, %d after", before, after)
+	}
+}
+
+func withField(body map[string]any, key string, value any) map[string]any {
+	out := map[string]any{}
+	for k, v := range body {
+		out[k] = v
+	}
+	out[key] = value
+	return out
+}
+
+func listPlans(t *testing.T, c *testutil.Client) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	res := c.Do("GET", "/api/v1/plans", nil)
+	if res.Status != http.StatusOK {
+		t.Fatalf("list plans: %d %s", res.Status, res.Body)
+	}
+	res.JSON(&out)
+	return out
+}
+
+// emblemWorld is a parent, two kids and one plan each.
+func emblemWorld(t *testing.T) (api *testutil.API, dad, noa, eli *testutil.Client, noaPlan, eliPlan map[string]any) {
+	t.Helper()
+	api = testutil.NewAPI(t)
+	dad = api.SeedParent("dad", parentPassword)
+	noa = api.SeedKid("noa", kidPassword)
+	eli = api.SeedKid("eli", kidPassword)
+	goalBody := validPlanType()
+	goalBody["is_goal"] = true
+	pt := createPlanType(t, dad, goalBody)
+	open := func(kid int64) map[string]any {
+		return openPlan(t, dad, map[string]any{"kid_id": kid, "plan_type_id": pt["id"], "name": "Bike", "goal_name": "Red bike", "goal_amount_agorot": 5000})
+	}
+	return api, dad, noa, eli, open(noa.UserID), open(eli.UserID)
+}
+
+func setStatus(t *testing.T, api *testutil.API, plan map[string]any, status string) {
+	t.Helper()
+	if _, err := api.DB.Exec(`UPDATE plans SET status = $2 WHERE id = $1`, int64(plan["id"].(float64)), status); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// planNow is the plan as a parent reads it.
+func planNow(t *testing.T, parent *testutil.Client, plan map[string]any) map[string]any {
+	t.Helper()
+	var out map[string]any
+	get(t, parent, planPath(plan), &out)
+	return out
+}
+
+func auditRows(t *testing.T, api *testutil.API) (count int) {
+	t.Helper()
+	if err := api.DB.QueryRow(`SELECT count(*) FROM audit_log`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+// setEmblem expects 200 and checks that the answer and a later read differ from before in the stamp only.
+func setEmblem(t *testing.T, who, parent *testutil.Client, plan map[string]any, emblem any) {
+	t.Helper()
+	want := planNow(t, parent, plan)
+	want["emblem"] = emblem
+	res := who.Do("PUT", planPath(plan)+"/emblem", map[string]any{"emblem": emblem})
+	if res.Status != http.StatusOK {
+		t.Fatalf("set emblem %v: %d %s", emblem, res.Status, res.Body)
+	}
+	var answer map[string]any
+	res.JSON(&answer)
+	if !reflect.DeepEqual(answer, want) {
+		t.Fatalf("answer = %v, want %v", answer, want)
+	}
+	if got := planNow(t, parent, plan); !reflect.DeepEqual(got, want) {
+		t.Fatalf("stored = %v, want %v", got, want)
+	}
+}
+
+func TestSetEmblem_ParentAnyPlan(t *testing.T) {
+	api, dad, _, _, plan, _ := emblemWorld(t)
+	for _, status := range []string{"active", "closed"} {
+		setStatus(t, api, plan, status)
+		setEmblem(t, dad, dad, plan, "rocket")
+		setEmblem(t, dad, dad, plan, nil)
+	}
+	if res := dad.Do("PUT", "/api/v1/plans/999999/emblem", map[string]any{"emblem": "rocket"}); res.Status != 404 || res.ErrorCode() != "not_found" {
+		t.Errorf("unknown plan: %d %s", res.Status, res.Body)
+	}
+	for _, id := range []string{"abc", "0", "-1"} {
+		if res := dad.Do("PUT", "/api/v1/plans/"+id+"/emblem", map[string]any{"emblem": "rocket"}); res.Status != 404 || res.ErrorCode() != "not_found" {
+			t.Errorf("id %q: %d %s", id, res.Status, res.Body)
+		}
+	}
+}
+
+func TestSetEmblem_KidOwnOpenPlan(t *testing.T) {
+	api, dad, noa, _, plan, _ := emblemWorld(t)
+	setEmblem(t, noa, dad, plan, "rocket")
+	setEmblem(t, noa, dad, plan, nil)
+	setStatus(t, api, plan, "matured")
+	setEmblem(t, noa, dad, plan, "gift")
+
+	setStatus(t, api, plan, "closed")
+	before, rows := planNow(t, dad, plan), auditRows(t, api)
+	for _, emblem := range []any{"rocket", nil} {
+		res := noa.Do("PUT", planPath(plan)+"/emblem", map[string]any{"emblem": emblem})
+		if res.Status != http.StatusConflict || res.ErrorCode() != "plan_not_active" {
+			t.Errorf("closed plan: %d %s", res.Status, res.Body)
+		}
+	}
+	if got := planNow(t, dad, plan); !reflect.DeepEqual(got, before) {
+		t.Errorf("closed plan changed: %v, want %v", got, before)
+	}
+	if got := auditRows(t, api); got != rows {
+		t.Errorf("refused requests added audit rows: %d -> %d", rows, got)
+	}
+}
+
+func TestSetEmblem_KidForeignPlanLooksMissing(t *testing.T) {
+	api, dad, noa, _, _, foreign := emblemWorld(t)
+	for _, status := range []string{"active", "closed"} {
+		setStatus(t, api, foreign, status)
+		before, rows := planNow(t, dad, foreign), auditRows(t, api)
+		body := map[string]any{"emblem": "rocket"}
+		other := noa.Do("PUT", planPath(foreign)+"/emblem", body)
+		missing := noa.Do("PUT", "/api/v1/plans/999999/emblem", body)
+		if other.Status != http.StatusNotFound || other.ErrorCode() != "not_found" {
+			t.Errorf("%s foreign plan: %d %s", status, other.Status, other.Body)
+		}
+		if other.Status != missing.Status || !bytes.Equal(other.Body, missing.Body) {
+			t.Errorf("%s: foreign %d %q differs from missing %d %q", status, other.Status, other.Body, missing.Status, missing.Body)
+		}
+		if got := planNow(t, dad, foreign); !reflect.DeepEqual(got, before) {
+			t.Errorf("foreign plan changed: %v, want %v", got, before)
+		}
+		if got := auditRows(t, api); got != rows {
+			t.Errorf("refused requests added audit rows: %d -> %d", rows, got)
+		}
+	}
+}
+
+func TestSetEmblem_AcceptsOnlyTheEmblem(t *testing.T) {
+	api, dad, noa, _, plan, _ := emblemWorld(t)
+	setEmblem(t, noa, dad, plan, "gift")
+	before, rows := planNow(t, dad, plan), auditRows(t, api)
+	path := planPath(plan) + "/emblem"
+	refused := func(name string, res *testutil.Response) {
+		t.Helper()
+		if res.Status != http.StatusBadRequest || res.ErrorCode() != "invalid_input" {
+			t.Errorf("%s: %d %s", name, res.Status, res.Body)
+		}
+	}
+	for name, body := range map[string]any{
+		"extra name":   map[string]any{"emblem": "rocket", "name": "x"},
+		"extra status": map[string]any{"emblem": "rocket", "status": "closed"},
+		"only a name":  map[string]any{"name": "x"},
+		"unknown":      map[string]any{"emblem": "dragon"},
+		"empty":        map[string]any{"emblem": ""},
+		"number":       map[string]any{"emblem": 5},
+		"array":        []any{"rocket"},
+		"no body":      nil,
+	} {
+		refused(name, noa.Do("PUT", path, body))
+	}
+	refused("form content type", noa.DoRaw("PUT", path, map[string]any{"emblem": "rocket"}, "application/x-www-form-urlencoded"))
+	if got := planNow(t, dad, plan); !reflect.DeepEqual(got, before) {
+		t.Errorf("refused requests changed the plan: %v, want %v", got, before)
+	}
+	if got := auditRows(t, api); got != rows {
+		t.Errorf("refused requests added audit rows: %d -> %d", rows, got)
+	}
+
+	// {} is the same as null.
+	res := noa.Do("PUT", path, map[string]any{})
+	if got := planNow(t, dad, plan); res.Status != http.StatusOK || got["emblem"] != nil {
+		t.Errorf("empty object: %d %s, stored %v", res.Status, res.Body, got["emblem"])
+	}
+}
+
+func TestSetEmblem_Audited(t *testing.T) {
+	api, dad, noa, _, plan, _ := emblemWorld(t)
+	setEmblem(t, noa, dad, plan, "rocket")
+	setEmblem(t, dad, dad, plan, nil)
+
+	rows, err := api.DB.Query(`SELECT actor_id, subject_type, subject_id, detail::text FROM audit_log WHERE action = 'plan.emblem' ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	type entry struct {
+		actor   int64
+		subject string
+		id      int64
+		detail  map[string]any
+	}
+	var got []entry
+	for rows.Next() {
+		var e entry
+		var detail string
+		if err := rows.Scan(&e.actor, &e.subject, &e.id, &detail); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(detail), &e.detail); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, e)
+	}
+	change := func(before, after any) map[string]any {
+		return map[string]any{"before": map[string]any{"emblem": before}, "after": map[string]any{"emblem": after}}
+	}
+	id := int64(plan["id"].(float64))
+	want := []entry{
+		{noa.UserID, "plan", id, change(nil, "rocket")},
+		{dad.UserID, "plan", id, change("rocket", nil)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("audit rows = %+v, want %+v", got, want)
 	}
 }

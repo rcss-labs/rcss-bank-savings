@@ -48,7 +48,9 @@ export function Accounts({ kids }: { kids: OverviewKid[] }) {
                   </LinkButton>
                   <p className={rows.sub}>
                     {t('col_month')}: <Money agorot={kid.pocket_money_deposited} format={money} />{' '}
-                    {tCommon('of')} <Money agorot={kid.min_saving} format={money} />{' '}
+                    <span className={styles.together}>
+                      {t('min_note', { min: isolate(money(kid.min_saving)) })}
+                    </span>{' '}
                     {kid.shortfall ? (
                       <Tag tone="warning">{t('status_below')}</Tag>
                     ) : (
@@ -79,7 +81,7 @@ function PlanRow({ plan, balance }: { plan: Plan; balance: number | undefined })
   const { money, date, percent } = useFormat();
   // Decorative: a series that fails to load just leaves the sparkline out.
   const series = useLoad((signal) => getSeries(plan.id, signal), [plan.id]);
-  const emblem = emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: plan.is_goal });
+  const emblem = emblemFor(plan);
   // The server's rule (currentRateBP): an ended plan earns nothing, so no rate is shown for it.
   const today = todayIso();
   const ended = plan.status === 'matured' || today >= plan.matures_on;

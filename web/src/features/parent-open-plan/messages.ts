@@ -19,7 +19,8 @@ export const openPlanMessages = defineMessages({
     type_line: '{rates}, {rule}',
     section_terms: 'התאמה לתוכנית הזאת (לא חובה)',
     terms_intro: 'התנאים מתחילים כתנאים של סוג התוכנית. שינוי כאן משפיע רק על התוכנית הזאת.',
-    terms_locked_notice: 'אחרי שהתוכנית נפתחת אי אפשר לשנות את התנאים. רק את השם ואת היעד אפשר לעדכן אחר כך.',
+    terms_locked_notice:
+      'אחרי שהתוכנית נפתחת אי אפשר לשנות את התנאים. רק את השם, את היעד ואת הבול אפשר לעדכן אחר כך.',
     section_details: 'שם ויעד',
     name_label: 'שם התוכנית',
     name_required: 'צריך להזין שם.',
@@ -68,7 +69,7 @@ export const openPlanMessages = defineMessages({
     section_terms: 'Adjust for this plan (optional)',
     terms_intro: "The terms start as the plan type's terms. A change here applies to this plan only.",
     terms_locked_notice:
-      'Terms cannot be changed after the plan is opened. Only the name and the goal can be edited later.',
+      'Terms cannot be changed after the plan is opened. Only the name, the goal and the stamp can be changed later.',
     section_details: 'Name and goal',
     name_label: 'Plan name',
     name_required: 'Enter a name.',

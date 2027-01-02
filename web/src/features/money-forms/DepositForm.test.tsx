@@ -61,6 +61,12 @@ describe('DepositForm', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('data-emblem', 'bike');
   });
 
+  it('draws the stamp chosen for the plan', async () => {
+    renderForm({ plan: { emblem: 'rocket' } });
+    await screen.findByRole('radiogroup');
+    expect(document.querySelector('svg[data-emblem="rocket"]')).toBeInTheDocument();
+  });
+
   it('shows the not-found page, without a retry, when the plan does not exist', async () => {
     renderForm({ api: { 'GET /api/v1/plans/7': apiError(404, 'not_found') } });
     expect(await screen.findByRole('heading', { level: 1, name: "We can't find that" })).toBeInTheDocument();

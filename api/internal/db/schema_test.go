@@ -277,3 +277,21 @@ func TestMigrate_0003Applies(t *testing.T) {
 		t.Fatalf("primary key = %q, want user_id,key", pk)
 	}
 }
+
+func TestSchema_PlanEmblem(t *testing.T) {
+	d := testutil.NewDB(t)
+	plan := seedPlan(t, d)
+	if _, err := d.Exec(`UPDATE plans SET emblem = NULL WHERE id = $1`, plan); err != nil {
+		t.Fatalf("null emblem is allowed: %v", err)
+	}
+	for _, name := range []string{"sprout", "bike", "coins", "tent", "target", "plane", "car", "scooter", "ball", "gamepad",
+		"phone", "laptop", "headphones", "camera", "guitar", "book", "palette", "paw", "gift", "rocket"} {
+		if _, err := d.Exec(`UPDATE plans SET emblem = $2 WHERE id = $1`, plan, name); err != nil {
+			t.Fatalf("emblem %q is allowed: %v", name, err)
+		}
+	}
+	for _, name := range []string{"dragon", ""} {
+		_, err := d.Exec(`UPDATE plans SET emblem = $2 WHERE id = $1`, plan, name)
+		requireSQLState(t, err, sqlstateCheck)
+	}
+}

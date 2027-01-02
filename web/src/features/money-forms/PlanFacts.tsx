@@ -8,9 +8,9 @@ import { moneyFormMessages } from './messages';
 import { Rows } from './ReviewSlip';
 import styles from './StepFlow.module.css';
 
-/** The plan's emblem from its name and goal only: never plan_type_id, which would change the pick. */
+/** The plan's stamp: the chosen one, else picked from its name and goal. */
 export function planEmblem(plan: Plan) {
-  return emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: plan.is_goal });
+  return emblemFor(plan);
 }
 
 export type PlanFactsProps = {

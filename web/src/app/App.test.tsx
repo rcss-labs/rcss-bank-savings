@@ -267,6 +267,7 @@ describe('App', () => {
       name: 'Bike',
       goal_name: 'Red bike',
       goal_amount_agorot: 90000,
+      emblem: null,
       opened_on: '2026-06-05',
       bonus_until: '2027-06-04',
       matures_on: '2027-12-04',

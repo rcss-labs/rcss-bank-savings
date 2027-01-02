@@ -177,12 +177,7 @@ function AskFormBody({ plan, options, reloadOptions }: BodyProps) {
   }
 
   const errorTexts = { request_exceeds_cap: t('err_cap'), plan_not_active: t('err_plan_ended') };
-  const stamp = (
-    <Stamp
-      emblem={emblemFor({ name: plan.name, goal_name: plan.goal_name, is_goal: plan.is_goal })}
-      size={56}
-    />
-  );
+  const stamp = <Stamp emblem={emblemFor(plan)} size={56} />;
   const money = (agorot: number) => <Money agorot={agorot} format={format.money} tone="plain" />;
   const rows = (body: CreateDepositRequestInput) => [
     { label: t('col_plan'), value: <UserText>{plan.name}</UserText> },

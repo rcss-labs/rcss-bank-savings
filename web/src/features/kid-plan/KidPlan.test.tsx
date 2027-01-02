@@ -19,6 +19,7 @@ const plan: Plan = {
   name: 'Bike',
   goal_name: 'Red bike',
   goal_amount_agorot: 90000,
+  emblem: null,
   opened_on: '2026-06-05',
   bonus_until: '2027-06-04',
   matures_on: '2027-12-04',
@@ -129,6 +130,9 @@ function renderPlan(options: Options = {}) {
       'GET /api/v1/plans/7/entries': { body: options.entries ?? baseEntries },
       'GET /api/v1/plans/7/series': { body: options.series ?? series },
       'GET /api/v1/plans/7/forecast': apiError(403, 'feature_disabled'),
+      'PUT /api/v1/plans/7/emblem': (request) => ({
+        body: { ...planBody, emblem: (request.body as { emblem: Plan['emblem'] }).emblem },
+      }),
       ...options.api,
     },
   });
@@ -488,8 +492,8 @@ describe('kid plan', () => {
     const names = within(main)
       .queryAllByRole('button')
       .map((button) => button.getAttribute('aria-label') ?? button.textContent ?? '');
-    // Only the chart's own point stepper may be a button here.
-    for (const name of names) expect(name).toMatch(/point|earlier|later/i);
+    // Only the chart's own point stepper and the stamp button (which changes no money) may be buttons here.
+    for (const name of names) expect(name).toMatch(/point|earlier|later|change stamp/i);
     expect(within(main).queryByRole('textbox')).toBeNull();
     expect(main.querySelector('form')).toBeNull();
   });
@@ -507,6 +511,37 @@ describe('kid plan', () => {
     expect(chart.compareDocumentPosition(extras) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(extras.compareDocumentPosition(entriesHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await waitFor(() => expect(extras).toBeInTheDocument());
+  });
+
+  it('a kid changes the stamp, and the page and the extras slot show it at once', async () => {
+    registerSlot('kid-plan-extras', ({ plan: slotPlan }) => (
+      <p data-testid="extras">{`emblem:${slotPlan.emblem ?? 'auto'}`}</p>
+    ));
+    const { api, user } = renderPlan();
+    await loaded();
+    await user.click(screen.getByRole('button', { name: 'Change stamp' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('radio', { name: 'Rocket' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const put = api.calls.find((call) => call.method === 'PUT');
+    expect(put?.path).toBe('/api/v1/plans/7/emblem');
+    expect(put?.body).toEqual({ emblem: 'rocket' });
+    expect(document.querySelector('svg[data-emblem="rocket"]')).not.toBeNull();
+    expect(await screen.findByTestId('extras')).toHaveTextContent('emblem:rocket');
+    expect(pageText()).toContain('The stamp was changed.');
+  });
+
+  it('offers the stamp button on a matured plan', async () => {
+    renderPlan({ plan: { status: 'matured' }, summary: { status: 'matured' } });
+    await loaded();
+    expect(screen.queryByRole('button', { name: 'Change stamp' })).not.toBeNull();
+  });
+
+  it('offers no stamp button on a closed plan', async () => {
+    renderPlan({ plan: { status: 'closed' }, summary: { status: 'closed', balance_agorot: 0 } });
+    await loaded();
+    expect(screen.queryByRole('button', { name: 'Change stamp' })).toBeNull();
   });
 });
 

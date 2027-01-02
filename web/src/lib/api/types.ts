@@ -1,3 +1,5 @@
+import type { Emblem } from '@/art';
+
 // Shapes of the Family Bank API. Field names are irregular on purpose (the report endpoints have no
 // `_agorot` suffix); amounts are agorot, rates are basis points, dates are YYYY-MM-DD.
 
@@ -68,6 +70,7 @@ export type Plan = {
   name: string;
   goal_name: string | null;
   goal_amount_agorot: number | null;
+  emblem: Emblem | null;
   opened_on: string;
   bonus_until: string;
   matures_on: string;
@@ -129,6 +132,7 @@ export type HomePlan = {
   current_rate_bp: number;
   matures_on: string;
   status: PlanStatus;
+  emblem: Emblem | null;
   tax_rate_bp: number;
   net_if_ended_today: number;
   goal_name?: string;

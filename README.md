@@ -76,7 +76,7 @@ You need Docker with Compose. This runs the published images, so nothing is buil
 ```sh
 git clone https://github.com/rcss-labs/rcss-bank-savings.git
 cd rcss-bank-savings
-git checkout v1.1.0
+git checkout v1.1.1
 cp .env.example .env
 # edit .env and set POSTGRES_PASSWORD (letters and digits are the safest)
 docker compose -f compose.images.yaml up -d --wait

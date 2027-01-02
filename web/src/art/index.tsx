@@ -1,8 +1,9 @@
 import { useId } from 'react';
 import styles from './art.module.css';
-import { EMBLEMS, type Emblem, FAMILIES } from './emblems';
+import { DRAWINGS, type Emblem, FAMILIES } from './emblems';
 
 export { type Emblem, emblemFor, emblemVars } from './emblems';
+export { EMBLEMS } from './names';
 
 const WIDTH = 60;
 const HEIGHT = 72;
@@ -26,6 +27,7 @@ export function Stamp({ emblem, size = 44 }: { emblem: Emblem; size?: number }) 
   return (
     <svg
       className={styles.stamp}
+      data-emblem={emblem}
       width={size}
       height={(size * HEIGHT) / WIDTH}
       viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
@@ -49,7 +51,7 @@ export function Stamp({ emblem, size = 44 }: { emblem: Emblem; size?: number }) 
           stroke="#fff"
           strokeOpacity=".5"
         />
-        <g transform="translate(6 12)">{EMBLEMS[emblem](family)}</g>
+        <g transform="translate(6 12)">{DRAWINGS[emblem](family)}</g>
       </g>
     </svg>
   );
